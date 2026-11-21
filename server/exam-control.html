@@ -80,7 +80,7 @@
         <div class="state"><span class="dot"></span><span id="stateText">Checking&hellip;</span></div>
         <p class="muted" id="since"></p>
       </div>
-      <div class="big" id="codeBox" hidden><span>Exam code &middot; show it on the board</span><b id="code"></b></div>
+      <div class="big" id="codeBox" hidden><span>Exam PIN &middot; show it on the board</span><b id="code"></b></div>
       <div class="big" id="timeBox" hidden><span>Time left</span><b id="left"></b></div>
     </div>
 
@@ -91,7 +91,7 @@
       <span>Students sign in with their <b>name and enrolment no.</b>, and their work is sent to this PC
       <span class="muted">(lab work every minute, every file they save or download, and files they hand in with &ldquo;Submit files&rdquo;)</span></span></label>
     <label class="check"><input type="checkbox" id="codeOn">
-      <span>Students also type an <b>exam code</b> that you show on the board <span class="muted">(stops anyone outside the room from signing in)</span></span></label>
+      <span>Students also type an <b>Exam PIN</b> that you show on the board <span class="muted">(stops anyone outside the room from signing in)</span></span></label>
     <div class="row" id="minutesRow"><label for="minutes"><b>Time limit</b></label>
       <input type="number" id="minutes" min="0" max="600" value="0"> <span class="muted">minutes (0 = no limit). When it runs out, the work is collected and the labs lock.</span></div>
 
@@ -169,7 +169,7 @@
     <h2>What exam mode does</h2>
     <ul class="muted">
       <li><b>Every exam page:</b> copy, cut and paste stop working (keys, menus, editor menus), dragging text or files in is blocked, and a red frame and watermark (exam title, student, PC address, time) cover the page, screenshots and printouts.</li>
-      <li><b>The server itself</b> serves only the labs you allow. With sign-in it serves them only to PCs that are signed in, not locked, and checking in every few seconds; a PC whose exam script is switched off gets no labs. Sign-in can need the exam code and one of the listed PCs. When the time limit runs out, the work is collected and the labs lock.</li>
+      <li><b>The server itself</b> serves only the labs you allow. With sign-in it serves them only to PCs that are signed in, not locked, and checking in every few seconds; a PC whose exam script is switched off gets no labs. Sign-in can need the Exam PIN and one of the listed PCs. When the time limit runs out, the work is collected and the labs lock.</li>
       <li><b>Safeguards in each page</b> (above) block opening files, example programs, developer-tools keys, right-click and printing, and notice leaving the window, leaving full screen, text that appears 200+ characters at once in an editor, and a second screen (secure mode only). Each page also checks itself: developer tools open, or a protection removed, locks that PC.</li>
       <li><b>Alerts</b> appear in the table below, and <b>Download submissions</b> puts them in the zip: roster.csv, incidents.csv and each student&rsquo;s _student.txt.</li>
       <li><b><a href="/__exam/merge" style="color:inherit">Merge and check similarity</a></b> compares every student&rsquo;s work with everyone else&rsquo;s, lab by lab, and shows what matches side by side, ready for marking. With several lab servers it first merges their zips into one folder per student.</li>

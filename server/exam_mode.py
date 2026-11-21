@@ -4,7 +4,7 @@ incidents and locks.
 While exam mode is on, every lab page blocks copy and paste and shows an exam watermark
 (web/assets/js/exam.js), and the teacher's options add more safeguards:
   - only the labs chosen for the exam are served (enforced here, by the server);
-  - with "students sign in": each student enters name, enrolment no. (and the exam code, if set),
+  - with "students sign in": each student enters name, enrolment no. (and the Exam PIN, if set),
     only allowed PCs may sign in, and the server serves the labs only to signed-in PCs that are not
     locked and keep checking in; their work is collected into
     submissions/<exam title>/<Name>_<Enrolment>/ and downloaded as <exam title>.zip;
@@ -460,7 +460,7 @@ class ExamMode:
                 if str(kiosk or "") != ag["kiosk"]:
                     raise PermissionError("Start the exam in the browser that the exam helper opened.")
             if s["code"] and str(code or "").strip() != s["code"]:
-                raise ValueError("The exam code is not right. Look at the board, or ask your teacher.")
+                raise ValueError("The Exam PIN is not right. Look at the board, or ask your teacher.")
             key = re.sub(r"[\s/._-]", "", enrolment)
             same = [(t, r) for t, r in self.students.items() if re.sub(r"[\s/._-]", "", r["enrolment"]) == key]
             for t, r in same:
