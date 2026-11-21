@@ -71,7 +71,7 @@ lab with empty caches (29 MB each) need about 2 minutes, and Jupyter (49 MB) abo
 every PC fetches its lab's files from the server once at the start, cached or not**, because that
 is how the server enforces the exam's rules. For 500 PCs:
 * Best: one server per lab room (about 100 PCs each), each wired to that room's switch. For one
-  exam across rooms, start it on every server with the same title, options and code, list the other
+  exam across rooms, start it on every server with the same title, options and Exam PIN, list the other
   servers under *The lab's other servers* (the exam helper moves PCs if one stops), and merge the
   zips afterwards for one similarity report.
 * Or one server with a 10 Gb/s link, on a switch whose uplinks are 10 Gb/s too.
@@ -278,7 +278,7 @@ are on by default.
 * **Sign-in gate.** With sign-in, the server gives the labs only to PCs that are signed in, not
   locked, and checking in every few seconds. A PC whose exam script is blocked or switched off
   gets no labs after about 45 seconds.
-* **Exam code.** Students must type a 4-digit code that the control page shows for the board.
+* **Exam PIN.** Students must type a 4-digit PIN that the control page shows for the board.
 * **Only these PCs may sign in.** A list of addresses, ranges or subnets.
 * **Time limit.** A countdown shows in each student's bar, with warnings at 10 minutes and
   1 minute. When it reaches zero, every PC sends its work and the labs lock. **+10 minutes**
@@ -457,7 +457,7 @@ python server\similarity.py "Server 1.zip" "Server 2.zip" --base starter.c --out
 
 **With several lab servers** (so that a failed server does not stop the exam):
 
-* Start the exam on every server with the same title, options and exam code.
+* Start the exam on every server with the same title, options and Exam PIN.
 * If a server stops, its students open another server's address and sign in again. What they had
   sent stays on the first server. Work they had not sent yet stays in their browser under the first
   address, because each address has its own browser storage.

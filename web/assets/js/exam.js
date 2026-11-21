@@ -13,7 +13,7 @@
        exam on this PC until everything is back to normal (or the teacher lets the student back in);
      - shows "not part of the exam" on labs the teacher did not choose, "time is up" at the end,
        and messages from the teacher;
-     - if students sign in: asks for name, enrolment number (and the exam code), then sends their
+     - if students sign in: asks for name, enrolment number (and the Exam PIN), then sends their
        work to the server: lab drafts changed during the exam (C, C++, Java, Python, Lex & Yacc,
        SQL, MongoDB, SPICE, NetSim, Jupyter), every file saved or downloaded from a lab, and files
        handed in with Submit files.
@@ -883,7 +883,7 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
       <input id="foctExamName" name="name" autocomplete="off" maxlength="80" required>
       <label for="foctExamEnrol">Enrolment no.</label>
       <input id="foctExamEnrol" name="enrolment" autocomplete="off" maxlength="40" required>
-      ${state.code ? '<label for="foctExamCode">Exam code (on the board)</label><input id="foctExamCode" name="code" autocomplete="off" inputmode="numeric" maxlength="12" required>' : ""}
+      ${state.code ? '<label for="foctExamCode">Exam PIN (on the board)</label><input id="foctExamCode" name="code" autocomplete="off" inputmode="numeric" maxlength="12" required>' : ""}
       <div class="err" role="alert"></div>
       <button type="submit">Start exam</button>
     </form>`;
@@ -893,7 +893,7 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
       const name = form.name.value.trim(), enrolment = form.enrolment.value.trim(), code = form.code ? form.code.value.trim() : "";
       if (name.length < 2) { err.textContent = "Please enter your full name."; form.name.focus(); return; }
       if (enrolment.length < 2) { err.textContent = "Please enter your enrolment number."; form.enrolment.focus(); return; }
-      if (form.code && !code) { err.textContent = "Please enter the exam code."; form.code.focus(); return; }
+      if (form.code && !code) { err.textContent = "Please enter the Exam PIN."; form.code.focus(); return; }
       btn.disabled = true;
       err.textContent = "";
       try {
