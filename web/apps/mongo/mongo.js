@@ -1,15 +1,20 @@
 // FoCT Virtual Labs - MongoDB Lab (page). The database and the shell run in engine.js (a Web Worker).
 import { toast, modal, saveToDisk, pickFiles, toggleTheme, currentTheme, escapeHtml } from "/assets/js/foct.js";
+import { EditorTabs } from "/assets/js/tabs.js";
 
 const { DATASETS, EXAMPLES } = self.FOCT_MONGO;
 const $ = (id) => document.getElementById(id);
-const DRAFT = "foct.mongo.draft", HISTORY = "foct.mongo.history";
+const TABS = "foct.mongo.tabs";       // the scripts, one per tab (exam mode sends each one as a file)
+const DRAFT = "foct.mongo.draft";     // the single script kept before the lab had tabs
+const HISTORY = "foct.mongo.history";
+const FIRST = "// MongoDB shell commands, one per line. Ctrl+Enter runs them (or just the selected lines).\n// Start with Samples & examples, or try:\nuse test\ndb.notes.insertOne({ text: \"Hello MongoDB\", when: new Date() })\ndb.notes.find()\n";
+const NEW_TAB = "// New MongoDB script\nuse test\n\n";
 
 let monaco, editor;
 let worker = null, ready = null, seq = 0, busy = false, pendingRun = null;
 const replies = new Map();
 let schema = { current: "test", dbs: [] };
-let fileName = "script.js", fileHandle = null;
+let tabs;                    // EditorTabs: the scripts
 let lineOffset = 0, runFromEditor = true;
 let history = [];
 let histPos = -1;
@@ -247,27 +252,24 @@ async function loadExample(ex) {
   if (ex.needs && !dbHasData(ex.needs)) { if (!(await loadDataset(ex.needs, false))) return; }
   run();
 }
-function setScript(text, name, handle = null) {
-  editor.pushUndoStop();
-  editor.executeEdits("load", [{ range: editor.getModel().getFullModelRange(), text }]);
-  editor.pushUndoStop();
+function setScript(text, name, handle = null) {       // in its own tab (the tab called name, if one is open)
+  const t = tabs.add(name, text, { handle });
   editor.setPosition({ lineNumber: 1, column: 1 });
-  fileName = name;
-  fileHandle = handle;
+  return t;
 }
 async function saveScript(saveAs = false) {
-  const r = await saveToDisk(fileName, editor.getValue(), { handle: fileHandle, saveAs, mime: "text/javascript", description: "MongoDB shell script" });
+  const t = tabs.active;
+  const r = await saveToDisk(t.name, t.model.getValue(), { handle: t.handle, saveAs, mime: "text/javascript", description: "MongoDB shell script" });
   if (!r) return;
-  fileHandle = r.handle;
-  if (r.name) fileName = r.name;
-  toast(r.method === "file" ? `Saved ${fileName}.` : `${fileName} downloaded to your Downloads folder.`);
+  tabs.saved(t, r);
+  toast(r.method === "file" ? `Saved ${t.name}.` : `${t.name} downloaded to your Downloads folder.`);
 }
 async function openScript() {
   const [f] = await pickFiles({ accept: ".js,.mongodb,.txt,.json,.csv", multiple: false });
   if (!f) return;
   if (/\.(json|csv)$/i.test(f.name)) return importFiles([f]);
-  setScript(await f.file.text(), f.name, f.handle);
-  toast(`Opened ${f.name}. Press Run.`);
+  const t = setScript(await f.file.text(), f.name, f.handle);
+  toast(`Opened ${t.name}. Press Run.`);
 }
 
 const formField = (label, input) => `<label for="${input.match(/id="([^"]+)"/)[1]}">${label}</label>${input}`;
@@ -366,6 +368,7 @@ function help() {
     html: `<ul style="padding-left:18px;line-height:1.7;margin:0">
       <li>Write shell commands in the editor, one per line, and press <b>Run</b> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). With lines selected, only those run. Each command's result appears in the output, like <code>mongosh</code>.</li>
       <li>Or type a single command in the box under the output and press <kbd>Enter</kbd>; <kbd>&uarr;</kbd> brings back earlier commands.</li>
+      <li>Each tab is a script of its own: <b>+</b> (or <b>New</b>, <kbd>Alt</kbd>+<kbd>N</kbd>) adds one, for example one per question of an exam, and a double-click renames it. All tabs use the same databases.</li>
       <li>Shell commands: <code>use college</code>, <code>show dbs</code>, <code>show collections</code>, <code>it</code> (next 20 documents), <code>cls</code>, <code>db.help()</code>.</li>
       <li>CRUD: <code>insertOne</code>, <code>insertMany</code>, <code>find</code>, <code>findOne</code>, <code>updateOne</code>, <code>updateMany</code>, <code>replaceOne</code>, <code>deleteOne</code>, <code>deleteMany</code>, <code>countDocuments</code>, <code>distinct</code>. Also <code>aggregate</code>, <code>mapReduce</code>, <code>bulkWrite</code>, <code>createIndex</code> (with <code>unique</code>), <code>explain()</code>, <code>$text</code> search and <code>$jsonSchema</code> validation.</li>
       <li>The shell is JavaScript: variables, loops and functions work, and variables are remembered between runs.</li>
@@ -529,11 +532,8 @@ async function boot() {
   banner();
   monaco = await loadMonaco();
   registerLanguage();
-  let draft = "";
-  try { draft = localStorage.getItem(DRAFT) || ""; } catch {}
   editor = monaco.editor.create($("editor"), {
-    value: draft || "// MongoDB shell commands, one per line. Ctrl+Enter runs them (or just the selected lines).\n// Start with Samples & examples, or try:\nuse test\ndb.notes.insertOne({ text: \"Hello MongoDB\", when: new Date() })\ndb.notes.find()\n",
-    language: "mongosh",
+    model: null,
     theme: editorTheme(),
     automaticLayout: true,
     fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
@@ -544,12 +544,11 @@ async function boot() {
     fixedOverflowWidgets: true,
     quickSuggestions: { other: true, comments: false, strings: false },
   });
+  tabs = new EditorTabs({ monaco, editor, bar: $("tabs"), key: TABS, oldKey: DRAFT, language: "mongosh",
+    ext: ".js", exts: /\.(js|mongodb|txt)$/i, base: "script", template: () => NEW_TAB, tabSize: 2 });
+  tabs.restore(FIRST);
   window.addEventListener("foct-theme", () => monaco.editor.setTheme(editorTheme()));
   editor.onDidChangeCursorPosition((e) => { $("cursor").textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`; });
-  editor.onDidChangeModelContent(() => {
-    clearTimeout(boot.t);
-    boot.t = setTimeout(() => { try { localStorage.setItem(DRAFT, editor.getValue()); } catch {} }, 500);
-  });
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => run());
   editor.addCommand(monaco.KeyCode.F5, () => run());
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveScript());
@@ -566,7 +565,7 @@ async function boot() {
   $("btnStop").onclick = stop;
   $("btnSave").onclick = () => saveScript();
   $("btnOpen").onclick = openScript;
-  $("btnNew").onclick = () => { setScript("// New MongoDB script\nuse test\n\n", "script.js"); editor.setPosition({ lineNumber: 3, column: 1 }); editor.focus(); };
+  $("btnNew").onclick = () => tabs.newTab();
   $("btnClear").onclick = () => { out().textContent = ""; };
   $("btnImport").onclick = () => importFiles();
   $("btnExport").onclick = exportColl;

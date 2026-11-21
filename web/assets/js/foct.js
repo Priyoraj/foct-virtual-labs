@@ -84,9 +84,12 @@ export async function prompt(title, value = "", label = "") {
   const input = body.querySelector("input");
   input.value = value;
   setTimeout(() => { input.focus(); const dot = value.lastIndexOf("."); input.setSelectionRange(0, dot > 0 ? dot : value.length); });
-  const done = new Promise((resolve) => input.addEventListener("keydown", (e) => { if (e.key === "Enter") resolve(true); }));
-  const p = modal({ title, body, actions: [{ label: "Cancel", value: null }, { label: "OK", value: true, primary: true }] });
-  const r = await Promise.race([p, done.then((v) => { document.querySelector(".foct-modal-back")?.remove(); return v; })]);
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();          // or the Enter also reaches what gets the focus next, such as an editor
+    body.closest(".foct-modal")?.querySelector(".btn-primary")?.click();
+  });
+  const r = await modal({ title, body, actions: [{ label: "Cancel", value: null }, { label: "OK", value: true, primary: true }] });
   return r ? input.value.trim() : null;
 }
 

@@ -19,7 +19,7 @@
   <span class="foct-crumb">/</span>
   <span class="foct-app-title">SPICE Simulator</span>
   <div class="tb">
-    <button class="btn btn-ghost" id="btnNew" title="New netlist">New</button>
+    <button class="btn btn-ghost" id="btnNew" title="New netlist in its own tab (Alt+N)">New</button>
     <button class="btn btn-ghost" id="btnOpen" title="Open a netlist from this computer (Ctrl+O)">Open</button>
     <button class="btn btn-ghost" id="btnSave" title="Save the netlist to this computer (Ctrl+S)">Save</button>
     <div class="menu-wrap">
@@ -41,6 +41,7 @@
 
 <main class="lab">
   <section class="left">
+    <div class="filetabs" id="tabs" role="tablist" aria-label="Netlists"></div>
     <div id="editor" class="editor"></div>
   </section>
   <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>

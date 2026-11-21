@@ -34,26 +34,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .splitter { width: 6px; cursor: col-resize; background: var(--border); flex: none; position: relative; }
 .splitter:hover, .splitter.drag, .splitter:focus-visible { background: var(--accent); outline: none; }
 
-.filetabs {
-  display: flex; align-items: stretch; gap: 0; height: 36px; flex: none;
-  background: var(--surface-2); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin;
-}
-.ftab {
-  display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; border: 0;
-  border-right: 1px solid var(--border); background: transparent; cursor: pointer;
-  color: var(--muted); font-size: .88rem; white-space: nowrap; position: relative;
-}
-.ftab.active { background: var(--surface); color: var(--text); font-weight: 600; }
-.ftab.active::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--gold); }
-.ftab .x { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 15px; line-height: 1; opacity: .55; }
-.ftab .x:hover { background: var(--navy-100); opacity: 1; }
-.ftab.dirty .x::before { content: "\25CF"; font-size: 10px; }
-.ftab.dirty .x { font-size: 0; opacity: .8; }
-.ftab.dirty .x:hover { font-size: 15px; }
-.ftab.dirty .x:hover::before { content: ""; }
+/* .filetabs and .ftab are in /assets/css/foct.css, shared with the SQL, MongoDB and SPICE labs */
 .ftab .main-dot { font-size: .62rem; padding: 0 5px; border-radius: 99px; background: var(--gold-100); color: var(--warn); font-weight: 700; }
-.ftab-add { border: 0; background: none; padding: 0 12px; color: var(--muted); cursor: pointer; font-size: 1.15rem; }
-.ftab-add:hover { color: var(--text); }
 .editor { flex: 1; min-height: 0; }
 
 .side-tabs {
