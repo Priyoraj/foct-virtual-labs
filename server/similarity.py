@@ -74,8 +74,8 @@ BUCKETS = {   # id: (name in the report, lexer, minimum match length in tokens)
 DIR_BUCKET = {   # a lab's folder in the student's folder: (file types that count, bucket)
     "C": ({".c", ".h"}, "c"), "C++": ({".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h"}, "cpp"),
     "Java": ({".java"}, "java"), "Python": ({".py", ".pyw"}, "python"),
-    "Lex & Yacc": ({".l", ".lex", ".y", ".yacc", ".c", ".h"}, "lex"), "SQL": ({".sql"}, "sql"),
-    "MongoDB": ({".js", ".mongodb"}, "js"), "SPICE": ({".cir", ".sp", ".spice", ".net", ".txt"}, "spice"),
+    "Lex & Yacc": ({".l", ".lex", ".y", ".yacc", ".c", ".h"}, "lex"), "SQL": ({".sql", ".txt"}, "sql"),
+    "MongoDB": ({".js", ".mongodb", ".txt"}, "js"), "SPICE": ({".cir", ".sp", ".spice", ".net", ".ckt", ".txt"}, "spice"),
     "Jupyter": ({".ipynb"}, "notebook")}
 EXT_BUCKET = {".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", ".c++": "cpp", ".hpp": "cpp", ".hh": "cpp",
               ".hxx": "cpp", ".java": "java", ".py": "python", ".pyw": "python", ".ipynb": "notebook", ".l": "lex",

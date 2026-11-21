@@ -1,10 +1,14 @@
 // FoCT Virtual Labs - SQL Lab (SQLite via sql.js, PostgreSQL via PGlite; everything in the browser)
 import { DATASETS, EXAMPLES } from "./samples.js";
 import { toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, currentTheme, escapeHtml } from "/assets/js/foct.js";
+import { EditorTabs } from "/assets/js/tabs.js";
 
 const $ = (id) => document.getElementById(id);
-const DRAFT = "foct.sql.draft";
+const TABS = "foct.sql.tabs";        // the scripts, one per tab (exam mode sends each one as a file)
+const DRAFT = "foct.sql.draft";      // the single script kept before the lab had tabs
 const ENGINE_KEY = "foct.sql.engine";
+const FIRST = "-- Write SQL here. End each statement with ;\n-- Tip: Samples & examples > Company, then:\nSELECT * FROM emp;\n";
+const NEW_TAB = "-- Write SQL here. End each statement with ;\n\n";
 const ENGINES = {
   sqlite: { label: "SQLite", worker: () => new Worker(new URL("./sqlite-worker.js", import.meta.url)) },
   postgres: { label: "PostgreSQL", worker: () => new Worker(new URL("./pg-worker.js", import.meta.url), { type: "module" }) },
@@ -14,8 +18,7 @@ let monaco, editor;
 let engine = "sqlite";
 const conns = {};            // engine -> {worker, pending, version}
 let running = false;
-let fileName = "queries.sql";
-let fileHandle = null;
+let tabs;                    // EditorTabs: the scripts
 
 // ------------------------------------------------------------------ engine connections
 function conn(name = engine) {
@@ -195,7 +198,7 @@ async function run() {
   const secs = ((performance.now() - t0) / 1000).toFixed(2);
   $("status").textContent = `${okCount} of ${stmts.length} statement${stmts.length > 1 ? "s" : ""} succeeded in ${secs} s`;
   refreshSchema();
-  saveDraft();
+  tabs.saveNow();
 }
 
 function headHtml(st, extra) {
@@ -351,11 +354,11 @@ function insertAndRun(sql) {
 
 // ------------------------------------------------------------------ files
 async function saveScript(saveAs = false) {
-  const r = await saveToDisk(fileName, editor.getValue(), { handle: fileHandle, saveAs, mime: "application/sql", description: "SQL script" });
+  const t = tabs.active;
+  const r = await saveToDisk(t.name, t.model.getValue(), { handle: t.handle, saveAs, mime: "application/sql", description: "SQL script" });
   if (!r) return;
-  fileHandle = r.handle;
-  if (r.name) fileName = r.name;
-  toast(r.method === "file" ? `Saved ${fileName}.` : `${fileName} downloaded to your Downloads folder.`);
+  tabs.saved(t, r);
+  toast(r.method === "file" ? `Saved ${t.name}.` : `${t.name} downloaded to your Downloads folder.`);
 }
 
 async function openFile() {
@@ -373,10 +376,8 @@ async function openFile() {
     toast(`Opened PostgreSQL database ${f.name}.`);
     refreshSchema();
   } else {
-    editor.setValue(await f.file.text());
-    fileName = f.name;
-    fileHandle = f.handle;
-    toast(`Opened ${f.name}. Press Run to execute it.`);
+    const t = tabs.add(f.name, await f.file.text(), { handle: f.handle });
+    toast(`Opened ${t.name}. Press Run to execute it.`);
   }
 }
 
@@ -427,11 +428,9 @@ async function loadExample(title) {
   const schema = await call("schema").catch(() => []);
   const need = { company: "emp", university: "student", library: "book" }[ex.needs];
   if (need && !schema.some((t) => t.name === need)) await loadDataset(ex.needs);
-  editor.pushUndoStop();
-  editor.executeEdits("example", [{ range: editor.getModel().getFullModelRange(), text: ex.sql }]);
-  editor.pushUndoStop();
+  tabs.add(title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".sql", ex.sql);   // its own tab
   editor.setPosition({ lineNumber: 1, column: 1 });
-  toast(`Example "${title}" loaded — press Run (Ctrl+Enter).`);
+  toast(`Example "${title}" opened in its own tab. Press Run (Ctrl+Enter).`);
 }
 
 async function switchEngine(name) {
@@ -442,15 +441,12 @@ async function switchEngine(name) {
   await warmUp();
 }
 
-function saveDraft() {
-  try { localStorage.setItem(DRAFT, editor.getValue()); } catch {}
-}
-
 function help() {
   modal({
     title: "SQL Lab help",
     html: `<ul style="padding-left:18px;line-height:1.7;margin:0">
       <li><b>Run</b> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) runs the selected text, or the whole script. End every statement with <code>;</code>.</li>
+      <li>Each tab is a script of its own: <b>+</b> (or <b>New</b>, <kbd>Alt</kbd>+<kbd>N</kbd>) adds one, for example one per question of an exam, and a double-click renames it. All tabs use the same database.</li>
       <li><b>SQLite</b> is small and quick. <b>PostgreSQL</b> is a full server database (version 18) with stored functions, procedures, triggers in PL/pgSQL, sequences and roles &mdash; use it for PL/SQL-style labs.</li>
       <li>Familiar commands work: <code>SHOW TABLES;</code> <code>DESC emp;</code> <code>\\dt</code> <code>\\d emp</code> <code>.tables</code>.</li>
       <li>MySQL users: use <code>INTEGER PRIMARY KEY</code> (SQLite) or <code>SERIAL PRIMARY KEY</code> (PostgreSQL) instead of <code>AUTO_INCREMENT</code>; <code>LIMIT</code> works in both.</li>
@@ -516,13 +512,11 @@ function initSplit() {
 
 async function boot() {
   monaco = await loadMonaco();
-  let draft = "";
-  try { draft = localStorage.getItem(DRAFT) || ""; engine = localStorage.getItem(ENGINE_KEY) || "sqlite"; } catch {}
+  try { engine = localStorage.getItem(ENGINE_KEY) || "sqlite"; } catch {}
   if (!ENGINES[engine]) engine = "sqlite";
   $("engine").value = engine;
   editor = monaco.editor.create($("editor"), {
-    value: draft || "-- Write SQL here. End each statement with ;\n-- Tip: Samples & examples > Company, then:\nSELECT * FROM emp;\n",
-    language: "sql",
+    model: null,
     theme: currentTheme() === "dark" ? "vs-dark" : "vs",
     automaticLayout: true,
     fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
@@ -532,9 +526,11 @@ async function boot() {
     tabSize: 2,
     fixedOverflowWidgets: true,
   });
+  tabs = new EditorTabs({ monaco, editor, bar: $("tabs"), key: TABS, oldKey: DRAFT, language: "sql",
+    ext: ".sql", exts: /\.(sql|txt)$/i, base: "query", template: () => NEW_TAB, tabSize: 2 });
+  tabs.restore(FIRST);
   window.addEventListener("foct-theme", () => monaco.editor.setTheme(currentTheme() === "dark" ? "vs-dark" : "vs"));
   editor.onDidChangeCursorPosition((e) => { $("cursor").textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`; });
-  editor.onDidChangeModelContent(() => { clearTimeout(boot.t); boot.t = setTimeout(saveDraft, 500); });
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, run);
   editor.addCommand(monaco.KeyCode.F5, run);
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveScript());
@@ -550,7 +546,7 @@ async function boot() {
   $("btnStop").onclick = stop;
   $("btnSave").onclick = () => saveScript();
   $("btnOpen").onclick = openFile;
-  $("btnNew").onclick = () => { editor.setValue(""); fileName = "queries.sql"; fileHandle = null; editor.focus(); };
+  $("btnNew").onclick = () => tabs.newTab();
   $("btnRefresh").onclick = refreshSchema;
   $("btnSaveDb").onclick = saveDatabase;
   $("btnClearDb").onclick = emptyDatabase;

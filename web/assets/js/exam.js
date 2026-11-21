@@ -290,17 +290,22 @@
 
   // Drafts the labs keep in this browser (all labs share this site's storage).
   const CODE = { c: "C", cpp: "C++", java: "Java", python: "Python", lex: "Lex & Yacc" };
+  // The SQL, MongoDB and SPICE labs keep their scripts in tabs as well (assets/js/tabs.js): one file per tab.
+  const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE" };
+  // Their single script from before they had tabs, until the lab is opened again and moves it into a tab.
   const TEXT = { "foct.sql.draft": ["SQL", "query.sql"], "foct.mongo.draft": ["MongoDB", "script.js"],
                  "foct.spice.draft": ["SPICE", "circuit.cir"] };
   function readDrafts() {        // -> { storageKey: [{ path, data }] }
     const out = {};
     const raw = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-    for (const [id, dir] of Object.entries(CODE)) {
-      const d = ls.get(`foct.code.${id}`);
+    const tabFiles = (key, dir) => {
+      const d = ls.get(key);
       if (d && Array.isArray(d.tabs)) {
-        out[`foct.code.${id}`] = d.tabs.filter((t) => t && t.name).map((t) => ({ path: `${dir}/${t.name}`, data: String(t.text ?? "") }));
+        out[key] = d.tabs.filter((t) => t && t.name).map((t) => ({ path: `${dir}/${t.name}`, data: String(t.text ?? "") }));
       }
-    }
+    };
+    for (const [id, dir] of Object.entries(CODE)) tabFiles(`foct.code.${id}`, dir);
+    for (const [key, dir] of Object.entries(TABBED)) tabFiles(key, dir);
     for (const [k, [dir, name]] of Object.entries(TEXT)) {
       const v = raw(k);
       if (v != null) out[k] = [{ path: `${dir}/${name}`, data: v }];
@@ -317,16 +322,16 @@
   function putBack(files) {
     if (!Array.isArray(files)) return [];
     const has = (k) => { try { return localStorage.getItem(k) != null; } catch { return true; } };
-    const code = {}, back = new Set();
+    const code = {}, tabbed = {}, back = new Set();
     for (const f of files) {
       if (!f || typeof f.path !== "string" || typeof f.data !== "string") continue;
       const i = f.path.indexOf("/"), dir = f.path.slice(0, i), name = f.path.slice(i + 1);
       const id = Object.keys(CODE).find((k) => CODE[k] === dir);
-      const text = Object.keys(TEXT).find((k) => TEXT[k][0] === dir && TEXT[k][1] === name);
+      const key = Object.keys(TABBED).find((k) => TABBED[k] === dir);
       if (id) {
         (code[id] = code[id] || []).push({ name, text: f.data, saved: f.data });
-      } else if (text && !has(text)) {
-        try { localStorage.setItem(text, f.data); back.add(dir); } catch { /* storage blocked */ }
+      } else if (key) {
+        (tabbed[key] = tabbed[key] || []).push({ name, text: f.data, saved: f.data });
       } else if (dir === "Network" && !has("foct.netsim.draft")) {
         try { ls.set("foct.netsim.draft", { name, net: JSON.parse(f.data) }); back.add("NetSim"); } catch { /* not a network */ }
       }
@@ -335,6 +340,13 @@
       if (!has(`foct.code.${id}`)) {
         ls.set(`foct.code.${id}`, { tabs, active: tabs[0].name, at: Date.now() });
         back.add(CODE[id]);
+      }
+    }
+    for (const [key, tabs] of Object.entries(tabbed)) {
+      const old = Object.keys(TEXT).find((k) => TEXT[k][0] === TABBED[key]);
+      if (!has(key) && !has(old)) {             // nothing of that lab in this browser
+        ls.set(key, { tabs, active: tabs[0].name, at: Date.now() });
+        back.add(TABBED[key]);
       }
     }
     return [...back];

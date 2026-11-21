@@ -18,7 +18,7 @@
   <span class="foct-crumb">/</span>
   <span class="foct-app-title">MongoDB Lab</span>
   <div class="tb">
-    <button class="btn btn-ghost" id="btnNew" title="New script">New</button>
+    <button class="btn btn-ghost" id="btnNew" title="New script in its own tab (Alt+N)">New</button>
     <button class="btn btn-ghost" id="btnOpen" title="Open a script (.js) from this computer (Ctrl+O)">Open</button>
     <button class="btn btn-ghost" id="btnSave" title="Save the script to this computer (Ctrl+S)">Save</button>
     <div class="menu-wrap">
@@ -57,6 +57,7 @@
     </div>
   </aside>
   <section class="work">
+    <div class="filetabs" id="tabs" role="tablist" aria-label="Scripts"></div>
     <div id="editor" class="editor"></div>
     <div class="hsplit" id="hsplit" role="separator" aria-orientation="horizontal" tabindex="0" title="Drag to resize"></div>
     <div class="output-pane">

@@ -2,17 +2,19 @@
 import uPlot from "/runtimes/spice/uplot/uPlot.esm.js";
 import { MODELS, OPAMP3, EXAMPLES } from "./library.js";
 import { toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, currentTheme, escapeHtml } from "/assets/js/foct.js";
+import { EditorTabs } from "/assets/js/tabs.js";
 
 const $ = (id) => document.getElementById(id);
-const DRAFT = "foct.spice.draft";
+const TABS = "foct.spice.tabs";       // the netlists, one per tab (exam mode sends each one as a file)
+const DRAFT = "foct.spice.draft";     // the single netlist kept before the lab had tabs
+const NEW_TAB = "My circuit\n* one component per line, then an analysis such as .tran, .ac, .dc or .op\n\n.end\n";
 const COLORS = ["#2f6fdb", "#e8590c", "#2b9348", "#c2185b", "#7b2cbf", "#0097a7", "#b08900", "#6d4c41", "#3f51b5", "#d81b60"];
 
 let monaco, editor;
 let worker = null, ready = null, runId = 0, pending = null, busy = false;
-let last = null;            // {result, selected:Set, sweep, op}
+let last = null;            // {result, selected:Set, sweep, op, name: the tab simulated}
 let charts = [];
-let fileName = "circuit.cir";
-let fileHandle = null;
+let tabs;                   // EditorTabs: the netlists
 
 // ------------------------------------------------------------------ engine
 function startWorker() {
@@ -173,6 +175,7 @@ async function run() {
 }
 
 async function runInner() {
+  const name = tabs.active.name;
   const { text, notes, sweep } = prepare(editor.getValue());
   if (!/^\s*\.(tran|ac|dc|op|noise|tf|sens|pz|disto)\b/im.test(text)) {
     toast("Add an analysis line, for example .tran 10u 10m, .ac dec 20 1 100k, .dc V1 0 5 0.1 or .op", "bad", 6000);
@@ -212,23 +215,23 @@ async function runInner() {
     return;
   }
   if (res.numPoints === 1 || /operating point/i.test(res.header || "")) {
-    last = { result: res, op: true, selected: new Set() };
+    last = { result: res, op: true, selected: new Set(), name };
     clearPlot(`<p><b>DC operating point.</b> The node voltages and source currents are in the <a href="#" data-goto="data">Data</a> tab.</p>`);
     renderOp(res);
     $("btnCsv").disabled = false;
     $("btnPng").disabled = true;
     showPane("data");
-    $("status").textContent = `Operating point in ${r.ms} ms${adj}`;
-    saveDraft();
+    $("status").textContent = `${name}: operating point in ${r.ms} ms${adj}`;
+    tabs.saveNow();
     return;
   }
-  last = { result: res, sigs: orderSignals(res), selected: defaultSelection(res, last), sweep };
+  last = { result: res, sigs: orderSignals(res), selected: defaultSelection(res, last), sweep, name };
   renderSeries();
   renderData();
   $("btnCsv").disabled = $("btnPng").disabled = false;
   showPane("plot");
-  $("status").textContent = `Simulated in ${r.ms} ms · ${res.numPoints} points · ${res.data.length - 1} signals${adj}`;
-  saveDraft();
+  $("status").textContent = `${name}: simulated in ${r.ms} ms · ${res.numPoints} points · ${res.data.length - 1} signals${adj}`;
+  tabs.saveNow();
 }
 
 function setRunning(on) {
@@ -466,8 +469,11 @@ function exportPng() {
   ctx.fillRect(0, 0, w, h);
   let y = 0;
   for (const c of canvases) { ctx.drawImage(c, 0, y); y += c.height; }
-  out.toBlob((b) => downloadBlob(fileName.replace(/\.\w+$/, "") + ".png", b), "image/png");
+  out.toBlob((b) => downloadBlob(resultName() + ".png", b), "image/png");
 }
+
+// The plot and data belong to the tab that was simulated, which need not be the open one.
+const resultName = () => ((last && last.name) || tabs.active.name).replace(/\.\w+$/, "");
 
 function showLog(notes, errors, info) {
   const lines = [];
@@ -498,22 +504,19 @@ function showPane(name) {
 }
 
 // ------------------------------------------------------------------ files, examples, help
-function setNetlist(text, name, handle = null) {
-  editor.pushUndoStop();
-  editor.executeEdits("load", [{ range: editor.getModel().getFullModelRange(), text }]);
-  editor.pushUndoStop();
+function setNetlist(text, name, handle = null) {      // in its own tab (the tab called name, if one is open)
+  const t = tabs.add(name, text, { handle });
   editor.setPosition({ lineNumber: 1, column: 1 });
-  fileName = name;
-  fileHandle = handle;
   last = null;
+  return t;
 }
 
 async function saveNetlist(saveAs = false) {
-  const r = await saveToDisk(fileName, editor.getValue(), { handle: fileHandle, saveAs, mime: "text/plain", description: "SPICE netlist" });
+  const t = tabs.active;
+  const r = await saveToDisk(t.name, t.model.getValue(), { handle: t.handle, saveAs, mime: "text/plain", description: "SPICE netlist" });
   if (!r) return;
-  fileHandle = r.handle;
-  if (r.name) fileName = r.name;
-  toast(r.method === "file" ? `Saved ${fileName}.` : `${fileName} downloaded to your Downloads folder.`);
+  tabs.saved(t, r);
+  toast(r.method === "file" ? `Saved ${t.name}.` : `${t.name} downloaded to your Downloads folder.`);
 }
 
 async function openNetlist() {
@@ -524,8 +527,8 @@ async function openNetlist() {
       Open it in LTspice, choose <i>View &rarr; SPICE Netlist</i>, and copy the netlist into this editor (or save it as a <code>.net</code> file and open that).</p>` });
     return;
   }
-  setNetlist(await f.file.text(), f.name, f.handle);
-  toast(`Opened ${f.name}. Press Simulate.`);
+  const t = setNetlist(await f.file.text(), f.name, f.handle);
+  toast(`Opened ${t.name}. Press Simulate.`);
 }
 
 function loadExample(title) {
@@ -564,13 +567,10 @@ function help() {
       <li><b>From LTspice:</b> open your schematic in LTspice, choose <i>View &rarr; SPICE Netlist</i>, and paste the netlist here. LTspice-only details (<code>SINE</code>, <code>Rser=</code>, <code>.backanno</code>, one-value <code>.tran</code>) are adjusted automatically; the Log tab lists the changes. <code>.step</code> sweeps are not supported.</li>
       <li>Common parts are built in (1N4148, 1N4007, Zeners, red LED, 2N2222, 2N3904, 2N3906, BC547, BC557, 2N7000, uA741, LM358, TL081): see <i>Examples &rarr; Built-in component models</i>. For any other part, paste its <code>.model</code> or <code>.subckt</code> text into the netlist.</li>
       <li>Prefer drawing circuits? The <a href="/apps/circuit/">Circuit Simulator</a> lets you build schematics and watch the current flow.</li>
+      <li>Each tab is a netlist of its own: <b>+</b> (or <b>New</b>, <kbd>Alt</kbd>+<kbd>N</kbd>) adds one, for example one per question of an exam, and a double-click renames it. <b>Simulate</b> runs the open tab.</li>
       <li>Your netlists are saved on your computer with <b>Save</b>; nothing is stored on the lab server.</li>
     </ul>`,
   });
-}
-
-function saveDraft() {
-  try { localStorage.setItem(DRAFT, editor.getValue()); } catch {}
 }
 
 // ------------------------------------------------------------------ editor & boot
@@ -643,11 +643,8 @@ async function boot() {
   startWorker();
   monaco = await loadMonaco();
   registerSpice();
-  let draft = "";
-  try { draft = localStorage.getItem(DRAFT) || ""; } catch {}
   editor = monaco.editor.create($("editor"), {
-    value: draft || EXAMPLES[Object.keys(EXAMPLES)[0]],
-    language: "spice",
+    model: null,
     theme: currentTheme() === "dark" ? "vs-dark" : "vs",
     automaticLayout: true,
     fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
@@ -656,9 +653,11 @@ async function boot() {
     scrollBeyondLastLine: false,
     fixedOverflowWidgets: true,
   });
+  tabs = new EditorTabs({ monaco, editor, bar: $("tabs"), key: TABS, oldKey: DRAFT, language: "spice",
+    ext: ".cir", exts: /\.(cir|net|sp|spice|ckt|txt)$/i, base: "circuit", template: () => NEW_TAB });
+  tabs.restore(EXAMPLES[Object.keys(EXAMPLES)[0]]);
   window.addEventListener("foct-theme", () => { monaco.editor.setTheme(currentTheme() === "dark" ? "vs-dark" : "vs"); if (last && !last.op) renderCharts(); });
   editor.onDidChangeCursorPosition((e) => { $("cursor").textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`; });
-  editor.onDidChangeModelContent(() => { clearTimeout(boot.t); boot.t = setTimeout(saveDraft, 500); });
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, run);
   editor.addCommand(monaco.KeyCode.F5, run);
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveNetlist());
@@ -675,12 +674,8 @@ async function boot() {
   $("btnStop").onclick = stop;
   $("btnSave").onclick = () => saveNetlist();
   $("btnOpen").onclick = openNetlist;
-  $("btnNew").onclick = () => {
-    setNetlist("My circuit\n* one component per line, then an analysis such as .tran, .ac, .dc or .op\n\n.end\n", "circuit.cir");
-    editor.setPosition({ lineNumber: 3, column: 1 });
-    editor.focus();
-  };
-  $("btnCsv").onclick = () => last && downloadBlob(fileName.replace(/\.\w+$/, "") + ".csv", new Blob([toCsv()], { type: "text/csv" }));
+  $("btnNew").onclick = () => tabs.newTab();
+  $("btnCsv").onclick = () => last && downloadBlob(resultName() + ".csv", new Blob([toCsv()], { type: "text/csv" }));
   $("btnPng").onclick = exportPng;
   for (const b of document.querySelectorAll(".rtab")) b.onclick = () => showPane(b.dataset.pane);
   let raf = 0;

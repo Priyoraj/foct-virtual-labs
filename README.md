@@ -211,6 +211,13 @@ server PC by itself:
   diagrams and circuits.
 * **Files the student hands in with Submit files**, for example from their Downloads folder.
 
+**Several questions:** students write each answer in a tab of its own: **+** above the editor (or
+Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, SQL, MongoDB and
+SPICE. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql` ...), and the tabs come back as
+tabs when a student signs in again. **Run** runs the open tab; in C, C++ and Java each tab can have
+its own `main`. In Jupyter: one notebook with a heading cell per question. Putting the file names in
+the question paper ("save Q2 as q2.c") makes marking easier.
+
 **Download submissions (.zip)** on the control page first asks every PC for its latest work
 (a few seconds). It then saves `<Exam title>.zip` to your Downloads folder:
 
@@ -219,7 +226,7 @@ server PC by itself:
   roster.csv                          name, enrolment no., PC, sign-in time, last work received
   <Name>_<Enrolment no.>/
     _student.txt
-    C/main.c, SQL/query.sql, Jupyter/<notebook>.ipynb ...   lab work
+    C/q1.c, C/q2.c, SQL/q3.sql, Jupyter/<notebook>.ipynb ...   lab work, one file per tab
     Saved files/...                   files the student saved or downloaded
     Submitted files/...               files handed in with Submit files
     Earlier work until 12.47/...      what was received before the student signed in again
@@ -492,6 +499,7 @@ tools/jupyterlite/         JupyterLite config and starter notebook
 tools/office/              blank Word/Excel/PowerPoint templates
 web/index.html, help.html  portal and help
 web/assets/js/exam.js      exam mode in every page (clipboard block, watermark, sign-in, sending work)
+web/assets/js/tabs.js      file tabs over one editor for the SQL, MongoDB and SPICE labs (one file per tab)
 web/apps/code/             C / C++ / Java / Python IDE (Monaco editor, workers, WASI runtime)
 web/apps/netsim/           FoCT NetSim network simulator
 web/apps/packets/          Packet Analyzer (Wireshark's dissectors in a worker; samples/ made by tools/make_captures.py)
