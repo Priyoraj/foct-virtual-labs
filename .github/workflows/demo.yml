@@ -1,0 +1,74 @@
+# Builds the online demo with tools/make_demo.py and publishes it on GitHub Pages.
+# One-time set-up: Settings > Pages > Build and deployment > Source: GitHub Actions.
+# Pull requests only build the demo, to check that it still builds.
+name: Online demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "web/**"
+      - "tools/setup.py"
+      - "tools/make_demo.py"
+      - ".github/workflows/demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Reuse downloaded runtimes
+        uses: actions/cache@v6
+        with:
+          path: .downloads
+          key: runtimes-${{ hashFiles('tools/setup.py') }}
+          restore-keys: runtimes-
+
+      - name: Find the site's address
+        id: pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v6
+
+      - name: Build the demo
+        env:
+          BASE_PATH: ${{ github.event_name == 'pull_request' && format('/{0}', github.event.repository.name) || steps.pages.outputs.base_path }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: python tools/make_demo.py --setup --base "$BASE_PATH/" --repo "$REPO_URL" --out _site
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish on GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

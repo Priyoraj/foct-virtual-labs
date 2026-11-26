@@ -30,6 +30,26 @@ kept as a browser draft on that PC, and the home page has a *Clear my lab data* 
 The one exception is an exam with sign-in (see [Exam mode](#exam-mode)): the students' exam work is
 then sent to the server for the teacher.
 
+## Online demo
+
+**[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has the labs
+that work without a lab server: C, C++, Java (basic mode), Python, SQL, MongoDB, Lex & Yacc, the
+Compiler Design Tools, the Network Simulator, the Packet Analyzer and the SPICE Simulator. Jupyter,
+Office, draw.io, the circuit simulator, full Java 21 and exam mode are left out: exam mode needs the
+lab server, full Java 21 needs a secure (cross-origin isolated) site, and the rest would push the demo
+past GitHub Pages' 1 GB limit. Their cards on the demo's home page say so.
+
+The [Online demo workflow](.github/workflows/demo.yml) builds the demo with `tools/make_demo.py` and
+publishes it after every change to `main`. It needs GitHub Pages switched on once:
+*Settings → Pages → Build and deployment → Source: **GitHub Actions***. To build it on your own PC:
+
+```
+python tools/make_demo.py --setup --base /foct-virtual-labs/ --out _site
+```
+
+`--setup` downloads the runtimes the demo needs, and `--base` is the path the site is published at.
+`web/` itself is not changed.
+
 ## Why it is light on the server
 
 The server only **sends files**. Compiling and running happen inside each student's browser
@@ -495,6 +515,8 @@ tools/javasdk.py           repairs the TeaVM javac class library (TeaVM @Rename/
 tools/make_brand.py        cuts the ADtU logo into web assets
 tools/make_captures.py     makes the Packet Analyzer's example captures
 tools/loadtest.py          simulates many PCs opening a lab, or taking an exam, to test a server and its network
+tools/make_demo.py         builds the online demo (the labs that need no server) for GitHub Pages
+.github/workflows/demo.yml builds and publishes the online demo after every change to main
 tools/jupyterlite/         JupyterLite config and starter notebook
 tools/office/              blank Word/Excel/PowerPoint templates
 web/index.html, help.html  portal and help
