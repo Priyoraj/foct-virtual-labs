@@ -32,6 +32,9 @@
 /server/certs/
 /web/foct-lab-ca.crt
 
+# Online demo built by tools/make_demo.py
+/_site/
+
 # Python and editor clutter
 __pycache__/
 *.pyc
