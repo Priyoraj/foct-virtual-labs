@@ -988,6 +988,13 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
     setInterval(flushBlocked, 15000);
     setInterval(checkScreens, 20000);
     setTimeout(checkScreens, 3000);
+    // Watch the editor as soon as it appears, so a large insertion right after it opens is noticed
+    // too; the regular checks below keep looking for a lab that loads it later.
+    const hookUntil = Date.now() + 60e3;
+    const hookTimer = setInterval(() => {
+      hookMonaco();
+      if (monacoHooked || Date.now() > hookUntil) clearInterval(hookTimer);
+    }, 200);
   }
   setInterval(runChecks, CHECK_MS);
 })();
