@@ -81,7 +81,7 @@ EXT_BUCKET = {".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", 
               ".hxx": "cpp", ".java": "java", ".py": "python", ".pyw": "python", ".ipynb": "notebook", ".l": "lex",
               ".lex": "lex", ".y": "lex", ".yacc": "lex", ".sql": "sql", ".js": "js", ".cir": "spice", ".sp": "spice",
               ".spice": "spice", ".docx": "text", ".pptx": "text", ".xlsx": "text", ".txt": "text", ".md": "text",
-              ".csv": "text"}
+              ".csv": "text", ".sh": "text", ".bash": "text"}     # (the OS Lab's files are compared by their type)
 BASE_ALSO = {"python": ("notebook",), "notebook": ("python",), "c": ("cpp", "lex"), "cpp": ("c",)}
 TEXTLIKE = {".c", ".h", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".java", ".py", ".pyw", ".l", ".lex", ".y",
             ".yacc", ".sql", ".js", ".cir", ".sp", ".spice", ".net", ".txt", ".md", ".csv"}

@@ -22,6 +22,7 @@ Students open one address on the lab network and get:
 | **Diagrams (draw.io)** | ✅ Full | Self-hosted draw.io 32.7, offline, cloud storage disabled; saves/exports to the student's PC. |
 | **Network simulation** | ✅ Built for FoCT | *FoCT NetSim*: PCs, laptops, servers, hubs, switches, routers; IPv4/masks/gateways/static routes; Ethernet MAC learning, ARP, ICMP `ping`/`tracert`, TTL, unreachable messages; animated packets, step mode and header inspector; example networks and a troubleshooting exercise; the packets saved as a `.pcap` file for the Packet Analyzer. (Packet Tracer and GNS3 cannot run in a browser.) |
 | **Wireshark** | ✅ Analysis (no live capture) | *Packet Analyzer*: **Wireshark 4.6's own dissectors** compiled to WebAssembly ([Wiregasm](https://github.com/good-tools/wiregasm), 20 MB compressed, in a worker). Opens `.pcap`/`.pcapng` captures and shows them as Wireshark does: display filters checked and completed as you type, packet list with Wireshark's colours, protocol tree linked to the bytes, TCP reassembly and expert notes, *Follow stream* (TCP, UDP, HTTP), conversations, endpoints and HTTP objects, and *Save shown packets* as a new capture. Six example captures with questions (ARP and ping, DNS and HTTP, a TCP retransmission, DHCP, an FTP password in clear text, TLS 1.3), made by `tools/make_captures.py`. A browser cannot capture live traffic: that needs Wireshark on the PC. Captures come from files, the examples, or the Network Simulator. |
+| **Operating systems** | ✅ Full | *OS Lab*: a real Linux (Alpine 3.24, 32-bit) running in the browser in the [v86](https://github.com/copy/v86) PC emulator (WebAssembly), with an editor beside the terminal. gcc 15, g++, tcc, Python 3.14 and bash: `fork`/`exec`/`wait`, zombies and orphans, file system calls, pipes, System V shared memory and message queues, signals, pthreads with mutexes and semaphores, and Python threads and `multiprocessing`; `ps`, `top`, `htop`, `pstree`, `kill`, `ipcs`, `strace` and man pages. The editor's tabs are the files of Linux's home folder, both ways. The first start on a PC boots Linux (about 15 s) and keeps a snapshot in the browser; later starts take under a second. The emulated PC has one CPU (a race condition needs a little work between reading and writing to show), and gcc takes about 7 s per compile (tcc is instant). Linux fetches its files from the lab server as it first reads them: a first visit downloads about 35 MB. |
 | **Office suite** | ✅ (heavier) | ONLYOFFICE editors compiled for the browser ([ranuts/document](https://github.com/ranuts/document)): Word/Excel/PowerPoint `.docx/.xlsx/.pptx`, save as PDF. English UI, open fonts metric-compatible with Arial, Times New Roman, Courier New, Calibri and Cambria. Works in Edge, Chrome and Firefox. New files use Calibri, and new documents are A4 with 2.54 cm margins; the original build swapped Calibri for the Chinese font DengXian, which Windows outside China lacks. The original build reported every document opened to 360's servers (which editor, the file type, load times and a browser ID; not the contents or file names) and fetched missing fonts from there; setup switches both off, so Office talks only to the lab server. Needs 4 GB+ RAM on the PC. |
 
 **Student files are never stored on the server.** Every app saves to and opens from the
@@ -35,7 +36,7 @@ then sent to the server for the teacher.
 **[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has the labs
 that work without a lab server: C, C++, Java (basic mode), Python, SQL, MongoDB, Lex & Yacc, the
 Compiler Design Tools, the Network Simulator, the Packet Analyzer and the SPICE Simulator. Jupyter,
-Office, draw.io, the circuit simulator, full Java 21 and exam mode are left out: exam mode needs the
+Office, draw.io, the circuit simulator, the OS Lab, full Java 21 and exam mode are left out: exam mode needs the
 lab server, full Java 21 needs a secure (cross-origin isolated) site, and the rest would push the demo
 past GitHub Pages' 1 GB limit. Their cards on the demo's home page say so.
 
@@ -104,8 +105,8 @@ and `python tools/loadtest.py exam --pcs 500` on the server PC (it refuses to ru
 ## Requirements
 
 * **Server:** any Windows/Linux/macOS PC on the lab network with **Python 3.8+**. The lab itself
-  (`web/`) takes about 1.2 GB. Internet is needed **once** for `tools/setup.py` (about 900 MB of
-  downloads, cached in `.downloads/` and `.build/`, about 1 GB; delete those two folders after
+  (`web/`) takes about 1.5 GB. Internet is needed **once** for `tools/setup.py` (about 1.1 GB of
+  downloads, cached in `.downloads/` and `.build/`, about 1.3 GB; delete those two folders after
   setup if disk space is short). Afterwards the lab runs fully offline.
 * **Student PCs:** a current **Chrome or Edge**, or **Firefox** (see [Firefox](#firefox)). 4 GB
   RAM minimum, 8 GB recommended for Office and Java.
@@ -225,18 +226,19 @@ The page shows a bar with their name and a **Submit files** button, and their wo
 server PC by itself:
 
 * **Lab work changed during the exam**: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE,
-  NetSim and Jupyter notebooks. It is sent at most once a minute, and at once when you collect.
+  NetSim, the OS Lab and Jupyter notebooks. It is sent at most once a minute, and at once when you collect.
   Drafts left on the PC from earlier classes are not taken.
 * **Every file the student saves or downloads** from a lab, including Office documents, draw.io
   diagrams and circuits.
 * **Files the student hands in with Submit files**, for example from their Downloads folder.
 
 **Several questions:** students write each answer in a tab of its own: **+** above the editor (or
-Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, SQL, MongoDB and
-SPICE. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql` ...), and the tabs come back as
-tabs when a student signs in again. **Run** runs the open tab; in C, C++ and Java each tab can have
-its own `main`. In Jupyter: one notebook with a heading cell per question. Putting the file names in
-the question paper ("save Q2 as q2.c") makes marking easier.
+Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, SQL, MongoDB,
+SPICE and the OS Lab. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
+`OS Lab/q3.c` ...), and the tabs come back as tabs when a student signs in again. **Run** runs the
+open tab; in C, C++ and Java each tab can have its own `main`. In Jupyter: one notebook with a
+heading cell per question. Putting the file names in the question paper ("save Q2 as q2.c") makes
+marking easier.
 
 **Download submissions (.zip)** on the control page first asks every PC for its latest work
 (a few seconds). It then saves `<Exam title>.zip` to your Downloads folder:
@@ -262,8 +264,8 @@ the question paper ("save Q2 as q2.c") makes marking easier.
   * Everything received from that student so far first moves to `Earlier work until <time>/` in
     their folder, so nothing they sent is ever replaced. The control page notes it, under the
     student's details.
-  * Their lab work goes back into the labs: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE
-    and NetSim, each lab only if it has nothing in that browser, so newer work there is never
+  * Their lab work goes back into the labs: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE,
+    NetSim and the OS Lab, each lab only if it has nothing in that browser, so newer work there is never
     replaced. The student sees "Welcome back ... Your earlier work is back in: C, Java".
   * Jupyter notebooks and saved or handed-in files stay in that folder; the student does not get
     them back.
@@ -514,6 +516,7 @@ tools/setup.py             downloads and patches all third-party runtimes into w
 tools/javasdk.py           repairs the TeaVM javac class library (TeaVM @Rename/@Remove)
 tools/make_brand.py        cuts the ADtU logo into web assets
 tools/make_captures.py     makes the Packet Analyzer's example captures
+tools/make_oslab.py        builds the OS Lab's Linux (Alpine packages, checked; v86's 9p format; initramfs)
 tools/loadtest.py          simulates many PCs opening a lab, or taking an exam, to test a server and its network
 tools/make_demo.py         builds the online demo (the labs that need no server) for GitHub Pages
 .github/workflows/demo.yml builds and publishes the online demo after every change to main
@@ -525,6 +528,8 @@ web/assets/js/tabs.js      file tabs over one editor for the SQL, MongoDB and SP
 web/apps/code/             C / C++ / Java / Python IDE (Monaco editor, workers, WASI runtime)
 web/apps/netsim/           FoCT NetSim network simulator
 web/apps/packets/          Packet Analyzer (Wireshark's dissectors in a worker; samples/ made by tools/make_captures.py)
+web/apps/oslab/            OS Lab (v86 with Linux, editor tabs synced with Linux's home folder, examples)
+web/assets/js/tabs.js      file tabs over one editor (SQL, MongoDB, SPICE, OS Lab)
 web/assets/js/pcap.js      writes pcap files (NetSim) and cuts packets out of pcap/pcapng files (Packet Analyzer)
 web/apps/sql/              SQL Lab (SQLite and PostgreSQL workers, sample databases)
 web/apps/spice/            SPICE simulator (ngspice worker, LTspice netlist adapter, model library)
@@ -535,7 +540,7 @@ web/apps/circuit/          Falstad CircuitJS        (generated)
 web/apps/notebook/         JupyterLite build        (generated)
 web/apps/drawio/           draw.io                  (generated)
 web/apps/office/           office suite             (generated)
-web/runtimes/              pyodide, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm (generated)
+web/runtimes/              pyodide, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm, oslab (generated)
 web/vendor/monaco/         code editor              (generated)
 ```
 
@@ -574,7 +579,7 @@ To move the lab to another server, copy the whole folder (after setup) — no in
 
 ## Licences
 
-FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
+FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, OS Lab, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
 It is released under the [MIT License](LICENSE). The MIT License covers this code only.
 
 Third-party components keep their licences: Pyodide (MPL-2.0), JupyterLite/JupyterLab
@@ -584,6 +589,9 @@ sql.js (MIT), SQLite (public domain), mingo (MIT), acorn (MIT), flex (BSD), Berk
 Graphviz (EPL) via viz.js (MIT), PGlite (Apache-2.0 / PostgreSQL Licence), ngspice (BSD-3-Clause
 and others), EEcircuit-engine (MIT), uPlot (MIT), CircuitJS (GPL-2.0), Wireshark compiled to
 WebAssembly by Wiregasm (GPL-2.0-or-later; Wireshark is a registered trademark of the Wireshark Foundation),
+v86 (BSD-2-Clause) with SeaBIOS (LGPL-3.0), Alpine Linux 3.24 and its packages (the Linux kernel, GCC,
+BusyBox, bash, Python and others, each under its own licence, mostly GPL; sources at Alpine's aports),
+xterm.js (MIT),
 ranuts/document and ONLYOFFICE (AGPL-3.0; the modifications are the scripted patches in
 `tools/setup.py`, and the upstream sources are linked from the Help page), Liberation/Carlito/
 Caladea fonts (SIL OFL 1.1). These components are not stored in this repository: `tools/setup.py`

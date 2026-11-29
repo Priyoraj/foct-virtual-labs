@@ -19,7 +19,7 @@ if errorlevel 1 (
 )
 
 if not exist "web\runtimes\pyodide\pyodide.mjs" (
-  echo The lab runtimes are not installed yet. Downloading them now ^(about 860 MB, needs internet once^)...
+  echo The lab runtimes are not installed yet. Downloading them now ^(about 1.1 GB, needs internet once^)...
   %PY% tools\setup.py
   if errorlevel 1 (
     echo Setup failed. Check the internet connection and run start-server.bat again.

@@ -76,7 +76,7 @@
       const l = new URLSearchParams(search || "").get("lang");
       return CODE_LABS.includes(l) ? l : "c";
     }
-    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|drawio|office)\//.exec(pathname);
+    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|drawio|office)\//.exec(pathname);
     return m ? (m[1] === "notebook" ? "jupyter" : m[1]) : null;
   }
   const PAGE_LAB = labOf(location.pathname, location.search);
@@ -245,7 +245,7 @@
     if (!t || !blockOpen()) return;
     if (t.tagName === "INPUT" && t.type === "file" && !t.__foctSubmit) {
       e.preventDefault(); e.stopImmediatePropagation(); countBlocked("open"); toast(OPEN_MSG);
-    } else if (location.pathname.startsWith("/apps/code/") && t.closest && t.closest("#examples button, #examples a")) {
+    } else if (/^\/apps\/(code|oslab)\//.test(location.pathname) && t.closest && t.closest("#examples button, #examples a")) {
       e.preventDefault(); e.stopImmediatePropagation(); countBlocked("example");
       toast("Example programs are not available during the exam.");
     }
@@ -290,8 +290,8 @@
 
   // Drafts the labs keep in this browser (all labs share this site's storage).
   const CODE = { c: "C", cpp: "C++", java: "Java", python: "Python", lex: "Lex & Yacc" };
-  // The SQL, MongoDB and SPICE labs keep their scripts in tabs as well (assets/js/tabs.js): one file per tab.
-  const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE" };
+  // The SQL, MongoDB, SPICE and OS labs keep their files in tabs as well (assets/js/tabs.js): one file per tab.
+  const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE", "foct.oslab.tabs": "OS Lab" };
   // Their single script from before they had tabs, until the lab is opened again and moves it into a tab.
   const TEXT = { "foct.sql.draft": ["SQL", "query.sql"], "foct.mongo.draft": ["MongoDB", "script.js"],
                  "foct.spice.draft": ["SPICE", "circuit.cir"] };

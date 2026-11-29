@@ -1,5 +1,5 @@
-// FoCT Virtual Labs - file tabs over one Monaco editor, for the labs that hold scripts (SQL, MongoDB, SPICE),
-// like the code IDE's. Each tab is a file of its own: the questions of a lab exam go in separate tabs, and exam
+// FoCT Virtual Labs - file tabs over one Monaco editor, for the labs that hold scripts (SQL, MongoDB, SPICE, the
+// OS Lab), like the code IDE's. Each tab is a file of its own: the questions of a lab exam go in separate tabs, and exam
 // mode sends every tab to the teacher as its own file (exam.js reads the same storage key). The tabs are kept
 // in this browser ({ tabs: [{ name, text, saved }], active, at }); "saved" is what was last saved to the PC.
 import { modal, prompt, toast } from "/assets/js/foct.js";
@@ -12,12 +12,13 @@ export class EditorTabs {
    * bar             the element that holds the tabs
    * key             where the tabs are kept (localStorage)
    * oldKey          the lab's earlier single draft (plain text), moved into a tab once
-   * language        Monaco language of the tabs
+   * language        Monaco language of the tabs, or a function of the tab's name
    * ext, exts       extension of new tabs (".sql"), and the extensions a tab name may have (/\.(sql|txt)$/i)
    * base            name of the first tab without its extension ("query"); new tabs are query2, query3 ...
    * template(name)  text of a new tab
    * tabSize         indentation of the tabs (optional)
    * onChange(tab)   another tab became active, or the active one was renamed
+   * onSaved(files)  the tabs were kept in this browser: [{ name, text }] (optional)
    */
   constructor(opts) {
     Object.assign(this, opts);
@@ -95,7 +96,8 @@ export class EditorTabs {
   makeModel(tab, text) {
     const uri = this.monaco.Uri.parse(`file:///${this.key}/${encodeURIComponent(tab.name)}`);
     this.monaco.editor.getModel(uri)?.dispose();
-    const model = this.monaco.editor.createModel(text, this.language, uri);
+    const language = typeof this.language === "function" ? this.language(tab.name) : this.language;
+    const model = this.monaco.editor.createModel(text, language, uri);
     if (this.tabSize) model.updateOptions({ tabSize: this.tabSize });
     model.onDidChangeContent(() => {
       if ((model.getValue() !== tab.saved) !== tab.shown) this.render();      // the "not saved" dot
@@ -132,6 +134,21 @@ export class EditorTabs {
     this.tabs.splice(i, 1);
     if (!this.tabs.length) this.add(this.base + this.ext, this.template(this.base + this.ext));
     else if (this.active === tab) this.activate(this.tabs[Math.max(0, i - 1)]);
+    tab.model.dispose();
+    this.render();
+    this.schedule();
+  }
+
+  /** Take a tab away without asking (its file was deleted elsewhere). */
+  drop(tab) {
+    const i = this.tabs.indexOf(tab);
+    if (i < 0) return;
+    if (this.tabs.length === 1) {
+      this.add(this.base + this.ext, this.template(this.base + this.ext));
+    } else if (this.active === tab) {
+      this.activate(this.tabs[i === 0 ? 1 : i - 1]);
+    }
+    this.tabs.splice(this.tabs.indexOf(tab), 1);
     tab.model.dispose();
     this.render();
     this.schedule();
@@ -241,12 +258,10 @@ export class EditorTabs {
   saveNow() {
     clearTimeout(this.timer);
     this.pending = false;
+    const tabs = this.tabs.map((t) => ({ name: t.name, text: t.model.getValue(), saved: t.saved }));
     try {
-      localStorage.setItem(this.key, JSON.stringify({
-        tabs: this.tabs.map((t) => ({ name: t.name, text: t.model.getValue(), saved: t.saved })),
-        active: this.active && this.active.name,
-        at: Date.now(),
-      }));
+      localStorage.setItem(this.key, JSON.stringify({ tabs, active: this.active && this.active.name, at: Date.now() }));
     } catch { /* storage blocked or full */ }
+    this.onSaved?.(tabs.map(({ name, text }) => ({ name, text })));
   }
 }

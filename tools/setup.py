@@ -10,7 +10,7 @@ internet access afterwards.
     python tools/setup.py --only clang,teavm
     python tools/setup.py --list
 
-Needs internet once (about 900 MB of downloads). Re-running is safe: finished
+Needs internet once (about 1.1 GB of downloads). Re-running is safe: finished
 components are skipped, and downloads are cached in ./.downloads.
 """
 import argparse
@@ -1011,6 +1011,17 @@ def precompress():
     log(f"  compressed {n} files, saving {saved >> 20} MB per full download")
 
 
+def setup_oslab():
+    """The OS Lab's Linux (Alpine 3.24 for 32-bit x86) and the v86 emulator that runs it in the browser:
+    tools/make_oslab.py, which also works on its own."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import make_oslab
+    dest = WEB / "runtimes" / "oslab"
+    if is_done(dest, make_oslab.version()):
+        return log("  already built")
+    make_oslab.main(out=dest, downloads=CACHE / "oslab", say=log)
+
+
 STEPS = {
     "monaco": ("Code editor (Monaco)", setup_monaco),
     "clang": ("C / C++ compiler (Clang -> WebAssembly)", setup_clang),
@@ -1024,6 +1035,7 @@ STEPS = {
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),
     "wiregasm": ("Wireshark packet dissection for the Packet Analyzer (Wiregasm)", setup_wiregasm),
+    "oslab": ("OS Lab: Linux (Alpine) in the browser with the v86 emulator", setup_oslab),
     "spice": ("SPICE circuit simulator (ngspice)", setup_spice),
     "circuit": ("Circuit simulator (Falstad CircuitJS)", setup_circuit),
     "drawio": ("Diagrams (draw.io)", setup_drawio),
