@@ -2,7 +2,7 @@
 
 Browser-based computer labs for the **Faculty of Computer Technology, Assam down town University**.
 
-Designed and developed by **Mr. Priya Raj Chanda**, Assistant Professor [CSE], Faculty of Computer Technology, Assam down town University.
+Designed and developed by **[Mr. Priya Raj Chanda](https://priyoraj.github.io/Portfolio/)**, Assistant Professor [CSE], Faculty of Computer Technology, Assam down town University.
 
 Students open one address on the lab network and get:
 

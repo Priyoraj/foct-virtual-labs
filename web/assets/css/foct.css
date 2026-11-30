@@ -237,3 +237,138 @@ kbd {
 @media (max-width: 640px) {
   .foct-home .t2, .foct-crumb, .hide-sm { display: none; }
 }
+
+/* ---------------------------------------------------------------- the developer credit
+   The name links to the developer's portfolio. A small code badge beside it glows softly (and pings twice when the
+   footer first comes into view) so the credit is noticed; hovering or focusing the link draws an underline under the
+   name, lights the badge, opens its brackets and shows where the link goes. The visible text of the credit stays
+   exactly as written: the badge is a picture and the hint lives in CSS. */
+.dev-link {
+  --dev-ring: 90, 82, 179;                                   /* --navy-400 */
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: 7px;
+  -webkit-tap-highlight-color: transparent;
+}
+.dev-link strong, .dev-link b {
+  color: inherit;
+  padding-bottom: 1px;
+  background: linear-gradient(90deg, var(--navy-400), var(--gold)) no-repeat 0 100% / 0 2px;
+  transition: background-size .38s cubic-bezier(.2, .7, .2, 1), color .2s ease;
+}
+.dev-badge {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+  margin-right: .2em;                                         /* the comma after it stays clear when it grows */
+  border-radius: 50%;
+  transform-origin: 30% 50%;
+  color: var(--link);
+  background: var(--navy-100);
+  box-shadow: 0 0 0 1px rgba(var(--dev-ring), .38), 0 0 6px 0 rgba(var(--dev-ring), .2);
+  animation: dev-breathe 3.6s ease-in-out infinite;
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1.25), color .2s ease, background .2s ease, box-shadow .25s ease;
+}
+.dev-badge svg { width: 64%; height: 64%; overflow: visible; }
+.dev-badge g { transform-box: fill-box; transform-origin: center; transition: transform .32s cubic-bezier(.2, .8, .2, 1.3); }
+.dev-badge::before {                                          /* the ring that pings when the footer comes into view */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(var(--dev-ring), .7);
+  opacity: 0;
+  pointer-events: none;
+}
+.dev-link.seen .dev-badge::before { animation: dev-ping 1.5s cubic-bezier(.1, .6, .3, 1) .25s 2; }
+.dev-link::after,                                             /* the hint above the badge ... */
+.dev-link::before {                                           /* ... and its caret, pointing at the badge */
+  position: absolute;
+  right: .8em;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 5;
+  transition: opacity .18s ease, transform .26s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .26s;
+}
+.dev-link::after {
+  content: "View portfolio \2197";
+  bottom: calc(100% + 12px);
+  transform: translate(50%, 5px);
+  padding: 6px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font: 600 .76rem/1 var(--font);
+  letter-spacing: .01em;
+  color: #fff;
+  background: var(--navy);
+  box-shadow: 0 6px 18px rgba(var(--dev-ring), .35), 0 1px 0 rgba(255, 255, 255, .14) inset;
+}
+.dev-link::before {
+  content: "";
+  bottom: calc(100% + 8px);
+  width: 9px;
+  height: 9px;
+  margin-right: -4.5px;
+  background: var(--navy);
+  border-radius: 0 0 2px 0;
+  transform: translateY(5px) rotate(45deg);
+}
+.dev-link:hover strong, .dev-link:hover b, .dev-link:focus-visible strong, .dev-link:focus-visible b {
+  color: var(--link);
+  background-size: 100% 2px;
+}
+.dev-link:hover .dev-badge, .dev-link:focus-visible .dev-badge {
+  color: #fff;
+  background: linear-gradient(135deg, var(--navy-400), var(--navy));
+  box-shadow: 0 0 0 1px rgba(var(--dev-ring), .75), 0 0 18px 3px rgba(var(--dev-ring), .45);
+  transform: scale(1.1) rotate(-8deg);
+  animation: none;
+}
+.dev-link:hover .dev-badge .l, .dev-link:focus-visible .dev-badge .l { transform: translateX(-1.8px); }
+.dev-link:hover .dev-badge .r, .dev-link:focus-visible .dev-badge .r { transform: translateX(1.8px); }
+.dev-link:hover .dev-badge .s, .dev-link:focus-visible .dev-badge .s { transform: rotate(16deg) scaleY(1.08); }
+.dev-link:hover::after, .dev-link:focus-visible::after,
+.dev-link:hover::before, .dev-link:focus-visible::before {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .18s ease, transform .26s cubic-bezier(.2, .8, .2, 1), visibility 0s;
+}
+.dev-link:hover::after, .dev-link:focus-visible::after { transform: translate(50%, 0); }
+.dev-link:hover::before, .dev-link:focus-visible::before { transform: translateY(0) rotate(45deg); }
+/* Anywhere on the credit line, the badge brightens a little: an invitation before the full reveal */
+.dev:hover .dev-link:not(:hover):not(:focus-visible) .dev-badge {
+  box-shadow: 0 0 0 1px rgba(var(--dev-ring), .7), 0 0 14px 2px rgba(var(--dev-ring), .42);
+  animation: none;
+}
+.dev-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+.dev-link:active .dev-badge { transform: scale(1.02) rotate(-8deg); }
+@keyframes dev-breathe {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(var(--dev-ring), .38), 0 0 6px 0 rgba(var(--dev-ring), .2); }
+  50% { box-shadow: 0 0 0 1px rgba(var(--dev-ring), .6), 0 0 14px 2px rgba(var(--dev-ring), .4); }
+}
+@keyframes dev-ping {
+  0% { opacity: .85; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.3); }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dev-link { --dev-ring: 123, 115, 224; }
+}
+:root[data-theme="dark"] .dev-link { --dev-ring: 123, 115, 224; }
+@media (prefers-reduced-motion: reduce) {
+  .dev-badge, .dev-link.seen .dev-badge::before { animation: none; }
+  .dev-badge, .dev-badge g, .dev-link strong, .dev-link b, .dev-link::after, .dev-link::before { transition-duration: .01ms; }
+  .dev-link:hover .dev-badge, .dev-link:focus-visible .dev-badge { transform: none; }
+  .dev-link:hover .dev-badge g, .dev-link:focus-visible .dev-badge g { transform: none; }
+}
+@media print {
+  .dev-badge, .dev-link::after, .dev-link::before { display: none; }
+  .dev-link strong, .dev-link b { background: none; }
+}

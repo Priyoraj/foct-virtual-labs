@@ -251,7 +251,7 @@
 <footer>
   <div class="wrap">
     <span class="copy">&copy; Faculty of Computer Technology, Assam down town University, Guwahati &middot; <span class="naac">NAAC A+ Accredited &amp; UGC 12(B) Status Holder</span></span>
-    <span class="dev">Designed and developed by <strong>Mr. Priya Raj Chanda</strong>, Assistant Professor [CSE]</span>
+    <span class="dev">Designed and developed by <a class="dev-link" href="https://priyoraj.github.io/Portfolio/" target="_blank" rel="noopener noreferrer" aria-label="Mr. Priya Raj Chanda, portfolio (opens in a new tab)"><strong>Mr. Priya Raj Chanda</strong><span class="dev-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><g class="l"><polyline points="8.5 7 3.5 12 8.5 17"/></g><g class="s"><line x1="13.8" y1="5" x2="10.2" y2="19"/></g><g class="r"><polyline points="15.5 7 20.5 12 15.5 17"/></g></svg></span></a>, Assistant Professor [CSE]</span>
     <span><a href="/help.html">Help</a> &middot; <a href="/help.html#credits">Open-source credits</a></span>
   </div>
 </footer>
@@ -260,6 +260,15 @@
 import { systemCheck, inputMode, toggleTheme, clearLabData, modal, toast } from "/assets/js/foct.js";
 
 document.getElementById("theme").onclick = toggleTheme;
+
+// The developer credit's badge pings twice when the footer first comes into view (foct.css: .dev-link.seen)
+const devLink = document.querySelector(".dev-link");
+if (devLink && "IntersectionObserver" in window) {
+  const seen = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) { devLink.classList.add("seen"); seen.disconnect(); }
+  }, { threshold: 1 });
+  seen.observe(devLink);
+} else if (devLink) devLink.classList.add("seen");
 
 const cap = systemCheck();
 const ok = (b) => b ? '<span class="chip ok"><span class="dot"></span>Yes</span>' : '<span class="chip warn"><span class="dot"></span>No</span>';
