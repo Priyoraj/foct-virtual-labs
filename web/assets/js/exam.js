@@ -6,9 +6,11 @@
        files, in the page and in its frames;
      - shows a red frame and a watermark with the exam title, the student, this PC's address and
        the time, and a countdown when the exam has a time limit;
-     - with the teacher's options: blocks opening files and the IDE's example programs, the
-       right-click menu, developer-tools and view-source keys and printing; notices leaving the
-       exam window, leaving full screen, large insertions in an editor and a second screen;
+     - hides every lab's examples, its own and the ones the teacher added (the parts of a page marked
+       data-foct-examples); the server does not send them to the students' PCs either;
+     - with the teacher's options: blocks opening files, the right-click menu, developer-tools and
+       view-source keys and printing; notices leaving the exam window, leaving full screen, large
+       insertions in an editor and a second screen;
      - checks itself every few seconds: developer tools open, or a protection removed, locks the
        exam on this PC until everything is back to normal (or the teacher lets the student back in);
      - shows "not part of the exam" on labs the teacher did not choose, "time is up" at the end,
@@ -112,7 +114,8 @@
     state = { on: !!s.on, title: String(s.title || ""), since: s.since || null, id: s.id || null,
               register: !!s.register, collect: s.collect || 0, client: String(s.client || ""),
               labs: Array.isArray(s.labs) ? s.labs : null, code: !!s.code, ends_at: s.ends_at || null,
-              timeup: !!s.timeup, opts: s.opts || {}, message: s.message || null, at: Date.now() };
+              timeup: !!s.timeup, opts: s.opts || {}, message: s.message || null, at: Date.now(),
+              examples: s.examples || null };
     if (isTop) window.__foctExam = state;
     ls.set(KEY, state);
     if (state.id !== wasId || !me) loadMe();
@@ -240,14 +243,54 @@
       return Promise.reject(new DOMException("Opening files is turned off during the exam.", "AbortError"));
     };
   }
+  // Examples are never available during an exam, whatever the options: the parts of a page marked data-foct-examples
+  // are hidden (the style below) and do nothing when clicked; the server sends the labs' example files empty.
+  // Outside exams the teacher decides on the examples page (server/examples.py), and every page gets those choices
+  // with exam mode's state: all examples hidden, this lab's hidden, or single ones (marked data-foct-ex="b:<title>"
+  // for a lab's own, "t:<id>" for the teacher's). They disappear at once, also in pages that are already open.
+  const exStyle = document.createElement("style");
+  exStyle.textContent = "html.foct-exam [data-foct-examples],html.foct-noex [data-foct-examples],[data-foct-ex-hidden]{display:none!important}";
+  (document.head || document.documentElement).appendChild(exStyle);
+  let exHidden = new Set(), lastExV = null;
+  const examplesOff = () => active() || document.documentElement.classList.contains("foct-noex");
+  function markEx(el) {
+    const h = exHidden.has(el.getAttribute("data-foct-ex"));
+    if (h !== el.hasAttribute("data-foct-ex-hidden")) el.toggleAttribute("data-foct-ex-hidden", h);
+    if (el.tagName === "OPTION" && el.disabled !== h) el.disabled = h;
+  }
+  function applyExamples() {
+    const ex = S().examples || {};
+    document.documentElement.classList.toggle("foct-noex", !!ex.off || !!(PAGE_LAB && (ex.labs_off || []).includes(PAGE_LAB)));
+    exHidden = new Set(((ex.hidden || {})[PAGE_LAB]) || []);
+    document.querySelectorAll("[data-foct-ex]").forEach(markEx);
+    if (isTop && ex.v != null) {
+      if (lastExV != null && ex.v !== lastExV) {             // the teacher changed something: labs re-read their lists
+        try { window.dispatchEvent(new CustomEvent("foct-examples", { detail: ex })); } catch { /* old browser */ }
+      }
+      lastExV = ex.v;
+    }
+  }
+  new MutationObserver((muts) => {                           // menus built or refilled after the last check
+    for (const m of muts) {
+      for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.hasAttribute("data-foct-ex")) markEx(n);
+        if (n.firstElementChild) n.querySelectorAll("[data-foct-ex]").forEach(markEx);
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener("click", (e) => {
     const t = e.target;
-    if (!t || !blockOpen()) return;
+    if (!t || !t.closest) return;
+    if ((examplesOff() && t.closest("[data-foct-examples]")) || t.closest("[data-foct-ex-hidden]")) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (active()) countBlocked("example");
+      toast(active() ? "Examples are not available during the exam." : "Your teacher has hidden this example.");
+      return;
+    }
+    if (!active() || !blockOpen()) return;
     if (t.tagName === "INPUT" && t.type === "file" && !t.__foctSubmit) {
       e.preventDefault(); e.stopImmediatePropagation(); countBlocked("open"); toast(OPEN_MSG);
-    } else if (/^\/apps\/(code|oslab)\//.test(location.pathname) && t.closest && t.closest("#examples button, #examples a")) {
-      e.preventDefault(); e.stopImmediatePropagation(); countBlocked("example");
-      toast("Example programs are not available during the exam.");
     }
   }, true);
   window.addEventListener("keydown", (e) => {
@@ -761,6 +804,8 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
   }
 
   function render() {
+    if (!exStyle.isConnected) (document.head || document.documentElement).appendChild(exStyle);
+    applyExamples();
     document.documentElement.classList.toggle("foct-exam", active());
     document.documentElement.classList.toggle("foct-exam-noprint", blockKeys());
     if (!isTop) return;

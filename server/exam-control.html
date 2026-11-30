@@ -71,7 +71,8 @@
   <header>
     <img src="/assets/brand/adtu-seal.png" alt="">
     <h1>Exam mode<small>FoCT Virtual Labs &middot; this page works only on the server PC</small></h1>
-    <a href="/__packages" style="margin-left:auto;color:var(--muted);font-weight:600;font-size:.9rem">Python packages &rarr;</a>
+    <a href="/__examples" style="margin-left:auto;color:var(--muted);font-weight:600;font-size:.9rem">Examples &rarr;</a>
+    <a href="/__packages" style="color:var(--muted);font-weight:600;font-size:.9rem">Python packages &rarr;</a>
   </header>
 
   <div class="card" id="card">
@@ -100,7 +101,9 @@
 
     <details id="more">
       <summary>Safeguards</summary>
-      <label class="check"><input type="checkbox" id="block_open" checked><span><b>No opening files</b> from the PC or a pen drive, and no built-in example programs <span class="muted">(Submit files still works)</span></span></label>
+      <label class="check"><input type="checkbox" id="block_open" checked><span><b>No opening files</b> from the PC or a pen drive <span class="muted">(Submit files still works)</span></span></label>
+      <p class="muted" style="margin:2px 0 8px 26px">No lab shows <b>examples</b> during an exam, its own or the ones added on the <a href="/__examples">Examples</a> page: the server does not send them, and the pages hide their examples menus. That includes the circuit simulator&rsquo;s ready-made circuits, draw.io&rsquo;s templates and the Packet Analyzer&rsquo;s sample captures.</p>
+      <label class="check"><input type="checkbox" id="sample_captures"><span><b>Let the Packet Analyzer open its sample captures</b> <span class="muted">(for a Packet Analyzer exam: with <i>No opening files</i>, they are the only captures students can open)</span></span></label>
       <label class="check"><input type="checkbox" id="block_keys" checked><span><b>No right-click menu, developer-tools keys</b> (F12, Ctrl+Shift+I/J/C), <b>view source</b> (Ctrl+U) or <b>printing</b></span></label>
       <label class="check"><input type="checkbox" id="tamper_lock" checked><span><b>Lock a student who opens the developer tools or removes the exam protections</b>
         <span class="muted">(you see it here; the server also stops giving that PC the labs)</span></span></label>
@@ -170,7 +173,8 @@
     <ul class="muted">
       <li><b>Every exam page:</b> copy, cut and paste stop working (keys, menus, editor menus), dragging text or files in is blocked, and a red frame and watermark (exam title, student, PC address, time) cover the page, screenshots and printouts.</li>
       <li><b>The server itself</b> serves only the labs you allow. With sign-in it serves them only to PCs that are signed in, not locked, and checking in every few seconds; a PC whose exam script is switched off gets no labs. Sign-in can need the Exam PIN and one of the listed PCs. When the time limit runs out, the work is collected and the labs lock.</li>
-      <li><b>Safeguards in each page</b> (above) block opening files, example programs, developer-tools keys, right-click and printing, and notice leaving the window, leaving full screen, text that appears 200+ characters at once in an editor, and a second screen (secure mode only). Each page also checks itself: developer tools open, or a protection removed, locks that PC.</li>
+      <li><b>No examples</b> in any lab: the labs&rsquo; own and the ones you added are neither sent nor shown.</li>
+      <li><b>Safeguards in each page</b> (above) block opening files, developer-tools keys, right-click and printing, and notice leaving the window, leaving full screen, text that appears 200+ characters at once in an editor, and a second screen (secure mode only). Each page also checks itself: developer tools open, or a protection removed, locks that PC.</li>
       <li><b>Alerts</b> appear in the table below, and <b>Download submissions</b> puts them in the zip: roster.csv, incidents.csv and each student&rsquo;s _student.txt.</li>
       <li><b><a href="/__exam/merge" style="color:inherit">Merge and check similarity</a></b> compares every student&rsquo;s work with everyone else&rsquo;s, lab by lab, and shows what matches side by side, ready for marking. With several lab servers it first merges their zips into one folder per student.</li>
       <li>This stops casual cheating. A student who knows how to rewrite the exam script itself could still get around the checks inside the browser, but not the server&rsquo;s part. To make it airtight, also turn off developer tools on the lab PCs with the Edge/Chrome policy <i>DeveloperToolsAvailability</i> = 2.</li>
@@ -203,7 +207,8 @@ function readForm() {
   return {
     title: $("title").value.trim(), register: $("register").checked, code: $("codeOn").checked,
     minutes: +$("minutes").value || 0, labs, allow: $("allow").value.trim(),
-    opts: { block_open: $("block_open").checked, block_keys: $("block_keys").checked, tamper_lock: $("tamper_lock").checked,
+    opts: { block_open: $("block_open").checked, sample_captures: $("sample_captures").checked, block_keys: $("block_keys").checked,
+            tamper_lock: $("tamper_lock").checked,
             unlock: document.querySelector("input[name=unlock]:checked").value, leave: $("leave").value,
             leave_limit: +$("leave_limit").value || 3, fullscreen: $("fullscreen").checked, chromium_only: $("chromium_only").checked,
             helper: $("helper").checked, helper_taskmgr: $("helper_taskmgr").checked, helper_admin: $("helper_admin").checked,
@@ -219,7 +224,7 @@ function fillForm(e) {
   const labs = e.labs;
   $("labs").querySelectorAll("input").forEach((el) => { el.checked = !labs || labs.includes(el.value); });
   const o = e.opts || {};
-  for (const k of ["block_open", "block_keys", "tamper_lock", "fullscreen", "chromium_only"]) $(k).checked = !!o[k];
+  for (const k of ["block_open", "sample_captures", "block_keys", "tamper_lock", "fullscreen", "chromium_only"]) $(k).checked = !!o[k];
   document.querySelector(`input[name=unlock][value=${o.unlock === "teacher" ? "teacher" : "auto"}]`).checked = true;
   $("leave").value = o.leave || "log";
   $("leave_limit").value = o.leave_limit || 3;

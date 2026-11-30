@@ -24,9 +24,9 @@
     <div class="menu-wrap">
       <button class="btn btn-ghost" id="btnMore" aria-haspopup="true">Examples &amp; more &#9662;</button>
       <div class="menu" id="menu" hidden>
-        <div class="menu-label">Example networks</div>
-        <div id="examples"></div>
-        <hr>
+        <div class="menu-label" data-foct-examples>Example networks</div>
+        <div id="examples" data-foct-examples></div>
+        <hr data-foct-examples>
         <button data-cmd="png">Export picture (.png)</button>
         <button data-cmd="pcap" title="Packets sent and received by the selected device (or by all devices), for the Packet Analyzer or Wireshark">Save packets for the Packet Analyzer (.pcap)</button>
         <button data-cmd="help">How to use the simulator</button>
@@ -77,7 +77,7 @@
     <div class="empty" id="empty">
       <h2>Build a network</h2>
       <p>Add PCs, switches and routers from the left, connect them with the <b>Cable</b> tool, give the hosts IP addresses, then open a PC&rsquo;s <b>Terminal</b> and type <code>ping</code>.</p>
-      <p>Or start from <a href="#" id="loadExample">an example network</a>.</p>
+      <p data-foct-examples>Or start from <a href="#" id="loadExample">an example network</a>.</p>
     </div>
     <div class="clock" id="clock" title="Simulation time (one tick = one cable hop)">t = 0</div>
   </main>

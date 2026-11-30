@@ -1,6 +1,7 @@
 // FoCT Virtual Labs - Compiler Design Tools: check FIRST/FOLLOW, LL(1) and LR tables, automata
 // and intermediate code worked out by hand (or by your C programs).
-import { toggleTheme, escapeHtml as esc, modal } from "/assets/js/foct.js";
+import { toggleTheme, escapeHtml as esc, modal, tryExample, watchTeacherExamples } from "/assets/js/foct.js";
+import { GRAMMARS, OP_GRAMMARS, REGEXES, PROGRAMS } from "./examples.js";
 import {
   parseGrammar, firstFollow, ll1Table, ll1Parse, tokenizeInput, removeLeftRecursion, leftFactor, leftRecursion,
   grammarText, showProd, showRhs, orderTerms, EPS, END,
@@ -14,50 +15,25 @@ import { draw, head, q, palette } from "./graph.js";
 const $ = (id) => document.getElementById(id);
 const STORE = "foct.cdtools";
 
-// ------------------------------------------------------------------ examples
-const GRAMMARS = [
-  ["Expressions (left recursive)", "E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id", "id + id * id"],
-  ["Expressions in LL(1) form", "E -> T E'\nE' -> + T E' | ε\nT -> F T'\nT' -> * F T' | ε\nF -> ( E ) | id", "id + id * id"],
-  ["Lab-manual notation (E'->+TE'|#)", "E->TE'\nE'->+TE'|#\nT->FT'\nT'->*FT'|#\nF->(E)|id", "id+id*id"],
-  ["Needs left factoring (if-then-else)", "S -> i E t S | i E t S e S | a\nE -> b", "i b t a e a"],
-  ["Dangling else: not LL(1)", "S -> i E t S S' | a\nS' -> e S | ε\nE -> b", "i b t i b t a e a"],
-  ["Indirect left recursion", "S -> A a | b\nA -> A c | S d | ε", "b d a"],
-  ["Balanced parentheses", "S -> ( S ) S | ε", "( ( ) ) ( )"],
-  ["a^n b^n", "S -> a S b | a b", "a a b b"],
-  ["SLR(1) but not LR(0)", "E -> T + E | T\nT -> id", "id + id + id"],
-  ["LALR(1) but not SLR(1)", "S -> L = R | R\nL -> * R | id\nR -> L", "* id = id"],
-  ["LR(1) but not LALR(1)", "S -> a A d | b B d | a B e | b A e\nA -> c\nB -> c", "a c e"],
-  ["Ambiguous expressions", "E -> E + E | E * E | ( E ) | id", "id + id * id"],
-];
-const OP_GRAMMARS = [
-  ["Expressions (E + T, T * F)", "E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id", "id + id * id"],
-  ["Four operators and ^ (right associative)", "E -> E + T | E - T | T\nT -> T * F | T / F | F\nF -> P ^ F | P\nP -> ( E ) | id", "id - id / id ^ id ^ id"],
-  ["Boolean expressions", "B -> B or T | T\nT -> T and F | F\nF -> not F | ( B ) | true | false", "not true or false and true"],
-  ["Not an operator grammar: E -> E A E", "E -> E A E | ( E ) | - E | id\nA -> + | - | * | / | ^", "id + id * id"],
-  ["Ambiguous: E -> E + E | E * E", "E -> E + E | E * E | ( E ) | id", "id + id * id"],
-  ["Assignment and comparison", "S -> id = E\nE -> E < T | T\nT -> T + F | F\nF -> ( E ) | id | num", "id = id + num < id"],
-];
-const REGEXES = [
-  ["(a|b)*abb", "(a|b)*abb", false, "aababb"],
-  ["(a+b)*abb  (textbook +)", "(a+b)*abb", true, "babb"],
-  ["(a|b)*a(a|b)", "(a|b)*a(a|b)", false, "abab"],
-  ["Identifiers: l(l|d)*", "l(l|d)*", false, "lldl"],
-  ["a*b*", "a*b*", false, "aabbb"],
-  ["(0|1)*01", "(0|1)*01", false, "11001"],
-  ["ab*|ba*", "ab*|ba*", false, "baa"],
-  ["Even number of a's", "b*(ab*ab*)*", false, "abba"],
-];
-const PROGRAMS = [
-  ["a = b * -c + b * -c", "a = b * -c + b * -c"],
-  ["Basic block: common subexpressions", "a = b + c\nb = a - d\nc = b + c\nd = a - d"],
-  ["x = (a + b) * (a + b) - c / d", "x = (a + b) * (a + b) - c / d"],
-  ["Constant folding", "x = 2 * 3 + y\nz = x * (8 - 4) + 10"],
-  ["Precedence and powers", "y = a + b * c ^ 2 - (d - e) / f"],
-];
+// name: the list's name in examples.js, which the teacher's examples page uses for the key of each of its examples
+function fill(select, list, onPick, teacher = [], name = "") {
+  const all = [...list, ...teacher];
+  select.innerHTML = list.map((x, i) => `<option value="${i}" data-foct-ex="b:${esc(name + "/" + x[0])}">${esc(x[0])}</option>`).join("")
+    + (teacher.length ? `<optgroup label="From your teacher">${teacher.map((x, i) => `<option value="${list.length + i}" data-foct-ex="t:${esc(x.id)}">${esc(x[0])}</option>`).join("")}</optgroup>` : "");
+  select.onchange = () => onPick(all[+select.value]);
+}
 
-function fill(select, list, onPick) {
-  select.innerHTML = list.map((x, i) => `<option value="${i}">${esc(x[0])}</option>`).join("");
-  select.onchange = () => onPick(list[+select.value]);
+// The teacher's examples (server/examples.py) in the form of the lists above, by tool
+function teacherLists(list) {
+  const t = { grammar: [], operator: [], regex: [], code: [] };
+  for (const x of list) {
+    if (!t[x.tool] || typeof x.text !== "string") continue;
+    const text = x.text.trim(), input = x.input || "";
+    const row = x.tool === "regex" ? [x.title, text, !!x.plus, input] : x.tool === "code" ? [x.title, text] : [x.title, text, input];
+    row.id = x.id;
+    t[x.tool].push(row);
+  }
+  return t;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -448,23 +424,35 @@ function help() {
 function boot() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch {}
-  fill($("gExample"), GRAMMARS, ([, text, input]) => { $("gText").value = text; $("gInput").value = input; $("gMode").value = "auto"; analyseGrammar(); });
-  fill($("oExample"), OP_GRAMMARS, ([, text, input]) => { $("oText").value = text; $("oInput").value = input; analyseOp(); });
-  fill($("lExample"), GRAMMARS, ([, text, input]) => { $("lText").value = text; $("lInput").value = input; buildTable(); });
-  fill($("rExample"), REGEXES, ([, text, plus, input]) => { $("rText").value = text; $("rPlus").checked = plus; $("rInput").value = input; buildAutomata(); });
-  fill($("iExample"), PROGRAMS, ([, text]) => { $("iText").value = text; generateCode(); });
-  $("gText").value = saved.g ?? GRAMMARS[0][1];
-  $("gInput").value = saved.gIn ?? GRAMMARS[0][2];
+  const pick = {
+    grammar: ([, text, input]) => { $("gText").value = text; $("gInput").value = input; $("gMode").value = "auto"; analyseGrammar(); },
+    operator: ([, text, input]) => { $("oText").value = text; $("oInput").value = input; analyseOp(); },
+    lr: ([, text, input]) => { $("lText").value = text; $("lInput").value = input; buildTable(); },
+    regex: ([, text, plus, input]) => { $("rText").value = text; $("rPlus").checked = plus; $("rInput").value = input; buildAutomata(); },
+    code: ([, text]) => { $("iText").value = text; generateCode(); },
+  };
+  const fillAll = (t = teacherLists([])) => {
+    fill($("gExample"), GRAMMARS, pick.grammar, t.grammar, "GRAMMARS");
+    fill($("oExample"), OP_GRAMMARS, pick.operator, t.operator, "OP_GRAMMARS");
+    fill($("lExample"), GRAMMARS, pick.lr, t.grammar, "GRAMMARS");
+    fill($("rExample"), REGEXES, pick.regex, t.regex, "REGEXES");
+    fill($("iExample"), PROGRAMS, pick.code, t.code, "PROGRAMS");
+  };
+  fillAll();
+  watchTeacherExamples("cdtools", (list) => fillAll(teacherLists(list)));
+  // The examples are empty during an exam (the lab server sends none), and so are the boxes they fill in at first.
+  $("gText").value = saved.g ?? GRAMMARS[0]?.[1] ?? "";
+  $("gInput").value = saved.gIn ?? GRAMMARS[0]?.[2] ?? "";
   $("gMode").value = saved.gMode || "auto";
-  $("oText").value = saved.o ?? OP_GRAMMARS[0][1];
-  $("oInput").value = saved.oIn ?? OP_GRAMMARS[0][2];
-  $("lText").value = saved.l ?? GRAMMARS[0][1];
-  $("lInput").value = saved.lIn ?? GRAMMARS[0][2];
+  $("oText").value = saved.o ?? OP_GRAMMARS[0]?.[1] ?? "";
+  $("oInput").value = saved.oIn ?? OP_GRAMMARS[0]?.[2] ?? "";
+  $("lText").value = saved.l ?? GRAMMARS[0]?.[1] ?? "";
+  $("lInput").value = saved.lIn ?? GRAMMARS[0]?.[2] ?? "";
   $("lMethod").value = saved.lM || "slr";
-  $("rText").value = saved.r ?? REGEXES[0][1];
+  $("rText").value = saved.r ?? REGEXES[0]?.[1] ?? "";
   $("rPlus").checked = !!saved.rPlus;
-  $("rInput").value = saved.rIn ?? REGEXES[0][3];
-  $("iText").value = saved.i ?? PROGRAMS[0][1];
+  $("rInput").value = saved.rIn ?? REGEXES[0]?.[3] ?? "";
+  $("iText").value = saved.i ?? PROGRAMS[0]?.[1] ?? "";
   $("gGo").onclick = analyseGrammar;
   $("gLeftRec").onclick = () => transform("rec");
   $("gFactor").onclick = () => transform("factor");
@@ -495,6 +483,12 @@ function boot() {
   let tab = "grammar";
   try { tab = sessionStorage.getItem(STORE + ".tab") || new URLSearchParams(location.search).get("tab") || "grammar"; } catch {}
   showTab(["grammar", "op", "lr", "regex", "icg"].includes(tab) ? tab : "grammar");
+  const tried = tryExample("cdtools");              // the teacher trying an example from the server PC's examples page
+  const item = tried && (teacherLists([tried])[tried.tool] || [])[0];
+  if (item) {
+    showTab({ grammar: "grammar", operator: "op", regex: "regex", code: "icg" }[tried.tool]);
+    pick[tried.tool](item);
+  }
 }
 
 boot();

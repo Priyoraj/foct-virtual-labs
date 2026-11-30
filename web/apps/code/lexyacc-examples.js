@@ -1,28 +1,7 @@
-// Lex & Yacc lab: the language entry, starter programs and examples (classic compiler-design labs).
+// Lex & Yacc lab: example programs (classic compiler-design labs). During an exam the lab server sends this
+// file empty (server/exam_mode.py, EXAMPLE_STUBS).
 // Written with String.raw so that backslashes in patterns (\n, \t, \.) stay exactly as typed.
-
-const WORDCOUNT_L = String.raw`%{
-/* Count lines, words and characters.
-   Type some text, then press Ctrl+D to end the input. */
-#include <stdio.h>
-int chars = 0, words = 0, lines = 0;
-%}
-
-%%
-[a-zA-Z0-9]+    { words++; chars += yyleng; }
-\n              { lines++; chars++; }
-.               { chars++; }
-%%
-
-int yywrap(void) { return 1; }
-
-int main(void)
-{
-    yylex();
-    printf("Lines: %d  Words: %d  Characters: %d\n", lines, words, chars);
-    return 0;
-}
-`;
+import { WORDCOUNT_L } from "./lexyacc-lang.js";
 
 const TOKENS_L = String.raw`%{
 /* A lexical analyser: classify the tokens of a small C-like language.
@@ -370,92 +349,13 @@ int main(void)
 }
 `;
 
-const NEW_L = String.raw`%{
-#include <stdio.h>
-%}
-
-%%
-.|\n    { ECHO; }
-%%
-
-int yywrap(void) { return 1; }
-
-int main(void)
-{
-    yylex();
-    return 0;
-}
-`;
-const NEW_Y = String.raw`%{
-#include <stdio.h>
-int yylex(void);
-void yyerror(const char *s);
-%}
-
-%token NUMBER
-
-%%
-start : NUMBER
-      ;
-%%
-
-void yyerror(const char *s) { fprintf(stderr, "error: %s\n", s); }
-
-int main(void)
-{
-    return yyparse();
-}
-`;
-
-export const LEX_LANG = {
-  id: "lex", name: "Lex & Yacc", title: "Lex & Yacc", monaco: "lex", ext: ".l", main: "wordcount.l",
-  accept: ".l,.lex,.y,.yacc,.c,.h,.txt,.in,.dat", runner: "clang", template: WORDCOUNT_L,
-  newFile: (n) => (/\.(l|lex)$/i.test(n) ? NEW_L : /\.(y|yacc)$/i.test(n) ? NEW_Y : /\.h$/i.test(n) ? "#pragma once\n\n" : ""),
-  examples: {
-    "Count lines, words and characters (lex)": { "wordcount.l": WORDCOUNT_L },
-    "Lexical analyser: classify tokens (lex)": { "tokens.l": TOKENS_L },
-    "Count vowels and consonants (lex)": { "vowels.l": VOWELS_L },
-    "Calculator with precedence (lex + yacc)": { "calc.y": CALC_Y, "calc.l": CALC_L },
-    "Is it a valid expression? (lex + yacc)": { "expr.y": VALID_Y, "expr.l": VALID_L },
-    "Infix to postfix (lex + yacc)": { "postfix.y": POSTFIX_Y, "postfix.l": POSTFIX_L },
-    "The language a^n b^n (lex + yacc)": { "anbn.y": ANBN_Y, "anbn.l": ANBN_L },
-    "Three-address code generation (lex + yacc)": { "tac.y": TAC_Y, "tac.l": TAC_L },
-  },
+export const EXAMPLES = {
+  "Count lines, words and characters (lex)": { "wordcount.l": WORDCOUNT_L },
+  "Lexical analyser: classify tokens (lex)": { "tokens.l": TOKENS_L },
+  "Count vowels and consonants (lex)": { "vowels.l": VOWELS_L },
+  "Calculator with precedence (lex + yacc)": { "calc.y": CALC_Y, "calc.l": CALC_L },
+  "Is it a valid expression? (lex + yacc)": { "expr.y": VALID_Y, "expr.l": VALID_L },
+  "Infix to postfix (lex + yacc)": { "postfix.y": POSTFIX_Y, "postfix.l": POSTFIX_L },
+  "The language a^n b^n (lex + yacc)": { "anbn.y": ANBN_Y, "anbn.l": ANBN_L },
+  "Three-address code generation (lex + yacc)": { "tac.y": TAC_Y, "tac.l": TAC_L },
 };
-
-/** Syntax colouring for .l and .y files (C plus the lex/yacc sections, %directives and $$/$1). */
-export function registerLexYacc(monaco) {
-  const ckeywords = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
-    "float", "for", "goto", "if", "int", "long", "register", "return", "short", "signed", "sizeof", "static", "struct",
-    "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "ECHO", "BEGIN", "REJECT", "yytext", "yyleng",
-    "yylval", "yyin", "yyout", "yyerrok", "yyclearin", "YYACCEPT", "YYABORT", "YYERROR"];
-  const head = [
-    [/\/\*/, "comment", "@comment"],
-    [/\/\/.*$/, "comment"],
-    [/^%%/, "keyword"],
-    [/^%[{}]/, "keyword"],
-    [/^%[a-zA-Z_]+/, "keyword"],
-    [/%prec\b/, "keyword"],
-    [/\$(\$|-?\d+|<\w+>(\$|-?\d+))/, "variable.predefined"],
-    [/"([^"\\\n]|\\.)*"/, "string"],
-    [/'([^'\\\n]|\\.)'/, "string"],
-    [/^\s*#\s*\w+/, "keyword"],
-  ];
-  const tail = [
-    [/\b\d+(\.\d+)?\b/, "number"],
-    [/[A-Za-z_]\w*/, { cases: { "@ckeywords": "keyword", "@default": "identifier" } }],
-  ];
-  const comment = [[/[^*]+/, "comment"], [/\*\//, "comment", "@pop"], [/\*/, "comment"]];
-  monaco.languages.register({ id: "lex", extensions: [".l", ".lex"] });
-  monaco.languages.register({ id: "yacc", extensions: [".y", ".yacc"] });
-  monaco.languages.setMonarchTokensProvider("lex", { ckeywords, tokenizer: {
-    root: [...head, [/\{[A-Za-z_]\w*\}/, "type"], [/\[(\\.|[^\]\\\n])*\]/, "regexp"], [/<[A-Z_a-z]\w*>/, "type"], ...tail], comment } });
-  monaco.languages.setMonarchTokensProvider("yacc", { ckeywords, tokenizer: { root: [...head, [/<\w+>/, "type"], ...tail], comment } });
-  for (const id of ["lex", "yacc"]) {
-    monaco.languages.setLanguageConfiguration(id, {
-      comments: { lineComment: "//", blockComment: ["/*", "*/"] },
-      brackets: [["{", "}"], ["[", "]"], ["(", ")"]],
-      autoClosingPairs: [{ open: "{", close: "}" }, { open: "[", close: "]" }, { open: "(", close: ")" }, { open: '"', close: '"', notIn: ["string"] }],
-    });
-  }
-}

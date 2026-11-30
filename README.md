@@ -21,7 +21,7 @@ Students open one address on the lab network and get:
 | **Circuit simulator** | ✅ Full | [Falstad CircuitJS](https://www.falstad.com/circuit/) (3.4 MB): draw schematics and watch current flow live, analog and digital, ~380 example circuits; offline, its service worker and Dropbox import disabled. |
 | **Diagrams (draw.io)** | ✅ Full | Self-hosted draw.io 32.7, offline, cloud storage disabled; saves/exports to the student's PC. |
 | **Network simulation** | ✅ Built for FoCT | *FoCT NetSim*: PCs, laptops, servers, hubs, switches, routers; IPv4/masks/gateways/static routes; Ethernet MAC learning, ARP, ICMP `ping`/`tracert`, TTL, unreachable messages; animated packets, step mode and header inspector; example networks and a troubleshooting exercise; the packets saved as a `.pcap` file for the Packet Analyzer. (Packet Tracer and GNS3 cannot run in a browser.) |
-| **Wireshark** | ✅ Analysis (no live capture) | *Packet Analyzer*: **Wireshark 4.6's own dissectors** compiled to WebAssembly ([Wiregasm](https://github.com/good-tools/wiregasm), 20 MB compressed, in a worker). Opens `.pcap`/`.pcapng` captures and shows them as Wireshark does: display filters checked and completed as you type, packet list with Wireshark's colours, protocol tree linked to the bytes, TCP reassembly and expert notes, *Follow stream* (TCP, UDP, HTTP), conversations, endpoints and HTTP objects, and *Save shown packets* as a new capture. Six example captures with questions (ARP and ping, DNS and HTTP, a TCP retransmission, DHCP, an FTP password in clear text, TLS 1.3), made by `tools/make_captures.py`. A browser cannot capture live traffic: that needs Wireshark on the PC. Captures come from files, the examples, or the Network Simulator. |
+| **Wireshark** | ✅ Analysis (no live capture) | *Packet Analyzer*: **Wireshark 4.6's own dissectors** compiled to WebAssembly ([Wiregasm](https://github.com/good-tools/wiregasm), 20 MB compressed, in a worker). Opens `.pcap`/`.pcapng` captures and shows them as Wireshark does: display filters checked and completed as you type, packet list with Wireshark's colours, protocol tree linked to the bytes, TCP reassembly and expert notes, *Follow stream* (TCP, UDP, HTTP), conversations, endpoints and HTTP objects, and *Save shown packets* as a new capture. Six example captures with questions (ARP and ping, DNS and HTTP, a TCP retransmission, DHCP, an FTP password in clear text, TLS 1.3), made by `tools/make_captures.py`. A browser cannot capture live traffic: that needs Wireshark on the PC. Captures come from files, the examples, or the Network Simulator (in an exam, the examples only when the teacher allows them). |
 | **Operating systems** | ✅ Full | *OS Lab*: a real Linux (Alpine 3.24, 32-bit) running in the browser in the [v86](https://github.com/copy/v86) PC emulator (WebAssembly), with an editor beside the terminal. gcc 15, g++, tcc, Python 3.14 and bash: `fork`/`exec`/`wait`, zombies and orphans, file system calls, pipes, System V shared memory and message queues, signals, pthreads with mutexes and semaphores, and Python threads and `multiprocessing`; `ps`, `top`, `htop`, `pstree`, `kill`, `ipcs`, `strace` and man pages. The editor's tabs are the files of Linux's home folder, both ways. The first start on a PC boots Linux (about 15 s) and keeps a snapshot in the browser; later starts take under a second. The emulated PC has one CPU (a race condition needs a little work between reading and writing to show), and gcc takes about 7 s per compile (tcc is instant). Linux fetches its files from the lab server as it first reads them: a first visit downloads about 35 MB. |
 | **Office suite** | ✅ (heavier) | ONLYOFFICE editors compiled for the browser ([ranuts/document](https://github.com/ranuts/document)): Word/Excel/PowerPoint `.docx/.xlsx/.pptx`, save as PDF. English UI, open fonts metric-compatible with Arial, Times New Roman, Courier New, Calibri and Cambria. Works in Edge, Chrome and Firefox. New files use Calibri, and new documents are A4 with 2.54 cm margins; the original build swapped Calibri for the Chinese font DengXian, which Windows outside China lacks. The original build reported every document opened to 360's servers (which editor, the file type, load times and a browser ID; not the contents or file names) and fetched missing fonts from there; setup switches both off, so Office talks only to the lab server. Needs 4 GB+ RAM on the PC. |
 
@@ -201,6 +201,83 @@ to the others within seconds (each server tells the others), and every minute an
 server needs internet, and a server that was off catches up when it starts. The newest change to a
 package wins, so keep the servers' clocks right. A server copies only from the servers in its list.
 
+## Examples written with AI
+
+Each lab has its own examples. A teacher can add more, written by an AI, without touching the code:
+they appear in the lab's examples menu under **From your teacher**, on every PC.
+
+1. On the server PC, open `http://localhost:8080/__examples` (or *Examples →* on the exam control
+   page). Choose the lab, say what the examples should show (`stack and queue using arrays`), how
+   many and for which level.
+2. Get them written, one of two ways:
+   * **Any AI chat, free:** press **Copy the prompt** and paste it into Gemini, ChatGPT, Copilot,
+     Claude or any other AI chat, on any PC. The prompt says what the lab can run (for C: clang to
+     WebAssembly, no `conio.h` or `fork`; for SQL: the sample databases' tables; for NetSim: its
+     network format …) and exactly how to answer. Copy the whole reply and paste it on the page.
+   * **Gemini from the server PC:** create a free API key at
+     [aistudio.google.com/apikey](https://aistudio.google.com/apikey), save it on the page once, and
+     press **Write them with Gemini**. The server PC needs internet; the key stays on it
+     (`examples/gemini.json`, or the `GEMINI_API_KEY` environment variable) and never reaches the
+     students' PCs. The model is Google's newest Flash by default; the page lists the models the key
+     can use.
+3. The page reads the examples and checks them for the lab: a Java class renamed to `Main`, a
+   NetSim network with its ports checked and its devices laid out, a SPICE netlist ended with
+   `.end`, warnings for things the lab does not have. **Try in the lab** opens an example on the
+   server PC only; **Add** gives it to everyone (pages already open show it after a reload).
+
+Examples can be added to C, C++, Java, the Python IDE, Lex & Yacc, the OS Lab, SQL, MongoDB, SPICE,
+the network simulator, the compiler design tools (grammars, operator grammars, regular expressions,
+intermediate code) and Jupyter (notebooks, in an **Examples** folder). The circuit simulator,
+draw.io, the Packet Analyzer and Office keep only their own examples: an AI cannot reliably write
+their files.
+
+**From your lab manual.** Upload the manual (PDF or Word `.docx`) on the same page. The server reads
+it, standard library only, and lists its experiments (*Experiment 3*, *Program 5*, *Aim:* …) with
+the programs printed in them, their indentation kept. Tick experiments, then either:
+
+* **Use the manual's programs as they are.** Turbo C habits that a modern compiler refuses
+  (`conio.h`, `clrscr()`, `getch()`, `void main()`, `iostream.h`) are fixed and listed; Oracle SQL
+  is pointed out.
+* **Have the AI write one example for each experiment** (at most 10 per prompt), with the manual's
+  aims, and optionally its programs, to rewrite so that they run in the lab.
+
+A scanned PDF has pictures of pages and no text. Gemini reads such a PDF itself (choose which
+experiments); with another AI chat, attach the PDF to the chat together with the prompt. An old
+`.doc` file must be saved as `.docx` or PDF first. The newest 8 manuals stay on the server PC.
+
+* **AI makes mistakes.** The page checks the form of each example, not whether it is right: try
+  each one before your students see it. Keep students' names and other personal details out of the
+  topics, because they go to the AI service (Google may use what free keys send to improve its
+  products).
+* **Free Gemini keys** allow a limited number of requests a day; each request writes all the
+  examples asked for. When the limit is reached the page says so: wait, choose a *Flash-Lite*
+  model, or use the copy-and-paste way.
+* **Several lab servers** share their examples like their Python packages, with the same list of
+  other servers. **Download yours (.json)** and **Add from a file** copy them by hand.
+* The examples, the manuals and the key are kept in `examples/` next to `web/`, so running setup
+  again does not lose them.
+
+### Hiding examples, in any class
+
+The teacher decides which examples students see, at any time, not only in exams. On the examples
+page:
+
+* **Hide all examples now** (at the top) hides every example in every lab at once, the labs' own
+  included. **Show the examples again** brings them back.
+* **Examples in the labs** has a switch per lab: off hides all of that lab's examples, its own and
+  yours. This includes the circuit simulator's ready-made circuits, draw.io's templates and the
+  Packet Analyzer's sample captures.
+* **Choose…** opens a lab's list. Untick any single example to hide it, one of the lab's own or one
+  of yours; tick it to show it again. Yours can also be renamed or **deleted**; hiding keeps one for
+  later.
+
+A change reaches the students' PCs within about 10 seconds, pages that are already open included,
+because every page reads the teacher's choices along with exam mode's state. A hidden example is
+not only out of the menu: the server sends the students' PCs the lab's example files with it cut
+out, and stops listing it, so it is not in the page source either. The server PC itself still gets
+everything (its pages hide the same examples), for preparing a class. Several lab servers share
+these choices too. Exam mode hides every example whatever is chosen here.
+
 ## Exam mode
 
 On the server PC, open **http://localhost:8080/__exam/control**. The server window prints this
@@ -311,8 +388,13 @@ are on by default.
 
 **In every exam page.** These are reported to you:
 
+* No examples in any lab, always: neither the labs' own nor the ones you added. The server sends
+  the labs' example files empty and leaves out the teacher's examples, the circuit simulator's
+  ready-made circuits, draw.io's templates and the Packet Analyzer's sample captures (the option
+  *Let the Packet Analyzer open its sample captures* keeps those for a Packet Analyzer exam); the
+  pages hide their examples menus.
 * No opening files from the PC or a pen drive (Open buttons, Office's "Open a file", Jupyter
-  upload, file pickers), and no built-in example programs. *Submit files* still works.
+  upload, file pickers). *Submit files* still works.
 * No browser right-click menu, developer-tools keys (F12, Ctrl+Shift+I/J/C), view source (Ctrl+U)
   or printing (Ctrl+P, and printouts come out blank).
 * Leaving the exam window (another program, browser tab or window) is noted with its length.
@@ -510,6 +592,10 @@ server/exam-merge.html     Merge and check similarity page (/__exam/merge, serve
 server/similarity-report.html  the report's page; the check fills in its data
 server/packages.py         Python packages added while the labs run, and sharing them with the other servers
 server/packages.html       Python packages page (/__packages, server PC only)
+server/examples.py         examples written with AI: prompts, reading replies, Gemini, sharing with the other servers
+server/examples.html       Examples page (/__examples, server PC only)
+server/manual.py           reading lab manuals (PDF and .docx, standard library only): experiments and their programs
+server/builtin.py          the labs' own examples: their titles, and their files without the ones a teacher hid
 submissions/               the students' exam work, one folder per exam   (created in exams)
 packages/                  the added Python packages: registry.json and wheels/   (created when one is added)
 tools/setup.py             downloads and patches all third-party runtimes into web/
@@ -536,6 +622,7 @@ web/apps/spice/            SPICE simulator (ngspice worker, LTspice netlist adap
 web/apps/mongo/            MongoDB Lab (engine worker: shell, indexes, validation, text search; samples)
 web/apps/cdtools/          Compiler Design Tools (grammar.js, oprec.js, lr.js, automata.js, icg.js)
 web/apps/code/runners/lexyacc.js   builds and runs lex and yacc for the Lex & Yacc language
+web/apps/*/examples.js     each lab's own examples, in a file of its own (sent empty during an exam)
 web/apps/circuit/          Falstad CircuitJS        (generated)
 web/apps/notebook/         JupyterLite build        (generated)
 web/apps/drawio/           draw.io                  (generated)

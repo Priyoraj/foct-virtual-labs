@@ -1,17 +1,22 @@
 // FoCT Virtual Labs - code IDE (C, C++, Java, Python)
 import { LANGS, monacoLanguageFor } from "./langs.js";
-import { registerLexYacc } from "./lexyacc-examples.js";
+import { registerLexYacc } from "./lexyacc-lang.js";
+import { EXAMPLES } from "./examples.js";
 import { Console } from "./console.js";
 import { hintsFor } from "./hints.js";
 import { ClangRunner, PythonRunner, JavaRunner, JdkJavaRunner } from "./runners/runners.js";
 import {
   toast, modal, prompt, saveToDisk, pickFiles, downloadBlob, makeZip, systemCheck, inputMode,
-  currentTheme, toggleTheme, canPickFiles, escapeHtml,
+  currentTheme, toggleTheme, canPickFiles, escapeHtml, examOn, tryExample, teacherMenu, watchTeacherExamples, exampleKey,
+  examplesHidden,
 } from "/assets/js/foct.js";
 
 // ------------------------------------------------------------------ setup
 const params = new URLSearchParams(location.search);
 const LANG = LANGS[params.get("lang")] || LANGS.c;
+const BUILT_IN = EXAMPLES[LANG.id] || {};          // empty during an exam: the server sends no examples then
+// The first program. Lex & Yacc's is one of its examples, so not in an exam, nor when the teacher has hidden that example.
+const START = ((examOn() || (LANG.exam && examplesHidden(LANG.id, LANG.exam.hides))) && LANG.exam) || LANG;
 const KEY = `foct.code.${LANG.id}`;
 const SETTINGS_KEY = "foct.code.settings";
 const cap = systemCheck();
@@ -187,7 +192,7 @@ async function closeTab(t) {
   const i = tabs.indexOf(t);
   tabs.splice(i, 1);
   t.model.dispose();
-  if (!tabs.length) addTab(LANG.main, LANG.template);
+  if (!tabs.length) addTab(START.main, START.template);
   else if (active === t) activate_(tabs[Math.max(0, i - 1)]);
   renderTabs();
   scheduleDraft();
@@ -655,13 +660,15 @@ function welcome() {
 function initMenu() {
   const menu = $("menu"), btn = $("btnMenu");
   const ex = $("examples");
-  for (const [title, code] of Object.entries(LANG.examples)) {
+  const item = (title, code) => {
     const b = document.createElement("button");
     b.setAttribute("role", "menuitem");
     b.textContent = title;
     b.onclick = () => { closeMenu(); loadExample(title, code); };
-    ex.appendChild(b);
-  }
+    return b;
+  };
+  for (const [title, code] of Object.entries(BUILT_IN)) ex.appendChild(exampleKey(item(title, code), title));
+  watchTeacherExamples(LANG.id, (list) => teacherMenu(ex, list, (t) => item(t.title, t.files || t.code)));
   const closeMenu = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
   btn.onclick = (e) => {
     e.stopPropagation();
@@ -682,7 +689,7 @@ async function loadExample(title, code) {
   if (code && typeof code === "object") return loadProjectExample(title, code);
   let target = active;
   if (LANG.id === "java" && target.name !== "Main.java") target = tabs.find((t) => t.name === "Main.java") || addTab("Main.java", "", { saved: "", activate: false });
-  if (!LANG.examples || !target) return;
+  if (!target || typeof code !== "string") return;
   activate_(target);
   const model = target.model;
   editor.pushUndoStop();
@@ -778,7 +785,7 @@ async function boot() {
     for (const t of draft.tabs) addTab(t.name, t.text, { saved: t.saved ?? t.text, activate: false });
     activate_(tabs.find((t) => t.name === draft.active) || tabs[0]);
   } else {
-    addTab(LANG.main, LANG.template, { saved: LANG.template });
+    addTab(START.main, START.template, { saved: START.template });
   }
 
   $("stdinText").value = store.get(`${KEY}.stdin`, "");
@@ -806,6 +813,8 @@ async function boot() {
   welcome();
   preload();
   editor.focus();
+  const tried = tryExample(LANG.id);                // the teacher trying an example from the server PC's examples page
+  if (tried) loadExample(tried.title, tried.files || tried.code);
 }
 
 let leaving = false;

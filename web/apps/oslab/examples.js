@@ -1,5 +1,6 @@
-// FoCT Virtual Labs - OS Lab: example programs (Examples menu). Each opens in a tab of its own; exam mode keeps the
-// menu closed. They are not in the Linux image, so they cannot be copied there during an exam either.
+// FoCT Virtual Labs - OS Lab: example programs (Examples menu). Each opens in a tab of its own. During an exam the
+// lab server sends this file empty (server/exam_mode.py, EXAMPLE_STUBS), and the programs are not in the Linux image,
+// so they cannot be found there either.
 export const EXAMPLES = [
   { name: "fork.c", title: "fork() and wait(): parent and child processes", text: String.raw`#include <stdio.h>
 #include <stdlib.h>

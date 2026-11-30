@@ -1,8 +1,12 @@
 // FoCT Virtual Labs - MongoDB Lab (page). The database and the shell run in engine.js (a Web Worker).
-import { toast, modal, saveToDisk, pickFiles, toggleTheme, currentTheme, escapeHtml } from "/assets/js/foct.js";
+import {
+  toast, modal, saveToDisk, pickFiles, toggleTheme, currentTheme, escapeHtml, tryExample, teacherMenu, watchTeacherExamples,
+  exampleKey,
+} from "/assets/js/foct.js";
 import { EditorTabs } from "/assets/js/tabs.js";
 
-const { DATASETS, EXAMPLES } = self.FOCT_MONGO;
+const { DATASETS } = self.FOCT_MONGO;
+const EXAMPLES = self.FOCT_MONGO_EXAMPLES || [];     // examples.js (empty during an exam)
 const $ = (id) => document.getElementById(id);
 const TABS = "foct.mongo.tabs";       // the scripts, one per tab (exam mode sends each one as a file)
 const DRAFT = "foct.mongo.draft";     // the single script kept before the lab had tabs
@@ -498,12 +502,14 @@ function initMenu() {
     b.onclick = () => { menu.hidden = true; loadDataset(key); };
     $("datasets").appendChild(b);
   }
-  for (const ex of EXAMPLES) {
+  const item = (ex) => {
     const b = document.createElement("button");
     b.innerHTML = `${escapeHtml(ex.title)}${ex.needs ? `<small>${escapeHtml(ex.needs)}</small>` : ""}`;
     b.onclick = () => { menu.hidden = true; loadExample(ex); };
-    $("examples").appendChild(b);
-  }
+    return b;
+  };
+  for (const ex of EXAMPLES) $("examples").appendChild(exampleKey(item(ex), ex.title));
+  watchTeacherExamples("mongo", (list) => teacherMenu($("examples"), list, item));
   btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; });
@@ -577,6 +583,8 @@ async function boot() {
   initSidebar();
   initRepl();
   editor.focus();
+  const tried = tryExample("mongo");                // the teacher trying an example from the server PC's examples page
+  if (tried && typeof tried.code === "string") loadExample(tried);
 }
 
 boot().catch((e) => { console.error(e); $("status").textContent = "The MongoDB Lab could not start: " + (e.message || e); });

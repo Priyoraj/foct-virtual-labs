@@ -47,3 +47,5 @@ desktop.ini
 # Exam submissions collected from the students (exam mode)
 /submissions/
 /packages/
+# Examples a teacher added on the server PC (server/examples.py), and the Gemini API key
+/examples/

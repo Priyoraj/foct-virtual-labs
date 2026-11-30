@@ -606,8 +606,9 @@ function exercise(s) {
 
 async function loadSamples() {
   try { samples = await (await fetch("samples/samples.json", { cache: "no-cache" })).json(); } catch { samples = []; }
-  $("sampleMenu").innerHTML = samples.map((s, i) => `<button data-s="${i}">${esc(s.title)}<small>${esc(s.file)} &middot; ${s.packets} packets</small></button>`).join("");
-  $("sampleCards").innerHTML = samples.map((s, i) => `<button data-s="${i}"><b>${esc(s.title)}</b><small>${esc(s.description)}</small></button>`).join("");
+  // data-foct-ex: the capture's key on the teacher's examples page, who can hide it
+  $("sampleMenu").innerHTML = samples.map((s, i) => `<button data-s="${i}" data-foct-ex="b:${esc(s.file)}">${esc(s.title)}<small>${esc(s.file)} &middot; ${s.packets} packets</small></button>`).join("");
+  $("sampleCards").innerHTML = samples.map((s, i) => `<button data-s="${i}" data-foct-ex="b:${esc(s.file)}"><b>${esc(s.title)}</b><small>${esc(s.description)}</small></button>`).join("");
   for (const box of [$("sampleMenu"), $("sampleCards")]) {
     box.onclick = (e) => { const b = e.target.closest("[data-s]"); if (b) { $("menuMore").hidden = true; openSample(samples[+b.dataset.s]); } };
   }

@@ -108,6 +108,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exam_mode import ExamMode, server_list  # noqa: E402
 import similarity  # noqa: E402
 import packages  # noqa: E402
+import examples  # noqa: E402
+import manual  # noqa: E402
 
 EXAM_FILE = Path(__file__).resolve().parent / "exam-state.json"
 EXAM_CONTROL = Path(__file__).resolve().parent / "exam-control.html"
@@ -125,6 +127,13 @@ MERGE_BASE_MAX = 5 * 1024 ** 2
 # itself, made in main() once the web folder is known (packages/ next to it).
 PACKAGES_PAGE = Path(__file__).resolve().parent / "packages.html"
 PACKAGES = None
+# Examples a teacher adds to the labs with an AI's help (examples.py): the page on the server PC, and the list,
+# made in main() (examples/ next to the web folder). Jupyter shows its notebooks in a folder of their own.
+EXAMPLES_PAGE = Path(__file__).resolve().parent / "examples.html"
+EXAMPLES = None
+NB_ROOT = "/apps/notebook/api/contents/all.json"
+NB_DIR = f"/apps/notebook/api/contents/{examples.NOTEBOOK_DIR}/all.json"
+NB_FILES = f"/apps/notebook/files/{examples.NOTEBOOK_DIR}/"
 EXAM_TAG = b'<script src="/assets/js/exam.js"></script>'
 EXAM_TAG_VERSION = "x1"   # change with EXAM_TAG so browsers replace pages they cached with the old tag
 HEAD_RE = re.compile(rb"<head(?:\s[^>]*)?>", re.I)
@@ -248,7 +257,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                  "/__exam/merge/remove": self.merge_remove, "/__exam/merge/run": self.merge_run,
                  "/__packages/add": self.packages_add, "/__packages/upload": self.packages_upload,
                  "/__packages/remove": self.packages_remove, "/__packages/servers": self.packages_servers,
-                 "/__packages/sync": self.packages_sync, "/__packages/ping": self.packages_ping}.get(path)
+                 "/__packages/sync": self.packages_sync, "/__packages/ping": self.packages_ping,
+                 "/__examples/prompt": self.examples_prompt, "/__examples/read": self.examples_read,
+                 "/__examples/add": self.examples_add, "/__examples/rename": self.examples_rename,
+                 "/__examples/remove": self.examples_remove, "/__examples/import": self.examples_import,
+                 "/__examples/gemini": self.examples_gemini, "/__examples/gemini/models": self.examples_models,
+                 "/__examples/generate": self.examples_generate, "/__examples/sync": self.examples_sync,
+                 "/__examples/ping": self.examples_ping, "/__examples/manual": self.examples_manual,
+                 "/__examples/manual/remove": self.examples_manual_remove, "/__examples/visibility": self.examples_visibility,
+                 "/__examples/manual/examples": self.examples_manual_examples}.get(path)
         if route:
             return route()
         self.deny()
@@ -276,11 +293,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send_simple(200, text, "text/plain; charset=utf-8", head=head)
         if path == "/__packages" or path.startswith("/__packages/"):
             return self.packages_get(path, head)
+        if path == "/__examples" or path.startswith("/__examples/"):
+            return self.examples_get(path, url.query, head)
+        if path in (NB_ROOT, NB_DIR) or path.startswith(NB_FILES):
+            if self.send_notebook_examples(path, url.query, head):
+                return
         if path == "/__exam":
             token = self.headers.get("X-FoCT-Token")
             you = EXAM.seen(token, self.client_address[0])
             agent = EXAM.client_agent(self.client_address[0], self.headers.get("X-FoCT-Kiosk", ""), self.is_loopback())
-            body = json.dumps(dict(EXAM.public(), client=self.client_address[0], now=time.time(), you=you, agent=agent))
+            body = json.dumps(dict(EXAM.public(), client=self.client_address[0], now=time.time(), you=you, agent=agent,
+                                   examples=EXAMPLES.policy_view()))
             cookie = [("Set-Cookie", student_cookie(token))] if you and self.cookie(ST_COOKIE) != token else []
             return self.send_simple(200, body, "application/json; charset=utf-8", head=head, extra=cookie)
         if path.startswith("/__exam/"):
@@ -321,7 +344,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if page:
                     return self.send_not_in_exam(head)
                 return self.send_simple(denied[0], denied[1], head=head)
+            stub = None
+            if EXAM.active():                          # no examples during an exam (exam_mode.EXAMPLE_STUBS)
+                stub = EXAM.example_file(cached(("rel", str(target)), lambda: self.real_rel(target)))
+            else:                                      # the examples the teacher has hidden (builtin.py)
+                pol = EXAMPLES.file_policy()
+                if pol and EXAMPLES.builtin:
+                    stub = EXAMPLES.builtin.serve(cached(("rel", str(target)), lambda: self.real_rel(target)), *pol)
+            if stub:
+                ctype = MIME.get(target.suffix.lower(), "text/plain; charset=utf-8") if stub[0] == 200 else "text/plain; charset=utf-8"
+                return self.send_simple(stub[0], stub[1], ctype, head=head)
         self.send_file(target, path, head)
+
+    def real_rel(self, target):
+        """The file's path inside the web folder as the disk has it: letter case, Windows short names (PROGRA~1),
+        trailing dots and the like resolved, so that no spelling of a name gets around exam_mode.example_file."""
+        try:
+            return Path(os.path.realpath(target)).relative_to(Path(os.path.realpath(self.web_root))).as_posix()
+        except (OSError, ValueError):
+            try:
+                return target.relative_to(self.web_root).as_posix()
+            except ValueError:
+                return target.as_posix()
 
     def send_not_in_exam(self, head):
         page = add_exam_tag(NOT_IN_EXAM.encode("utf-8"))
@@ -865,6 +909,219 @@ class Handler(http.server.BaseHTTPRequestHandler):
         PACKAGES.ping()
         self.reply_json({"ok": True})
 
+    # ------------------------------------------------------------ examples a teacher adds (examples.py)
+    def no_examples_here(self):
+        """True for a student's PC during an exam: it gets no examples at all."""
+        return EXAM.active() and not self.is_loopback()
+
+    def examples_get(self, path, query, head):
+        m = re.fullmatch(r"/__examples/lab/([a-z]+)\.json", path)
+        if m:                                              # what a lab lists under "From your teacher"
+            lab = m.group(1)
+            if lab not in examples.LABS:
+                return self.send_simple(404, "Not found", head=head)
+            rows = [] if self.no_examples_here() else EXAMPLES.for_lab(lab, students=not self.is_loopback())
+            return self.send_simple(200, json.dumps({"examples": rows, "exam": self.no_examples_here()}, ensure_ascii=False),
+                                    "application/json; charset=utf-8", head=head)
+        if path == "/__examples/peer.json":                # read by the lab's other servers
+            return self.send_simple(200, EXAMPLES.peer_json(exam=EXAM.active()), "application/json; charset=utf-8", head=head)
+        if not self.is_local():
+            return self.send_simple(403, "Examples can only be managed on the server PC.", head=head, page=True)
+        if path == "/__examples":
+            try:
+                page = EXAMPLES_PAGE.read_text(encoding="utf-8")
+            except OSError:
+                return self.send_simple(404, "Not found", head=head, page=True)
+            return self.send_simple(200, page, "text/html; charset=utf-8", head=head)
+        if path == "/__examples/status":
+            return self.send_simple(200, json.dumps(dict(EXAMPLES.view(), exam=EXAM.active()), ensure_ascii=False),
+                                    "application/json; charset=utf-8", head=head)
+        if path == "/__examples/job":
+            job = EXAMPLES.job((urllib.parse.parse_qs(query).get("id") or [""])[0])
+            if not job:
+                return self.send_simple(404, json.dumps({"error": "That request is no longer known."}),
+                                        "application/json; charset=utf-8", head=head)
+            return self.send_simple(200, json.dumps(job, ensure_ascii=False), "application/json; charset=utf-8", head=head)
+        if path == "/__examples/manual":
+            try:
+                body = json.dumps(EXAMPLES.manual((urllib.parse.parse_qs(query).get("id") or [""])[0]), ensure_ascii=False)
+            except examples.Problem as e:
+                return self.send_simple(404, json.dumps({"error": str(e)}), "application/json; charset=utf-8", head=head)
+            return self.send_simple(200, body, "application/json; charset=utf-8", head=head)
+        if path == "/__examples/export":
+            body = EXAMPLES.export()
+            stamp = time.strftime("%Y-%m-%d")
+            return self.send_simple(200, body, "application/json; charset=utf-8", head=head,
+                                    extra=[("Content-Disposition", f'attachment; filename="FoCT examples {stamp}.json"')])
+        return self.send_simple(404, "Not found", head=head, page=True)
+
+    def examples_request(self, limit=64 * 1024):
+        """The JSON the examples page sent, or None after refusing the request."""
+        if not self.admin_ok("Examples"):
+            return None
+        try:
+            return self.read_json(limit)
+        except (ValueError, TypeError):
+            self.refuse(400, "bad request")
+            return None
+
+    def examples_reply(self, fn, *args):
+        try:
+            return self.reply_json(fn(*args))
+        except examples.Problem as e:
+            return self.refuse(400, str(e))
+        except examples.GeminiError as e:
+            return self.refuse(502, str(e))
+        except OSError as e:
+            return self.refuse(500, f"The examples could not be saved on this PC: {e}")
+        except (ValueError, TypeError):
+            return self.refuse(400, "bad request")
+
+    def examples_prompt(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: {"prompt": EXAMPLES.prompt_for(d)[0]})
+
+    def examples_manual(self):
+        """A lab manual (PDF or .docx) in the request body, X-FoCT-Name: its file name."""
+        if not self.admin_ok("Examples"):
+            return
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 < n <= manual.MANUAL_MAX:
+            return self.refuse(400, f"Upload a PDF or Word file of at most {manual.MANUAL_MAX >> 20} MB.")
+        try:
+            data = self.rfile.read(n)
+        except (OSError, socket.timeout):
+            return self.refuse(400, "The file did not arrive; try again.")
+        name = urllib.parse.unquote(self.headers.get("X-FoCT-Name", "manual"))
+        t0 = time.time()
+
+        def add():
+            m = EXAMPLES.add_manual(name, data)
+            print(f"{time.strftime('%H:%M')}  lab manual read: {m['name']} ({m['pages']} pages, "
+                  f"{len(m['experiments'])} experiments, {time.time() - t0:.1f} s)", flush=True)
+            return m
+        self.examples_reply(add)
+
+    def examples_visibility(self):
+        """Hides or shows examples: every lab's, a lab's, one of a lab's own, or one the teacher added."""
+        d = self.examples_request(256 * 1024)
+        if d is not None:
+            def change():
+                view = EXAMPLES.set_visibility(d.get("ops"))
+                p = view["policy"]
+                print(f"{time.strftime('%H:%M')}  examples students see: "
+                      + ("none (all hidden)" if p["off"] else f"{len(p['labs_off'])} labs off, "
+                         f"{sum(len(v) for v in p['hidden'].values())} hidden"), flush=True)
+                return dict(view, exam=EXAM.active())
+            self.examples_reply(change)
+
+    def examples_manual_remove(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: EXAMPLES.remove_manual(d.get("id")) or {"ok": True})
+
+    def examples_manual_examples(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: {"examples": EXAMPLES.manual_examples(d.get("id"), d.get("lab"), d.get("numbers"))})
+
+    def examples_read(self):
+        d = self.examples_request(examples.REPLY_MAX * 4 + 4096)
+        if d is not None:
+            def read():
+                rows, more = examples.read_reply(d.get("lab"), d.get("reply"), d.get("tool"))
+                return {"examples": rows, "notes": [more] if more else []}
+            self.examples_reply(read)
+
+    def examples_add(self):
+        d = self.examples_request(8 * 1024 * 1024)
+        if d is not None:
+            def add():
+                ids = EXAMPLES.add(d.get("lab"), d.get("examples"), d.get("source"))
+                print(f"{time.strftime('%H:%M')}  {len(ids)} example(s) added to {examples.LABS[d['lab']]['name']}", flush=True)
+                return {"ids": ids}
+            self.examples_reply(add)
+
+    def examples_rename(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: EXAMPLES.rename(d.get("id"), d.get("title"), d.get("about")) or {"ok": True})
+
+    def examples_remove(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: {"removed": EXAMPLES.remove(d.get("ids") or d.get("id"))})
+
+    def examples_import(self):
+        d = self.examples_request(40 * 1024 * 1024)
+        if d is not None:
+            def imp():
+                n, bad = EXAMPLES.import_file(d)
+                return {"added": n, "skipped": bad}
+            self.examples_reply(imp)
+
+    def examples_gemini(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: EXAMPLES.set_gemini(d.get("key"), d.get("model"), bool(d.get("forget"))))
+
+    def examples_models(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: {"models": EXAMPLES.gemini_models()})
+
+    def examples_generate(self):
+        d = self.examples_request()
+        if d is not None:
+            self.examples_reply(lambda: {"job": EXAMPLES.start_generate(d)})
+
+    def examples_sync(self):
+        if self.admin_ok("Examples"):
+            EXAMPLES.wake()
+            self.reply_json({"ok": True})
+
+    def examples_ping(self):
+        """Another lab server says its examples changed: this server looks at the servers it lists, soon."""
+        self.close_connection = True                       # the (empty) body is not read
+        EXAMPLES.ping()
+        self.reply_json({"ok": True})
+
+    def send_notebook_examples(self, path, query, head):
+        """Jupyter's Examples folder: the teacher's notebooks, listed beside the lab's own files. False when the
+        request is for the lab's own file after all (no notebooks, or a student's PC during an exam)."""
+        students = not self.is_loopback()
+        mine = [] if self.no_examples_here() else EXAMPLES.notebooks(students)
+        if not mine:
+            if path == NB_ROOT:
+                return False
+            self.send_simple(404, "Not found", head=head)
+            return True
+        if not self.is_loopback():
+            denied = EXAM.gate(self.cookie(ST_COOKIE), path, query, False, self.client_address[0],
+                               self.headers.get("User-Agent", ""))
+            if denied:
+                self.send_simple(denied[0], denied[1], head=head)
+                return True
+        if path == NB_ROOT:
+            try:
+                listing = json.loads((self.web_root / "apps/notebook/api/contents/all.json").read_text(encoding="utf-8"))
+                listing["content"] = [c for c in listing.get("content") or [] if c.get("name") != examples.NOTEBOOK_DIR]
+            except (OSError, ValueError, AttributeError):
+                return False
+            listing["content"].append(EXAMPLES.folder_entry(students))
+            body = json.dumps(listing)
+        elif path == NB_DIR:
+            body = json.dumps(EXAMPLES.notebook_listing(students))
+        else:
+            nb, _ = EXAMPLES.notebook(path[len(NB_FILES):], students)
+            if nb is None:
+                self.send_simple(404, "Not found", head=head)
+                return True
+            body = nb.decode("utf-8")
+        self.send_simple(200, body, "application/json; charset=utf-8", head=head)
+        return True
+
     def cookie(self, name):
         for part in self.headers.get("Cookie", "").split(";"):
             key, _, value = part.strip().partition("=")
@@ -1029,6 +1286,8 @@ def main():
     PACKAGES.me = {f"http://{n}:{args.port}" for n in names}
     if args.https:
         PACKAGES.me |= {f"https://{n}:{args.https_port}" for n in names}
+    global EXAMPLES
+    EXAMPLES = examples.Examples(web_root.parent / "examples", PACKAGES, web_root)
 
     try:
         http_srv = LabServer((args.host, args.port), Handler)
@@ -1066,6 +1325,7 @@ def main():
         print("   (each PC must trust the lab certificate once - see Help > Secure mode)")
     print(f" Exam mode        :  http://localhost:{args.port}/__exam/control  (on this PC only)")
     print(f" Python packages  :  http://localhost:{args.port}/__packages  (on this PC only)")
+    print(f" Examples (AI)    :  http://localhost:{args.port}/__examples  (on this PC only)")
     print(line)
     print(" Students only need a browser (Chrome / Edge / Firefox). Their files are")
     print(" saved on their own PC; only exam work is sent here. Press Ctrl+C to stop.")

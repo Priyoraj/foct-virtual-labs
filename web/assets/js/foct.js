@@ -270,4 +270,76 @@ export function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// ------------------------------------------------------------------ examples a teacher added (server/examples.py)
+// Each lab lists them under "From your teacher". During an exam there are none: the lab server sends no examples
+// to the students' PCs (and exam.js hides every part of a page marked data-foct-examples).
+export function examOn() {
+  try { return !!(window.__foctExam && window.__foctExam.on); } catch { return false; }
+}
+
+/** The examples the teacher added to this lab ([] during an exam, without the lab server, or in the online demo). */
+export async function teacherExamples(lab) {
+  if (examOn()) return [];
+  try {
+    const r = await fetch(`/__examples/lab/${encodeURIComponent(lab)}.json`, { cache: "no-cache" });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return Array.isArray(j.examples) && !j.exam ? j.examples : [];
+  } catch { return []; }
+}
+
+/** An example the teacher wants to try before adding it (the examples page on the server PC opens the lab with it). */
+export function tryExample(lab) {
+  let t = null;
+  try { t = JSON.parse(localStorage.getItem("foct.examples.try") || "null"); } catch { /* storage blocked */ }
+  if (!t || t.lab !== lab || !(Date.now() - t.at < 120e3) || examOn()) return null;
+  try { localStorage.removeItem("foct.examples.try"); } catch { /* storage blocked */ }
+  return t.example && typeof t.example === "object" ? t.example : null;
+}
+
+/** Puts (or puts again) the teacher's examples in a lab's examples menu box: a "From your teacher" heading, then
+ *  item(example) for each. Each item is marked with its key, so exam.js can hide it the moment the teacher does. */
+export function teacherMenu(box, list, item, label = "From your teacher") {
+  if (!box) return;
+  for (const el of box.querySelectorAll("[data-foct-teacher]")) el.remove();
+  if (!list || !list.length) return;
+  const head = document.createElement("div");
+  head.className = "menu-label";
+  head.textContent = label;
+  head.setAttribute("data-foct-examples", "");
+  head.setAttribute("data-foct-teacher", "");
+  box.appendChild(head);
+  for (const ex of list) {
+    const el = item(ex);
+    if (!el) continue;
+    el.setAttribute("data-foct-examples", "");
+    el.setAttribute("data-foct-teacher", "");
+    el.setAttribute("data-foct-ex", "t:" + ex.id);
+    if (ex.about) el.title = ex.about;
+    box.appendChild(el);
+  }
+}
+
+/** Reads the teacher's examples for a lab, gives them to render(list), and again whenever the teacher changes them
+ *  (exam.js notices it with exam mode's state), so open pages follow without a reload. */
+export function watchTeacherExamples(lab, render) {
+  const read = async () => render(await teacherExamples(lab));
+  read();
+  window.addEventListener("foct-examples", read);
+}
+
+/** Marks a lab's own example in its menu (key: its title), so the teacher can hide it on the examples page. */
+export function exampleKey(el, key) {
+  el.setAttribute("data-foct-ex", "b:" + key);
+  return el;
+}
+
+/** True when the teacher has hidden this lab's own example (or the lab's examples, or all of them). */
+export function examplesHidden(lab, key) {
+  try {
+    const ex = (window.__foctExam && window.__foctExam.examples) || {};
+    return !!(ex.off || (ex.labs_off || []).includes(lab) || ((ex.hidden || {})[lab] || []).includes("b:" + key));
+  } catch { return false; }
+}
+
 initTheme();

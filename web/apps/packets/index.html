@@ -22,9 +22,9 @@
     <div class="menu-wrap">
       <button class="btn btn-ghost" id="btnMore" aria-haspopup="true">Examples &amp; more &#9662;</button>
       <div class="menu" id="menuMore" hidden>
-        <div class="menu-label">Example captures</div>
-        <div id="sampleMenu"></div>
-        <hr>
+        <div class="menu-label" data-foct-examples>Example captures</div>
+        <div id="sampleMenu" data-foct-examples></div>
+        <hr data-foct-examples>
         <button data-cmd="help">How to use the analyzer</button>
         <button data-cmd="theme">Switch light / dark</button>
       </div>
@@ -67,7 +67,7 @@
       <div class="empty" id="empty">
         <h2>Open a capture</h2>
         <p>Open a <b>.pcap</b> or <b>.pcapng</b> file (or drop it here), or start with an example below. The packets are dissected by Wireshark's own engine, inside this browser: nothing is uploaded.</p>
-        <div class="cards" id="sampleCards"></div>
+        <div class="cards" id="sampleCards" data-foct-examples></div>
       </div>
     </section>
     <div class="split" id="split1" title="Drag to resize"></div>

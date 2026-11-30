@@ -2,7 +2,8 @@
 incidents and locks.
 
 While exam mode is on, every lab page blocks copy and paste and shows an exam watermark
-(web/assets/js/exam.js), and the teacher's options add more safeguards:
+(web/assets/js/exam.js), no lab has examples (the server sends the labs' example files empty and leaves out
+the teacher's; EXAMPLE_STUBS below), and the teacher's options add more safeguards:
   - only the labs chosen for the exam are served (enforced here, by the server);
   - with "students sign in": each student enters name, enrolment no. (and the Exam PIN, if set),
     only allowed PCs may sign in, and the server serves the labs only to signed-in PCs that are not
@@ -77,7 +78,8 @@ HELPER_KILL = ("notepad.exe, notepad++.exe, wordpad.exe, write.exe, code.exe, de
                "obs64.exe, obs32.exe, cmd.exe, powershell.exe, pwsh.exe, windowsterminal.exe, wt.exe, taskmgr.exe, "
                "regedit.exe, procexp.exe, procexp64.exe, processhacker.exe, systeminformer.exe, calculatorapp.exe, calc.exe")
 EXE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+\-]{0,60}\.(exe|bin)")
-OPTS = {"block_open": True,      # opening files from the PC / pen drive, and the IDE's example programs
+OPTS = {"block_open": True,      # opening files from the PC / pen drive
+        "sample_captures": False,  # the Packet Analyzer's sample captures (examples, so off unless the exam needs them)
         "block_keys": True,      # right-click menu, developer-tools and view-source keys, printing
         "tamper_lock": True,     # lock on developer tools or removed protections
         "unlock": "auto",        # "auto": when back to normal; "teacher": only when the teacher lets them back in
@@ -92,6 +94,24 @@ OPTS = {"block_open": True,      # opening files from the PC / pen drive, and th
         "helper_usb": "pause",   # a USB drive on the PC: "pause" the exam there while it is connected, or "note" it
         "helper_kill": HELPER_KILL,
         "helper_servers": ""}    # the lab's other servers ("http://host:port ..."): if this one stops, the helper moves there
+# Examples are never available during an exam: the labs' own and the ones a teacher added (examples.py). On the
+# students' PCs these example files of the labs come empty, so the labs start with no examples, and the ready-made
+# circuits, diagram templates and sample captures are not sent at all. Paths are relative to web/, in lower case.
+EXAMPLE_STUBS = {
+    "apps/code/examples.js": "export const EXAMPLES = {};\n",
+    "apps/code/lexyacc-examples.js": "export const EXAMPLES = {};\n",
+    "apps/oslab/examples.js": "export const EXAMPLES = [];\n",
+    "apps/sql/examples.js": "export const EXAMPLES = {};\n",
+    "apps/mongo/examples.js": "self.FOCT_MONGO_EXAMPLES = [];\n",
+    "apps/spice/examples.js": "export const EXAMPLES = {};\n",
+    "apps/netsim/examples.js": "export const EXAMPLES = {};\n",
+    "apps/cdtools/examples.js": "export const GRAMMARS = [], OP_GRAMMARS = [], REGEXES = [], PROGRAMS = [];\n",
+    "apps/packets/samples/samples.json": "[]\n",
+    "apps/circuit/circuitjs116/setuplist.txt": "### setuplist.txt first line must be a comment\n",
+    "apps/drawio/templates/index.xml": "<templates></templates>\n",
+}
+EXAMPLE_DIRS = ("apps/packets/samples/", "apps/circuit/circuitjs116/circuits/", "apps/drawio/templates/")
+NO_EXAMPLES = "Examples are not available during the exam."
 EVENT_KINDS = {"left", "fullscreen", "devtools", "tamper", "bigins", "screen2", "blocked"}
 EVENT_NAMES = {"left": "Left the exam window", "fullscreen": "Left full screen", "devtools": "Developer tools opened",
                "tamper": "Exam protection changed", "bigins": "Large insertion in an editor", "screen2": "Second screen",
@@ -348,8 +368,8 @@ class ExamMode:
         o["unlock"] = "teacher" if o["unlock"] == "teacher" else "auto"
         o["leave"] = o["leave"] if o["leave"] in ("log", "warn", "lock") else "log"
         o["leave_limit"] = max(1, min(20, int(o["leave_limit"] or 3)))
-        for k in ("block_open", "block_keys", "tamper_lock", "fullscreen", "chromium_only", "helper", "helper_taskmgr",
-                  "helper_admin", "helper_internet"):
+        for k in ("block_open", "sample_captures", "block_keys", "tamper_lock", "fullscreen", "chromium_only", "helper",
+                  "helper_taskmgr", "helper_admin", "helper_internet"):
             o[k] = bool(o[k])
         o["helper_usb"] = "note" if o["helper_usb"] == "note" else "pause"
         o["helper_kill"] = ", ".join(dict.fromkeys(m.group(0).lower() for m in EXE_RE.finditer(str(o["helper_kill"] or ""))))
@@ -746,6 +766,29 @@ class ExamMode:
         """Part of the runtime cookie: during an exam it changes, so browsers check every file with the server."""
         with self.lock:
             return self.state["id"] if self.state["on"] else ""
+
+    def active(self):
+        with self.lock:
+            return bool(self.state["on"])
+
+    def example_file(self, rel):
+        """During an exam: (200, text) for a lab's example file, which is then sent empty, or (403, message) for a
+        ready-made circuit, diagram template or sample capture; None for every other file, and outside exams.
+        rel is the file's real path inside web/ (serve.py resolves case, short names and the like first)."""
+        rel = rel.replace("\\", "/").lower()
+        if rel.endswith((".gz", ".br")):             # the compressed copies setup keeps beside the files
+            rel = rel[:-3]
+        with self.lock:
+            if not self.state["on"]:
+                return None
+            captures = bool(self.state["opts"].get("sample_captures"))
+        if captures and rel.startswith("apps/packets/samples/"):
+            return None
+        if rel in EXAMPLE_STUBS:
+            return 200, EXAMPLE_STUBS[rel]
+        if rel.startswith(EXAMPLE_DIRS):
+            return 403, NO_EXAMPLES
+        return None
 
     def upload(self, token, relpath, length, stream):
         """Write one file from the request body. Raises PermissionError / ValueError with a message."""

@@ -26,9 +26,9 @@
       <div class="menu" id="menu" hidden>
         <div class="menu-label">Load a sample database</div>
         <div id="datasets"></div>
-        <hr>
-        <div class="menu-label">Example scripts</div>
-        <div id="examples"></div>
+        <hr data-foct-examples>
+        <div class="menu-label" data-foct-examples>Example scripts</div>
+        <div id="examples" data-foct-examples></div>
         <hr>
         <button data-cmd="help">Help and shell cheat sheet</button>
         <button data-cmd="theme">Switch light / dark</button>
@@ -84,6 +84,7 @@
 </footer>
 
 <script src="samples.js"></script>
+<script src="examples.js"></script>
 <script src="/vendor/monaco/vs/loader.js"></script>
 <script type="module" src="mongo.js"></script>
 </body>

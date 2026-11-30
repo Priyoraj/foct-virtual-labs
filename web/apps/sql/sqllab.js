@@ -1,6 +1,10 @@
 // FoCT Virtual Labs - SQL Lab (SQLite via sql.js, PostgreSQL via PGlite; everything in the browser)
-import { DATASETS, EXAMPLES } from "./samples.js";
-import { toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, currentTheme, escapeHtml } from "/assets/js/foct.js";
+import { DATASETS } from "./samples.js";
+import { EXAMPLES } from "./examples.js";
+import {
+  toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, currentTheme, escapeHtml, tryExample, teacherMenu,
+  watchTeacherExamples, exampleKey,
+} from "/assets/js/foct.js";
 import { EditorTabs } from "/assets/js/tabs.js";
 
 const $ = (id) => document.getElementById(id);
@@ -419,9 +423,9 @@ async function loadDataset(key) {
   refreshSchema();
 }
 
-async function loadExample(title) {
-  const ex = EXAMPLES[title];
-  if (ex.engine && ex.engine !== engine) {
+async function loadExample(title, ex = EXAMPLES[title]) {
+  if (!ex || typeof ex.sql !== "string") return;
+  if (ex.engine && ENGINES[ex.engine] && ex.engine !== engine) {
     await switchEngine(ex.engine);
     toast(`Switched to ${ENGINES[ex.engine].label} for this example.`);
   }
@@ -481,12 +485,14 @@ function initMenu() {
     b.onclick = () => { menu.hidden = true; loadDataset(key); };
     $("datasets").appendChild(b);
   }
-  for (const [title, ex] of Object.entries(EXAMPLES)) {
+  const item = (title, ex) => {
     const b = document.createElement("button");
-    b.innerHTML = `${escapeHtml(title)}${ex.engine ? `<small>${ENGINES[ex.engine].label}</small>` : ""}`;
-    b.onclick = () => { menu.hidden = true; loadExample(title); };
-    $("examples").appendChild(b);
-  }
+    b.innerHTML = `${escapeHtml(title)}${ex.engine && ENGINES[ex.engine] ? `<small>${ENGINES[ex.engine].label}</small>` : ""}`;
+    b.onclick = () => { menu.hidden = true; loadExample(title, ex); };
+    return b;
+  };
+  for (const [title, ex] of Object.entries(EXAMPLES)) $("examples").appendChild(exampleKey(item(title, ex), title));
+  watchTeacherExamples("sql", (list) => teacherMenu($("examples"), list, (ex) => item(ex.title, ex)));
   btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   menu.addEventListener("click", (e) => {
@@ -556,6 +562,8 @@ async function boot() {
   welcome();
   warmUp();
   editor.focus();
+  const tried = tryExample("sql");                  // the teacher trying an example from the server PC's examples page
+  if (tried) loadExample(tried.title, tried);
 }
 
 boot().catch((e) => { console.error(e); $("results").textContent = "The SQL Lab could not start: " + (e.message || e); });

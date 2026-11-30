@@ -1,7 +1,10 @@
 // FoCT NetSim - editor, simulation playback and inspector.
 import { Network, TYPES, describe, layers, runCommand, ipToInt, parseMask, intToIp, maskToPrefix, prefixToMask } from "./engine.js";
 import { EXAMPLES } from "./examples.js";
-import { toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, escapeHtml, currentTheme } from "/assets/js/foct.js";
+import {
+  toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, escapeHtml, currentTheme, tryExample, teacherMenu,
+  watchTeacherExamples, exampleKey,
+} from "/assets/js/foct.js";
 import { writePcap } from "/assets/js/pcap.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -603,13 +606,15 @@ async function openFile() {
   }
 }
 
-function loadExample(name) {
-  const ex = EXAMPLES[name];
+function loadExample(name, ex = EXAMPLES[name]) {
+  if (!ex || !ex.data) return;
   attach(Network.fromJSON(ex.data));
   fileName = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".foctnet";
   fileHandle = null;
   saveDraft();
-  modal({ title: name, html: `<p>${escapeHtml(ex.note)}</p>` });
+  const note = ex.note || ex.about;
+  if (note) modal({ title: name, html: `<p>${escapeHtml(note)}</p>` });
+  else toast(`Opened the example network "${name}".`);
 }
 
 async function exportPng() {
@@ -731,12 +736,14 @@ async function savePcap() {
 // ------------------------------------------------------------------ menu, keys, boot
 function initMenu() {
   const menu = $("menu"), btn = $("btnMore"), ex = $("examples");
-  for (const name of Object.keys(EXAMPLES)) {
+  const item = (name, example) => {
     const b = document.createElement("button");
     b.textContent = name;
-    b.onclick = () => { menu.hidden = true; loadExample(name); };
-    ex.appendChild(b);
-  }
+    b.onclick = () => { menu.hidden = true; loadExample(name, example); };
+    return b;
+  };
+  for (const [name, example] of Object.entries(EXAMPLES)) ex.appendChild(exampleKey(item(name, example), name));
+  watchTeacherExamples("netsim", (list) => teacherMenu(ex, list, (t) => item(t.title, t)));
   btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   menu.addEventListener("click", (e) => {
@@ -745,7 +752,9 @@ function initMenu() {
     menu.hidden = true;
     ({ png: exportPng, pcap: savePcap, help, theme: toggleTheme })[cmd]?.();
   });
-  $("loadExample").onclick = (e) => { e.preventDefault(); loadExample(Object.keys(EXAMPLES)[1]); };
+  const names = Object.keys(EXAMPLES);              // none during an exam: the line on the empty canvas is hidden then
+  if (!names.length) $("loadExample").closest("p").hidden = true;
+  $("loadExample").onclick = (e) => { e.preventDefault(); loadExample(names[1] || names[0]); };
 }
 
 document.addEventListener("keydown", (e) => {
@@ -788,6 +797,8 @@ try {
   if (draft?.net) { attach(Network.fromJSON(draft.net)); fileName = draft.name || fileName; }
   else attach(net);
 } catch { attach(new Network()); }
+const tried = tryExample("netsim");                 // the teacher trying an example from the server PC's examples page
+if (tried && tried.data) loadExample(tried.title, tried);
 setTool("select");
 requestAnimationFrame(frame);
 window.addEventListener("resize", render);

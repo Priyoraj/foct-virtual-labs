@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples for the labs · FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" href="/assets/brand/favicon-32.png">
+<style>
+  :root { color-scheme: light dark; --navy: #342e6c; --red: #dc2626; --bg: #f5f4fb; --card: #fff; --line: #e3e1f2; --text: #1d1b33; --muted: #6b6890; --ok: #15803d; --warn: #b45309; --code: #f8f7fd; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15142a; --card: #1f1d3a; --line: #34325c; --text: #ecebf8; --muted: #a9a6cf; --ok: #4ade80; --warn: #fbbf24; --code: #18172f; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.5 "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 980px; margin: 28px auto; padding: 0 16px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  header img { width: 46px; height: 46px; border-radius: 50%; background: #fff; padding: 2px; }
+  header h1 { font-size: 1.4rem; margin: 0; } header small { display: block; color: var(--muted); font-size: .85rem; font-weight: 500; }
+  header nav { margin-left: auto; display: flex; gap: 16px; }
+  header nav a { color: var(--muted); font-weight: 600; font-size: .9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; box-shadow: 0 6px 24px rgba(30, 20, 90, .08); margin-bottom: 16px; }
+  h2 { font-size: 1.05rem; margin: 0 0 6px; }
+  h3 { font-size: .95rem; margin: 0 0 4px; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  .small { font-size: .84rem; margin-top: 6px; }
+  label.f { display: block; font-weight: 600; font-size: .86rem; margin: 12px 0 4px; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; }
+  textarea { width: 100%; resize: vertical; font: 13px/1.5 Consolas, "Cascadia Mono", monospace; }
+  input[type=text].wide { width: 100%; }
+  button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 10px; border: 0; cursor: pointer; color: #fff; background: var(--navy); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.plain { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button.sm { padding: 3px 10px; font-size: .82rem; border-radius: 8px; }
+  button.danger { background: transparent; color: var(--red); border: 1px solid var(--line); }
+  .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .way { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+  .way ol { margin: 6px 0 0; padding-left: 1.3em; } .way li { margin: 3px 0; }
+  .err { color: var(--red); font-weight: 600; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); }
+  .note { border-left: 4px solid var(--warn); background: rgba(180, 83, 9, .08); padding: 8px 12px; border-radius: 8px; margin-top: 10px; }
+  .banner { border-left: 4px solid var(--red); background: rgba(220, 38, 38, .08); padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-weight: 600; }
+  code { font-size: .88em; font-family: Consolas, "Cascadia Mono", monospace; }
+  pre { margin: 6px 0 0; padding: 10px 12px; background: var(--code); border: 1px solid var(--line); border-radius: 10px;
+        font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; white-space: pre; overflow: auto; max-height: 320px; }
+  pre.md { white-space: pre-wrap; font-family: "Segoe UI", Roboto, Arial, sans-serif; font-size: .86rem; }
+  .ex { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+  .ex.off { opacity: .55; }
+  .ex .top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ex .top input[type=text] { flex: 1; min-width: 220px; font-weight: 600; }
+  .ex ul { margin: 6px 0 0; padding-left: 1.2em; } .ex li { margin: 2px 0; font-size: .88rem; }
+  .file { font-weight: 700; font-size: .84rem; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: 10px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .82rem; }
+  td.act { white-space: nowrap; text-align: right; }
+  .chip { display: inline-block; font-size: .75rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+  ul.plain { padding-left: 1.2em; margin: 6px 0 0; } ul.plain li { margin: 4px 0; }
+  .scroll { overflow-x: auto; }
+  .drop { margin-top: 12px; border: 2px dashed var(--line); border-radius: 12px; padding: 14px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--navy); background: rgba(52, 46, 108, .06); }
+  .exps { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; }
+  .exp { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .exp:last-child { border-bottom: 0; }
+  .exp input { margin-top: 4px; }
+  .exp .t { font-weight: 600; font-size: .92rem; }
+  .exp .n { display: inline-block; min-width: 2.2em; color: var(--muted); font-weight: 700; }
+  label.check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: .92rem; }
+  .master { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .master .state { flex: 1; min-width: 260px; }
+  .master.off { border-color: var(--red); background: rgba(220, 38, 38, .06); }
+  table.labs td { vertical-align: middle; }
+  table.labs tr.lab-row td:first-child { font-weight: 700; }
+  table.labs tr.closed-lab td:not(:last-child) { opacity: .55; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: .88rem; white-space: nowrap; }
+  .switch input { appearance: none; width: 38px; height: 22px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .switch input:checked { background: var(--ok); }
+  .switch input:checked::after { left: 19px; }
+  .switch input:disabled { opacity: .5; cursor: default; }
+  .items { padding: 6px 4px 10px; }
+  .items h4 { margin: 8px 0 4px; font-size: .86rem; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 4px 6px; border-radius: 8px; font-size: .9rem; }
+  .item:hover { background: var(--bg); }
+  .item .t { flex: 1; min-width: 0; }
+  .item.hid .t { text-decoration: line-through; color: var(--muted); }
+  .grid-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 12px; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 10px 18px;
+           border-radius: 12px; font-weight: 600; box-shadow: 0 8px 30px rgba(0, 0, 0, .25); max-width: 90vw; z-index: 9; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/assets/brand/adtu-seal.png" alt="">
+    <h1>Examples for the labs<small>FoCT Virtual Labs &middot; written with AI &middot; this page works only on the server PC</small></h1>
+    <nav><a href="/__packages">Python packages &rarr;</a><a href="/__exam/control">Exam mode &rarr;</a></nav>
+  </header>
+
+  <div class="card master" id="master">
+    <div class="state"><b id="masterState">&hellip;</b>
+      <div class="muted small">Changes reach the students&rsquo; PCs within about 10 seconds, pages that are open included. Exam mode always hides every example.</div></div>
+    <button class="danger" id="hideAll" type="button">Hide all examples now</button>
+    <button id="showAll" type="button" hidden>Show the examples again</button>
+  </div>
+  <div class="banner" id="examBanner" hidden>An exam is on: the students&rsquo; PCs see no examples at all until it ends. You can still prepare examples here.</div>
+
+  <div class="card">
+    <h2>1. What should the examples show?</h2>
+    <div class="grid">
+      <div>
+        <label class="f" for="lab">Lab</label>
+        <select id="lab" style="width:100%"></select>
+        <div id="toolBox" hidden>
+          <label class="f" for="tool">Tool</label>
+          <select id="tool" style="width:100%"></select>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <label class="f" for="count" style="margin:0">How many</label>
+          <input type="number" id="count" min="1" max="10" value="3" style="width:76px">
+          <label class="f" for="level" style="margin:0 0 0 8px">Level</label>
+          <select id="level">
+            <option value="beginner">Beginners</option>
+            <option value="intermediate" selected>Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="f" for="topics">Topics</label>
+        <textarea id="topics" rows="4" spellcheck="true" placeholder="e.g. stack and queue using arrays; infix to postfix; binary search tree: insert, search and the three traversals"></textarea>
+        <label class="f" for="notes">Anything else for the AI <span class="muted">(optional)</span></label>
+        <input type="text" class="wide" id="notes" placeholder="e.g. follow Experiment 5 of our lab manual; use Indian names in the data" spellcheck="true">
+      </div>
+    </div>
+    <p class="muted small">What you type here goes to the AI service. Do not put students&rsquo; names or other personal details in it.</p>
+  </div>
+
+  <div class="card" id="manualCard">
+    <h2>From your lab manual <span class="chip">optional</span></h2>
+    <p class="muted">Upload the lab manual (PDF or Word .docx). Its experiments are listed here: tick some, then either use the programs printed in the manual as examples, or have the AI write one example for each (step 2). The manual stays on this server PC.</p>
+    <div class="drop" id="mDrop">Drop the manual here, or <button class="plain sm" id="mPick" type="button">choose a file</button>
+      <input type="file" id="mFile" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <div class="small" id="mOldBox" hidden>or one uploaded earlier: <select id="mOld" aria-label="A manual uploaded earlier"></select></div>
+    </div>
+    <div class="muted small" id="mState" aria-live="polite"></div>
+    <div class="err small" id="mErr" aria-live="polite"></div>
+    <div id="mBox" hidden>
+      <div class="row"><b id="mName"></b><span class="muted" id="mInfo"></span>
+        <button class="plain sm" id="mClose" type="button">Close</button><button class="danger sm" id="mRemove" type="button">Remove from this PC</button></div>
+      <div class="note" id="mScanned" hidden>
+        This PDF has no text in it: it is a scan, a picture of each page. <b>Gemini can read it</b>: say which experiments,
+        <input type="text" id="mRange" value="1-5" aria-label="Which experiments" style="width:110px">, and use <i>Write them with Gemini</i> in step 2.
+        With another AI chat, attach the PDF to the chat yourself, together with the prompt.
+      </div>
+      <div id="mList">
+        <div class="row small">Tick:
+          <button class="plain sm" type="button" data-pick="all">all</button><button class="plain sm" type="button" data-pick="none">none</button>
+          <button class="plain sm" type="button" data-pick="code">those with a program</button>
+          <span class="muted" id="mCount"></span>
+        </div>
+        <div class="exps" id="mExps"></div>
+        <label class="check"><input type="checkbox" id="useCode" checked><span>Give the AI the manual&rsquo;s own programs as well, to rewrite them so they run in this lab <span class="muted">(Turbo C, Oracle SQL and the like)</span></span></label>
+        <div class="row">
+          <button id="mAsIs" type="button">Use the manual&rsquo;s programs as they are</button>
+          <span class="muted small">Step 2 instead has the AI write one example for each ticked experiment (at most <span id="perPrompt">10</span> at a time).</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Get them written</h2>
+    <div class="grid">
+      <div class="way">
+        <h3>With any AI chat <span class="chip">free, no key</span></h3>
+        <ol class="muted">
+          <li><button class="sm" id="copyPrompt" type="button">Copy the prompt</button> (it says what the lab can run, and how to answer).</li>
+          <li>Paste it into Gemini, ChatGPT, Copilot, Claude or any other AI chat, on any PC.</li>
+          <li>Copy its whole reply (with the chat&rsquo;s own <i>Copy</i> button) and paste it here:</li>
+        </ol>
+        <textarea id="reply" rows="7" placeholder="Paste the AI's reply here" spellcheck="false"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="readReply" type="button">Read the reply</button>
+          <button class="plain sm" id="showPrompt" type="button">Show the prompt</button>
+        </div>
+        <textarea id="prompt" rows="12" readonly hidden aria-label="The prompt" style="margin-top:10px"></textarea>
+      </div>
+      <div class="way">
+        <h3>With Gemini, from this server <span class="chip">free API key</span></h3>
+        <p class="muted" id="geminiState" style="margin:6px 0 0">&hellip;</p>
+        <div class="row">
+          <button id="generate" type="button">Write them with Gemini</button>
+          <span class="muted" id="genState" aria-live="polite"></span>
+        </div>
+        <p class="muted small">This server PC needs internet for this. Gemini&rsquo;s reply appears on the left as well, so you can see exactly what it wrote.</p>
+      </div>
+    </div>
+    <div class="err small" id="getErr" aria-live="polite"></div>
+  </div>
+
+  <div class="card" id="checkCard" hidden>
+    <h2>3. Check them, try them, add them</h2>
+    <p class="muted">Untick what you do not want, fix a title if you like, and <b>Try in the lab</b> opens the lab with that example, only on this PC. An example with the title of one already added replaces it.</p>
+    <div id="notesBox"></div>
+    <div id="parsed"></div>
+    <div class="row">
+      <button id="addChosen" type="button">Add</button>
+      <span class="muted" id="addState" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <div class="card" id="controlCard">
+    <h2>Examples in the labs</h2>
+    <p class="muted">Each lab&rsquo;s own examples, and yours under <b>From your teacher</b> (Jupyter: an <b>Examples</b> folder). Switch a lab off to hide all its examples, or open its list to hide or show single ones. A hidden example is not sent to the students&rsquo; PCs at all, and leaves open pages within seconds; yours can also be deleted.</p>
+    <div class="scroll">
+      <table class="labs">
+        <thead><tr><th>Lab</th><th>Its own examples</th><th>Yours</th><th>Students see them</th><th></th></tr></thead>
+        <tbody id="labRows"><tr><td colspan="5" class="muted">Loading&hellip;</td></tr></tbody>
+      </table>
+    </div>
+    <div class="row">
+      <button class="plain sm" id="export" type="button">Download yours (.json)</button>
+      <button class="plain sm" id="importBtn" type="button">Add from a file&hellip;</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Gemini API key</h2>
+    <ol class="muted">
+      <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with a Google account.</li>
+      <li>Choose <i>Create API key</i> and copy the key.</li>
+      <li>Paste it here and press <b>Save</b>.</li>
+    </ol>
+    <div class="row">
+      <input type="password" id="key" aria-label="Gemini API key" placeholder="Paste the key here" autocomplete="off" spellcheck="false" style="flex:1;min-width:240px">
+      <button id="saveKey" type="button">Save</button>
+      <button class="danger sm" id="forgetKey" type="button">Forget the key</button>
+    </div>
+    <div class="row">
+      <label class="f" for="model" style="margin:0">Model</label>
+      <select id="model" style="min-width:260px"></select>
+      <button class="plain sm" id="listModels" type="button">Show the models of this key</button>
+    </div>
+    <div class="err small" id="keyErr" aria-live="polite"></div>
+    <ul class="plain muted small">
+      <li>The key stays on this server PC (in <code>examples/gemini.json</code>); the students&rsquo; PCs never get it. A <code>GEMINI_API_KEY</code> environment variable works too.</li>
+      <li>A free key allows a limited number of requests a day; each request writes all the examples you asked for. If the limit is reached, try later, choose a <i>Flash-Lite</i> model, or use the copy-and-paste way.</li>
+      <li>Google may use what free keys send to improve its products, which is one more reason to keep personal details out of the topics.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Good to know</h2>
+    <ul class="plain muted">
+      <li><b>During an exam no lab shows examples</b>, neither its own nor yours, and the server does not send them. The circuit simulator&rsquo;s ready-made circuits, draw.io&rsquo;s templates and the Packet Analyzer&rsquo;s sample captures are left out too; the exam page can keep the captures for a Packet Analyzer exam.</li>
+      <li>Examples can be added to C, C++, Java, the Python IDE, Lex &amp; Yacc, the OS Lab, SQL, MongoDB, SPICE, the network simulator, the compiler design tools and Jupyter. The circuit simulator, draw.io, the Packet Analyzer and Office keep their own examples only: an AI cannot reliably write their files.</li>
+      <li>AI makes mistakes. The examples are checked for the lab&rsquo;s form, not for being right: try each one before your students see it.</li>
+      <li id="serversLine">With several lab servers, the examples are shared with the servers listed on the <a href="/__packages">Python packages</a> page.</li>
+      <li>The examples, the lab manuals you upload (the newest 8) and the Gemini key are kept in the <code>examples</code> folder next to <code>web</code>: running setup again does not lose them.</li>
+      <li>A lab manual is read on this PC; only the experiments you choose go into a prompt. A scanned PDF goes to Gemini whole when you ask Gemini to read it.</li>
+    </ul>
+  </div>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ADMIN = { "Content-Type": "application/json", "X-FoCT-Admin": "1" };
+const GROUPS = [["Programming", ["c", "cpp", "java", "python", "lex"]], ["Systems and networks", ["oslab", "netsim"]],
+                ["Databases", ["sql", "mongo"]], ["Electronics", ["spice"]], ["Compiler design", ["cdtools"]], ["Data science", ["jupyter"]]];
+const SQL_DB = { company: "Company (EMP, DEPT, SALGRADE)", university: "University", library: "Library" };
+const SOURCE = { chat: "AI chat", gemini: "Gemini", file: "a file", manual: "the lab manual" };
+const TRY_KEY = "foct.examples.try";
+let view = null, parsed = null, parsedFor = null, parsedSource = "chat", toastTimer = null;
+let man = null;                    // the lab manual open on this page (with its experiments)
+const picked = new Set();          // the numbers of the experiments ticked
+
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: ADMIN, body: JSON.stringify(body || {}) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `The server answered ${r.status}.`);
+  return data;
+}
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+}
+function when(t) {
+  return new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+const labName = (lab) => view?.policy_labs?.[lab]?.name || view?.labs?.[lab]?.name || lab;
+
+// ------------------------------------------------------------ what to ask for
+function request() {
+  const lab = $("lab").value;
+  const req = { lab, tool: lab === "cdtools" ? $("tool").value : null, topics: $("topics").value, count: +$("count").value || 3,
+                level: $("level").value, notes: $("notes").value };
+  if (man && man.scanned) Object.assign(req, { manual: man.id, attach: true, range: $("mRange").value.trim() || "all of them" });
+  else if (man && picked.size) Object.assign(req, { manual: man.id, numbers: [...picked], use_code: $("useCode").checked });
+  return req;
+}
+function fillLabs() {
+  const sel = $("lab");
+  sel.innerHTML = GROUPS.map(([g, labs]) => `<optgroup label="${esc(g)}">${labs.map((l) => `<option value="${l}">${esc(labName(l))}</option>`).join("")}</optgroup>`).join("");
+  $("tool").innerHTML = Object.entries(view.tools).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  try {
+    const last = JSON.parse(localStorage.getItem("foct.examples.form") || "{}");
+    if (last.lab && view.labs[last.lab]) sel.value = last.lab;
+    if (last.tool) $("tool").value = last.tool;
+    if (last.level) $("level").value = last.level;
+    if (last.count) $("count").value = last.count;
+  } catch { /* first visit */ }
+  onLab();
+}
+function onLab() {
+  $("toolBox").hidden = $("lab").value !== "cdtools";
+  $("prompt").value = "";
+  try { localStorage.setItem("foct.examples.form", JSON.stringify({ lab: $("lab").value, tool: $("tool").value, level: $("level").value, count: $("count").value })); } catch { /* private mode */ }
+}
+for (const id of ["lab", "tool", "level", "count"]) $(id).addEventListener("change", onLab);
+
+async function makePrompt() {
+  $("getErr").textContent = "";
+  const r = await post("/__examples/prompt", request());
+  $("prompt").value = r.prompt;
+  return r.prompt;
+}
+$("copyPrompt").onclick = async () => {
+  try {
+    const text = await makePrompt();
+    try { await navigator.clipboard.writeText(text); }
+    catch { $("prompt").hidden = false; $("prompt").select(); document.execCommand("copy"); }
+    toast("The prompt is copied: paste it into an AI chat.");
+  } catch (e) { $("getErr").textContent = e.message; }
+};
+$("showPrompt").onclick = async () => {
+  const p = $("prompt");
+  if (!p.hidden) { p.hidden = true; $("showPrompt").textContent = "Show the prompt"; return; }
+  try { await makePrompt(); p.hidden = false; $("showPrompt").textContent = "Hide the prompt"; } catch (e) { $("getErr").textContent = e.message; }
+};
+$("readReply").onclick = async () => {
+  $("getErr").textContent = "";
+  const req = request();
+  try {
+    const r = await post("/__examples/read", { lab: req.lab, tool: req.tool, reply: $("reply").value });
+    showParsed(req, r.examples, r.notes, "chat");
+  } catch (e) { $("getErr").textContent = e.message; }
+};
+
+// ------------------------------------------------------------ the lab manual
+const TOPICS_HINT = $("topics").placeholder;
+async function uploadManual(f) {
+  $("mErr").textContent = "";
+  if (!f) return;
+  if (!/\.(pdf|docx)$/i.test(f.name)) { $("mErr").textContent = "Choose a PDF or a Word (.docx) file."; return; }
+  $("mState").textContent = `Reading ${f.name}…`;
+  try {
+    const r = await fetch("/__examples/manual", { method: "POST", body: f,
+      headers: { "X-FoCT-Admin": "1", "X-FoCT-Name": encodeURIComponent(f.name), "Content-Type": "application/octet-stream" } });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `The server answered ${r.status}.`);
+    showManual(data);
+    await load();
+  } catch (e) { $("mErr").textContent = e.message; }
+  $("mState").textContent = "";
+}
+function showManual(m) {
+  man = m;
+  picked.clear();
+  $("mBox").hidden = false;
+  $("mErr").textContent = "";
+  $("mName").textContent = m.name;
+  const progs = m.experiments.filter((e) => e.code.length).length, n = m.experiments.length;
+  const size = m.kind === "docx" ? "Word file" : `${m.pages} page${m.pages === 1 ? "" : "s"}`;
+  $("mInfo").textContent = m.scanned ? `${size}, scanned`
+    : `${size} · ${n} experiment${n === 1 ? "" : "s"} found · ${progs} with a program`;
+  $("mScanned").hidden = !m.scanned;
+  $("mList").hidden = m.scanned || !n;
+  if (!m.scanned && !n) $("mErr").textContent = "No experiments were found in this manual.";
+  $("mExps").innerHTML = m.experiments.map((e) => `
+    <label class="exp"><input type="checkbox" data-n="${esc(e.n)}">
+      <div><div class="t"><span class="n">${esc(e.n)}</span>${esc(e.title)} ${e.code.length ? '<span class="chip">program</span>' : ""}</div>
+      ${e.aim && e.aim !== e.title ? `<div class="muted small">${esc(e.aim.slice(0, 240))}</div>` : ""}</div></label>`).join("");
+  try { localStorage.setItem("foct.examples.manual", m.id); } catch { /* private mode */ }
+  updatePicked();
+}
+function closeManual() {
+  man = null;
+  picked.clear();
+  $("mBox").hidden = true;
+  try { localStorage.removeItem("foct.examples.manual"); } catch { /* private mode */ }
+  updatePicked();
+}
+function updatePicked() {
+  const n = picked.size, max = view?.per_prompt || 10;
+  $("mCount").textContent = n ? `${n} ticked${n > max ? `: a prompt takes at most ${max}` : ""}` : "";
+  $("mAsIs").disabled = !n;
+  $("topics").placeholder = man && (n || man.scanned) ? "Optional: the examples are for the experiments of your lab manual" : TOPICS_HINT;
+  $("prompt").value = "";
+}
+$("useCode").onchange = () => { $("prompt").value = ""; };
+$("mRange").oninput = () => { $("prompt").value = ""; };
+$("mPick").onclick = () => $("mFile").click();
+$("mFile").onchange = () => { const f = $("mFile").files[0]; $("mFile").value = ""; uploadManual(f); };
+for (const ev of ["dragenter", "dragover"]) $("mDrop").addEventListener(ev, (e) => { e.preventDefault(); $("mDrop").classList.add("over"); });
+for (const ev of ["dragleave", "drop"]) $("mDrop").addEventListener(ev, (e) => { e.preventDefault(); $("mDrop").classList.remove("over"); });
+$("mDrop").addEventListener("drop", (e) => uploadManual(e.dataTransfer.files[0]));
+$("mExps").addEventListener("change", (e) => {
+  const n = e.target.dataset.n;
+  if (!n) return;
+  if (e.target.checked) picked.add(n); else picked.delete(n);
+  updatePicked();
+});
+for (const b of document.querySelectorAll("[data-pick]")) {
+  b.onclick = () => {
+    for (const box of $("mExps").querySelectorAll("input[data-n]")) {
+      const e = man.experiments.find((x) => x.n === box.dataset.n);
+      box.checked = b.dataset.pick === "all" || (b.dataset.pick === "code" && e && e.code.length > 0);
+      if (box.checked) picked.add(box.dataset.n); else picked.delete(box.dataset.n);
+    }
+    updatePicked();
+  };
+}
+$("mAsIs").onclick = async () => {
+  $("mErr").textContent = "";
+  const req = request();
+  try {
+    const r = await post("/__examples/manual/examples", { id: man.id, lab: req.lab, numbers: [...picked] });
+    showParsed(req, r.examples, [], "manual");
+  } catch (e) { $("mErr").textContent = e.message; }
+};
+$("mClose").onclick = closeManual;
+$("mRemove").onclick = async () => {
+  if (!confirm(`Remove ${man.name} from this server PC? The examples already added stay.`)) return;
+  try { await post("/__examples/manual/remove", { id: man.id }); closeManual(); await load(); } catch (e) { $("mErr").textContent = e.message; }
+};
+$("mOld").onchange = () => openManual($("mOld").value);
+async function openManual(id) {
+  if (!id) return;
+  try {
+    const r = await fetch(`/__examples/manual?id=${encodeURIComponent(id)}`, { cache: "no-store" });
+    const m = await r.json();
+    if (!r.ok) throw new Error(m.error || "That manual is no longer here.");
+    showManual(m);
+  } catch (e) { $("mErr").textContent = e.message; }
+}
+function renderManuals() {
+  const list = view.manuals || [];
+  $("mOldBox").hidden = !list.length;
+  $("mOld").innerHTML = `<option value="">…</option>` + list.map((m) =>
+    `<option value="${esc(m.id)}">${esc(m.name)} (${m.scanned ? "scanned" : `${m.experiments} experiments`}, ${esc(when(m.uploaded))})</option>`).join("");
+  $("perPrompt").textContent = view.per_prompt;
+}
+
+// ------------------------------------------------------------ Gemini
+$("generate").onclick = async () => {
+  $("getErr").textContent = "";
+  const req = request(), btn = $("generate");
+  let job;
+  try { job = (await post("/__examples/generate", req)).job; } catch (e) { $("getErr").textContent = e.message; return; }
+  btn.disabled = true;
+  const t0 = Date.now();
+  const tick = setInterval(() => { $("genState").textContent = `Gemini is writing… ${Math.round((Date.now() - t0) / 1000)} s`; }, 500);
+  try {
+    for (;;) {
+      await new Promise((res) => setTimeout(res, 1500));
+      const r = await fetch(`/__examples/job?id=${job}`, { cache: "no-store" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "The request was lost; try again.");
+      if (j.running) continue;
+      if (j.error) throw new Error(j.error);
+      $("reply").value = j.result.reply;
+      showParsed(req, j.result.examples, j.result.notes, "gemini");
+      $("genState").textContent = `Done in ${j.seconds} s (${j.result.model}).`;
+      break;
+    }
+  } catch (e) { $("getErr").textContent = e.message; $("genState").textContent = ""; }
+  clearInterval(tick);
+  btn.disabled = false;
+};
+function renderGemini() {
+  const g = view.gemini;
+  $("geminiState").innerHTML = g.has_key
+    ? `A key is saved (<code>${esc(g.hint)}</code>${g.from === "env" ? ", from the GEMINI_API_KEY environment variable" : ""}). Model: <code>${esc(g.model)}</code>.`
+    : `No key is saved yet: see <b>Gemini API key</b> below (it takes a minute and is free).`;
+  $("generate").disabled = !g.has_key;
+  $("forgetKey").hidden = !(g.has_key && g.from === "page");
+  const sel = $("model");
+  if (![...sel.options].some((o) => o.value === g.model)) {
+    const names = new Set([g.default, g.model]);
+    sel.innerHTML = [...names].map((m) => `<option value="${esc(m)}">${esc(m)}${m === g.default ? " (Google's newest Flash)" : ""}</option>`).join("");
+  }
+  sel.value = g.model;
+}
+$("saveKey").onclick = async () => {
+  $("keyErr").textContent = "";
+  try { view.gemini = await post("/__examples/gemini", { key: $("key").value }); $("key").value = ""; renderGemini(); toast("The key is saved on this server PC."); }
+  catch (e) { $("keyErr").textContent = e.message; }
+};
+$("forgetKey").onclick = async () => {
+  if (!confirm("Forget the Gemini API key saved on this server PC?")) return;
+  try { view.gemini = await post("/__examples/gemini", { forget: true }); renderGemini(); } catch (e) { $("keyErr").textContent = e.message; }
+};
+$("model").onchange = async () => {
+  try { view.gemini = await post("/__examples/gemini", { model: $("model").value }); renderGemini(); toast(`Gemini model: ${view.gemini.model}`); }
+  catch (e) { $("keyErr").textContent = e.message; }
+};
+$("listModels").onclick = async () => {
+  $("keyErr").textContent = "";
+  try {
+    const { models } = await post("/__examples/gemini/models", {});
+    const g = view.gemini, ids = new Set(models.map((m) => m.id));
+    const extra = [g.default, g.model].filter((m) => !ids.has(m));
+    $("model").innerHTML = [...extra.map((m) => ({ id: m, name: m === g.default ? "Google's newest Flash" : "" })), ...models]
+      .map((m) => `<option value="${esc(m.id)}" title="${esc(m.about || "")}">${esc(m.id)}${m.name && m.name !== m.id ? ` · ${esc(m.name)}` : ""}</option>`).join("");
+    $("model").value = g.model;
+    toast(`This key can use ${models.length} Gemini models.`);
+  } catch (e) { $("keyErr").textContent = e.message; }
+};
+
+// ------------------------------------------------------------ checking what came back
+function preview(lab, d) {
+  const pre = (t, cls = "") => `<pre class="${cls}">${esc(t)}</pre>`;
+  if (lab === "lex") return Object.entries(d.files).map(([n, t]) => `<div class="file">${esc(n)}</div>${pre(t)}`).join("");
+  if (lab === "oslab") return `<div class="file">${esc(d.name)}</div>${pre(d.text)}`;
+  if (lab === "sql") return `<div class="muted small">Database: ${esc(SQL_DB[d.needs] || "its own tables")} &middot; ${d.engine === "postgres" ? "PostgreSQL" : "SQLite"}</div>${pre(d.sql)}`;
+  if (lab === "mongo") return `<div class="muted small">Database: ${esc(d.needs || "its own")}</div>${pre(d.code)}`;
+  if (lab === "spice") return pre(d.netlist);
+  if (lab === "netsim") {
+    const devs = d.data.devices.map((x) => `${x.name} (${x.type}${(x.ifaces || []).filter((i) => i.ip).map((i) => ` ${i.name} ${i.ip}`).join(",")})`);
+    return `<div class="muted small">${d.data.devices.length} devices, ${d.data.links.length} cables${d.note ? ` &middot; ${esc(d.note)}` : ""}</div>${pre(devs.join("\n"))}`;
+  }
+  if (lab === "cdtools") return `<div class="muted small">${esc(view.tools[d.tool])}${d.plus ? " &middot; + means or" : ""}${d.input ? ` &middot; input: <code>${esc(d.input)}</code>` : ""}</div>${pre(d.text)}`;
+  if (lab === "jupyter") return `<div class="file">${esc(d.name)}</div>` + d.cells.map((c) => pre(c.source, c.type === "markdown" ? "md" : "")).join("");
+  return pre(d.code);
+}
+function showParsed(req, rows, notes, source) {
+  parsed = rows.map((r) => ({ ...r, on: !r.problem }));
+  parsedFor = { lab: req.lab, tool: req.tool };
+  parsedSource = source;
+  $("checkCard").hidden = false;
+  $("notesBox").innerHTML = (notes || []).map((n) => `<div class="note">${esc(n)}</div>`).join("");
+  $("parsed").innerHTML = parsed.map((r, i) => `
+    <div class="ex${r.on ? "" : " off"}" data-i="${i}">
+      <div class="top">
+        <input type="checkbox" class="pick" ${r.on ? "checked" : ""} ${r.problem ? "disabled" : ""} aria-label="Add this example">
+        <input type="text" class="title" value="${esc(r.title)}" aria-label="Title" ${r.problem ? "disabled" : ""}>
+        ${r.problem ? "" : `<button class="plain sm show" type="button">Show</button>${parsedFor.lab === "jupyter" ? "" : `<button class="sm try" type="button">Try in the lab</button>`}`}
+      </div>
+      ${r.about ? `<div class="muted small">${esc(r.about)}</div>` : ""}
+      ${r.problem ? `<div class="err small">Cannot be added: ${esc(r.problem)}</div>` : ""}
+      ${(r.warnings || []).length ? `<ul class="warn">${r.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+      <div class="body" hidden>${r.problem ? "" : preview(parsedFor.lab, r.data)}</div>
+    </div>`).join("");
+  updateAdd();
+  $("checkCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function updateAdd() {
+  const n = parsed ? parsed.filter((r) => r.on).length : 0;
+  $("addChosen").disabled = !n;
+  $("addChosen").textContent = n ? `Add ${n} example${n > 1 ? "s" : ""} to ${labName(parsedFor.lab)}` : "Add";
+}
+$("parsed").addEventListener("click", (e) => {
+  const box = e.target.closest(".ex");
+  if (!box) return;
+  const r = parsed[+box.dataset.i];
+  if (e.target.classList.contains("pick")) { r.on = e.target.checked; box.classList.toggle("off", !r.on); updateAdd(); }
+  if (e.target.classList.contains("show")) {
+    const b = box.querySelector(".body");
+    b.hidden = !b.hidden;
+    e.target.textContent = b.hidden ? "Show" : "Hide";
+  }
+  if (e.target.classList.contains("try")) tryInLab(parsedFor.lab, { title: box.querySelector(".title").value, about: r.about, ...r.data });
+});
+$("parsed").addEventListener("input", (e) => {
+  if (!e.target.classList.contains("title")) return;
+  parsed[+e.target.closest(".ex").dataset.i].title = e.target.value;
+});
+function tryInLab(lab, example) {
+  try { localStorage.setItem(TRY_KEY, JSON.stringify({ lab, at: Date.now(), example })); }
+  catch { toast("This browser does not allow it (private window?)."); return; }
+  let url = view.labs[lab].page;
+  if (lab === "cdtools") url += `?tab=${view.cd_tabs[example.tool] || "grammar"}`;
+  window.open(url, "_blank");
+}
+$("addChosen").onclick = async () => {
+  const chosen = parsed.filter((r) => r.on).map((r) => ({ title: r.title, about: r.about, data: r.data }));
+  $("addState").textContent = "";
+  try {
+    const { ids } = await post("/__examples/add", { lab: parsedFor.lab, examples: chosen, source: parsedSource });
+    $("addState").innerHTML = `<span class="ok">Added ${ids.length} to ${esc(labName(parsedFor.lab))}.</span> Students see ${ids.length > 1 ? "them" : "it"} under <b>From your teacher</b>.`;
+    parsed.forEach((r) => { if (r.on) r.on = false; });
+    for (const b of document.querySelectorAll("#parsed .ex")) { const c = b.querySelector(".pick"); if (c.checked) { c.checked = false; b.classList.add("off"); } }
+    updateAdd();
+    await load();
+  } catch (e) { $("addState").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+};
+
+// ------------------------------------------------------------ what students see
+const ORDER = ["c", "cpp", "java", "python", "lex", "oslab", "sql", "mongo", "spice", "netsim", "cdtools", "jupyter", "circuit", "drawio", "packets"];
+const WHOLE_WORD = { circuit: "ready-made circuits", drawio: "diagram templates" };
+const openLabs = new Set();
+async function setVis(ops, done) {
+  try {
+    view = await post("/__examples/visibility", { ops });
+    renderControl();
+    if (done) toast(done);
+  } catch (e) { toast(e.message); renderControl(); }
+}
+function renderControl() {
+  const p = view.policy, off = p.off;
+  $("master").classList.toggle("off", off);
+  $("masterState").textContent = off ? "Every example is hidden from the students, in every lab."
+    : "Students see the examples you leave switched on below.";
+  $("hideAll").hidden = off;
+  $("showAll").hidden = !off;
+  const plabs = view.policy_labs, rows = [];
+  for (const lab of ORDER) {
+    if (!plabs[lab]) continue;
+    const built = view.builtin[lab], whole = built && !Array.isArray(built);
+    const hidB = new Set((p.hidden[lab] || []).filter((k) => k.startsWith("b:")).map((k) => k.slice(2)));
+    const mine = view.examples.filter((e) => e.lab === lab);
+    const labOff = p.labs_off.includes(lab);
+    const b = whole ? `${built.count} ${WHOLE_WORD[lab]}` : Array.isArray(built) && built.length
+      ? `${built.length - built.filter((x) => hidB.has(x.key)).length} of ${built.length} shown` : "\u2014";
+    const m = lab in view.labs ? (mine.length ? `${mine.filter((e) => !e.hidden).length} of ${mine.length} shown` : "none yet") : "\u2014";
+    const open = openLabs.has(lab);
+    rows.push(`<tr class="lab-row${labOff || off ? " closed-lab" : ""}" data-lab="${lab}">
+      <td>${esc(plabs[lab].name)}</td><td class="muted">${esc(b)}</td><td class="muted">${esc(m)}</td>
+      <td><label class="switch"><input type="checkbox" data-act="lab" ${labOff ? "" : "checked"} ${off ? "disabled" : ""}
+        aria-label="Students see the examples of ${esc(plabs[lab].name)}"><span>${labOff ? "hidden" : "shown"}</span></label></td>
+      <td class="act">${whole ? "" : `<button class="plain sm" data-act="open" type="button">${open ? "Close" : "Choose\u2026"}</button>`}</td></tr>`);
+    if (open && !whole) rows.push(`<tr data-lab="${lab}"><td colspan="5">${itemsHtml(lab, built || [], hidB, mine, labOff || off)}</td></tr>`);
+  }
+  $("labRows").innerHTML = rows.join("");
+}
+function itemsHtml(lab, built, hidB, mine, closed) {
+  const note = closed ? `<div class="note">${view.policy.off ? "Every example is hidden at the moment." : "This lab&rsquo;s examples are switched off."} The choices below apply when they are shown again.</div>` : "";
+  const own = built.length ? `<h4>Its own examples <button class="plain sm" data-act="b-all" type="button">show all</button><button class="plain sm" data-act="b-none" type="button">hide all</button></h4>
+    <div class="grid-items">${built.map((x) => `<label class="item${hidB.has(x.key) ? " hid" : ""}"><input type="checkbox" data-act="b" data-key="${esc(x.key)}" ${hidB.has(x.key) ? "" : "checked"}><span class="t">${esc(x.title)}</span></label>`).join("")}</div>` : "";
+  const yours = lab in view.labs ? `<h4>Yours ${mine.length ? `<button class="plain sm" data-act="m-all" type="button">show all</button><button class="plain sm" data-act="m-none" type="button">hide all</button>` : ""}</h4>
+    ${mine.length ? mine.map((e) => `<div class="item${e.hidden ? " hid" : ""}" data-id="${esc(e.id)}"><input type="checkbox" data-act="m" ${e.hidden ? "" : "checked"} aria-label="Students see ${esc(e.title)}">
+      <span class="t"><b>${esc(e.title)}</b> <span class="muted small">${esc(e.origin ? `${SOURCE[e.source] || e.source}, via ${e.origin}` : SOURCE[e.source] || e.source)}, ${esc(when(e.added))}</span></span>
+      ${lab === "jupyter" ? "" : `<button class="plain sm" data-act="try" type="button">Try</button>`}
+      <button class="plain sm" data-act="rename" type="button">Rename</button><button class="danger sm" data-act="delete" type="button">Delete</button></div>`).join("")
+      : `<div class="muted small">None yet: add some above.</div>`}` : "";
+  return `<div class="items">${note}${own}${yours}</div>`;
+}
+$("hideAll").onclick = () => setVis([{ what: "all", show: false }], "Every example is hidden from the students.");
+$("showAll").onclick = () => setVis([{ what: "all", show: true }], "Students see the examples again.");
+$("labRows").addEventListener("click", async (e) => {
+  const act = e.target.dataset.act, tr = e.target.closest("tr[data-lab]");
+  if (!act || !tr) return;
+  const lab = tr.dataset.lab;
+  if (act === "open") { if (openLabs.has(lab)) openLabs.delete(lab); else openLabs.add(lab); renderControl(); return; }
+  if (act === "b-all" || act === "b-none") {
+    const built = view.builtin[lab] || [];
+    return setVis(built.map((x) => ({ what: "builtin", lab, key: x.key, show: act === "b-all" })));
+  }
+  if (act === "m-all" || act === "m-none") {
+    return setVis(view.examples.filter((x) => x.lab === lab).map((x) => ({ what: "mine", id: x.id, show: act === "m-all" })));
+  }
+  const row = e.target.closest("[data-id]");
+  const ex = row && view.examples.find((x) => x.id === row.dataset.id);
+  if (!ex) return;
+  try {
+    if (act === "try") tryInLab(ex.lab, { title: ex.title, about: ex.about, ...ex.data });
+    if (act === "rename") {
+      const title = prompt("New title:", ex.title);
+      if (title && title.trim() && title.trim() !== ex.title) { await post("/__examples/rename", { id: ex.id, title }); await load(); }
+    }
+    if (act === "delete" && confirm(`Delete "${ex.title}" from ${labName(ex.lab)}? It cannot be brought back (Hide keeps it for later).`)) {
+      await post("/__examples/remove", { ids: [ex.id] });
+      await load();
+      toast("Deleted.");
+    }
+  } catch (err) { toast(err.message); }
+});
+$("labRows").addEventListener("change", (e) => {
+  const act = e.target.dataset.act, tr = e.target.closest("tr[data-lab]");
+  if (!act || !tr) return;
+  const lab = tr.dataset.lab, show = e.target.checked;
+  if (act === "lab") setVis([{ what: "lab", lab, show }], `${labName(lab)}: examples ${show ? "shown" : "hidden"}.`);
+  if (act === "b") setVis([{ what: "builtin", lab, key: e.target.dataset.key, show }]);
+  if (act === "m") setVis([{ what: "mine", id: e.target.closest("[data-id]").dataset.id, show }]);
+});
+$("export").onclick = () => { location.href = "/__examples/export"; };
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async () => {
+  const f = $("importFile").files[0];
+  $("importFile").value = "";
+  if (!f) return;
+  try {
+    const r = await post("/__examples/import", JSON.parse(await f.text()));
+    toast(`Added ${r.added} example${r.added === 1 ? "" : "s"}${r.skipped ? `; ${r.skipped} could not be read` : ""}.`);
+    await load();
+  } catch (e) { toast(e instanceof SyntaxError ? "That file is not a file of examples (.json)." : e.message); }
+};
+function renderServers() {
+  const s = view.servers || [];
+  if (!s.length) return;
+  const st = (u) => {
+    const p = view.peers[u];
+    if (!p) return "not looked at yet";
+    if (!p.ok) return `could not be reached (${p.error})`;
+    return p.exam ? "in an exam (sharing waits)" : `last look ${new Date(p.when * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  };
+  $("serversLine").innerHTML = `The examples are shared with the lab&rsquo;s other servers (listed on the <a href="/__packages">Python packages</a> page): ${s.map((u) => `<code>${esc(u)}</code> ${esc(st(u))}`).join("; ")}.`;
+}
+
+async function load() {
+  const first = !view;
+  view = await (await fetch("/__examples/status", { cache: "no-store" })).json();
+  if (first) fillLabs();
+  $("examBanner").hidden = !view.exam;
+  renderGemini();
+  renderControl();
+  renderServers();
+  renderManuals();
+  if (first) {
+    let last = null;
+    try { last = localStorage.getItem("foct.examples.manual"); } catch { /* private mode */ }
+    if (last && view.manuals.some((m) => m.id === last)) openManual(last);
+  }
+}
+load().catch((e) => { $("labRows").innerHTML = `<tr><td colspan="5" class="err">${esc(e.message)}</td></tr>`; });
+setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 30000);
+</script>
+</body>
+</html>

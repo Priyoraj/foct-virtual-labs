@@ -11,7 +11,10 @@
 import { V86 } from "/runtimes/oslab/v86/libv86.mjs";
 import { Terminal } from "/runtimes/oslab/xterm/xterm.mjs";
 import { FitAddon } from "/runtimes/oslab/xterm/addon-fit.mjs";
-import { toast, modal, saveToDisk, pickFiles, downloadBlob, makeZip, toggleTheme, currentTheme, escapeHtml } from "/assets/js/foct.js";
+import {
+  toast, modal, saveToDisk, pickFiles, downloadBlob, makeZip, toggleTheme, currentTheme, escapeHtml, tryExample,
+  teacherMenu, watchTeacherExamples, exampleKey,
+} from "/assets/js/foct.js";
 import { EditorTabs } from "/assets/js/tabs.js";
 import { EXAMPLES } from "./examples.js";
 
@@ -320,12 +323,14 @@ function help() {
 
 function initMenu() {
   const menu = $("menu"), btn = $("btnMenu");
-  for (const ex of EXAMPLES) {
+  const item = (ex) => {
     const b = document.createElement("button");
     b.innerHTML = `${escapeHtml(ex.title)}<small>${escapeHtml(ex.name)}</small>`;
-    b.onclick = () => { menu.hidden = true; tabs.add(ex.name, ex.text); toast(`${ex.name} is in its own tab. Press Run.`); };
-    $("examples").appendChild(b);
-  }
+    b.onclick = () => { menu.hidden = true; openExample(ex); };
+    return b;
+  };
+  for (const ex of EXAMPLES) $("examples").appendChild(exampleKey(item(ex), ex.title));
+  watchTeacherExamples("oslab", (list) => teacherMenu($("examples"), list, item));
   btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute("aria-expanded", String(!menu.hidden)); };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; });
@@ -412,6 +417,13 @@ async function boot() {
   initMenu();
   initSplit();
   start();
+  const tried = tryExample("oslab");                // the teacher trying an example from the server PC's examples page
+  if (tried && tried.name && typeof tried.text === "string") openExample(tried);
+}
+
+function openExample(ex) {
+  tabs.add(ex.name, ex.text);
+  toast(`${ex.name} is in its own tab. Press Run.`);
 }
 
 // For trying things out from the browser console: oslab.run("ls -l"), oslab.screen()

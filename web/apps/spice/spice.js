@@ -1,7 +1,11 @@
 // FoCT Virtual Labs - SPICE simulator (ngspice in WebAssembly, waveforms with uPlot)
 import uPlot from "/runtimes/spice/uplot/uPlot.esm.js";
-import { MODELS, OPAMP3, EXAMPLES } from "./library.js";
-import { toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, currentTheme, escapeHtml } from "/assets/js/foct.js";
+import { MODELS, OPAMP3 } from "./library.js";
+import { EXAMPLES } from "./examples.js";
+import {
+  toast, modal, saveToDisk, pickFiles, downloadBlob, toggleTheme, currentTheme, escapeHtml, tryExample, teacherMenu,
+  watchTeacherExamples, exampleKey,
+} from "/assets/js/foct.js";
 import { EditorTabs } from "/assets/js/tabs.js";
 
 const $ = (id) => document.getElementById(id);
@@ -531,8 +535,9 @@ async function openNetlist() {
   toast(`Opened ${t.name}. Press Simulate.`);
 }
 
-function loadExample(title) {
-  setNetlist(EXAMPLES[title], title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".cir");
+function loadExample(title, netlist = EXAMPLES[title]) {
+  if (typeof netlist !== "string") return;
+  setNetlist(netlist, title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".cir");
   run();
 }
 
@@ -608,12 +613,14 @@ function registerSpice() {
 
 function initMenu() {
   const menu = $("menu"), btn = $("btnMenu");
-  for (const title of Object.keys(EXAMPLES)) {
+  const item = (title, netlist) => {
     const b = document.createElement("button");
     b.textContent = title;
-    b.onclick = () => { menu.hidden = true; loadExample(title); };
-    $("examples").appendChild(b);
-  }
+    b.onclick = () => { menu.hidden = true; loadExample(title, netlist); };
+    return b;
+  };
+  for (const [title, netlist] of Object.entries(EXAMPLES)) $("examples").appendChild(exampleKey(item(title, netlist), title));
+  watchTeacherExamples("spice", (list) => teacherMenu($("examples"), list, (ex) => item(ex.title, ex.netlist)));
   btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; });
@@ -655,7 +662,7 @@ async function boot() {
   });
   tabs = new EditorTabs({ monaco, editor, bar: $("tabs"), key: TABS, oldKey: DRAFT, language: "spice",
     ext: ".cir", exts: /\.(cir|net|sp|spice|ckt|txt)$/i, base: "circuit", template: () => NEW_TAB });
-  tabs.restore(EXAMPLES[Object.keys(EXAMPLES)[0]]);
+  tabs.restore(Object.values(EXAMPLES)[0] ?? NEW_TAB);      // the first example, or (in an exam) an empty netlist
   window.addEventListener("foct-theme", () => { monaco.editor.setTheme(currentTheme() === "dark" ? "vs-dark" : "vs"); if (last && !last.op) renderCharts(); });
   editor.onDidChangeCursorPosition((e) => { $("cursor").textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`; });
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, run);
@@ -686,6 +693,8 @@ async function boot() {
     <p>Edit the netlist on the left and press <b>Simulate</b> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>), or pick one of the <b>Examples</b>.
     LTspice users: paste the netlist from <i>View &rarr; SPICE Netlist</i>.</p>`);
   editor.focus();
+  const tried = tryExample("spice");                // the teacher trying an example from the server PC's examples page
+  if (tried) loadExample(tried.title, tried.netlist);
 }
 
 boot().catch((e) => { console.error(e); $("status").textContent = "Could not start: " + (e.message || e); });

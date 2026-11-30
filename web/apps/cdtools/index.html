@@ -37,8 +37,8 @@
   <!-- FIRST / FOLLOW / LL(1) -->
   <section class="panel" data-panel="grammar">
     <div class="side">
-      <label class="lbl" for="gExample">Example</label>
-      <select id="gExample" class="ex"></select>
+      <label class="lbl" for="gExample" data-foct-examples>Example</label>
+      <select id="gExample" class="ex" data-foct-examples></select>
       <label class="lbl" for="gText">Grammar <small>one rule per line: <code>A -&gt; &alpha; | &beta;</code>, &epsilon; as <code>ε</code>, <code>#</code> or empty</small></label>
       <textarea id="gText" class="code" rows="9" spellcheck="false"></textarea>
       <label class="lbl" for="gMode">Symbols</label>
@@ -64,8 +64,8 @@
   <!-- operator precedence -->
   <section class="panel" data-panel="op" hidden>
     <div class="side">
-      <label class="lbl" for="oExample">Example</label>
-      <select id="oExample" class="ex"></select>
+      <label class="lbl" for="oExample" data-foct-examples>Example</label>
+      <select id="oExample" class="ex" data-foct-examples></select>
       <label class="lbl" for="oText">Operator grammar <small>no ε-productions and no two non-terminals side by side</small></label>
       <textarea id="oText" class="code" rows="8" spellcheck="false"></textarea>
       <div class="row"><button class="btn btn-primary" id="oGo">Build the precedence table</button></div>
@@ -81,8 +81,8 @@
   <!-- LR -->
   <section class="panel" data-panel="lr" hidden>
     <div class="side">
-      <label class="lbl" for="lExample">Example</label>
-      <select id="lExample" class="ex"></select>
+      <label class="lbl" for="lExample" data-foct-examples>Example</label>
+      <select id="lExample" class="ex" data-foct-examples></select>
       <label class="lbl" for="lText">Grammar</label>
       <textarea id="lText" class="code" rows="9" spellcheck="false"></textarea>
       <label class="lbl" for="lMethod">Method</label>
@@ -105,8 +105,8 @@
   <!-- regex -->
   <section class="panel" data-panel="regex" hidden>
     <div class="side">
-      <label class="lbl" for="rExample">Example</label>
-      <select id="rExample" class="ex"></select>
+      <label class="lbl" for="rExample" data-foct-examples>Example</label>
+      <select id="rExample" class="ex" data-foct-examples></select>
       <label class="lbl" for="rText">Regular expression <small><code>|</code> or, <code>*</code> <code>+</code> <code>?</code>, <code>( )</code>, <code>ε</code>, <code>[a-z]</code></small></label>
       <input type="text" id="rText" class="code" spellcheck="false">
       <label class="chk"><input type="checkbox" id="rPlus"> <span><code>+</code> means &ldquo;or&rdquo; (textbook style: <code>(a+b)*abb</code>)</span></label>
@@ -124,8 +124,8 @@
   <!-- intermediate code -->
   <section class="panel" data-panel="icg" hidden>
     <div class="side">
-      <label class="lbl" for="iExample">Example</label>
-      <select id="iExample" class="ex"></select>
+      <label class="lbl" for="iExample" data-foct-examples>Example</label>
+      <select id="iExample" class="ex" data-foct-examples></select>
       <label class="lbl" for="iText">Statements <small>one assignment per line, e.g. <code>a = b * -c + b * -c</code></small></label>
       <textarea id="iText" class="code" rows="7" spellcheck="false"></textarea>
       <div class="row"><button class="btn btn-primary" id="iGo">Generate</button></div>
