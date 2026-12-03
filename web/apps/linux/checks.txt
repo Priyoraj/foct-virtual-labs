@@ -1,0 +1,510 @@
+# FoCT Virtual Labs - Linux Lab: hints and "Check my work" for the practicals (practicals.js has the tasks).
+# A part starts with "### <practical>"; its lines "#> " are the hint (HTML), the rest is a bash script the page runs as
+# root in the machine, after the part "### lib". It prints one line per point:  ok<TAB>text,  no<TAB>text or  note<TAB>text.
+# During an exam the lab server sends this file empty (server/exam_mode.py), so there are no hints or checks.
+### lib
+export LC_ALL=C.UTF-8 PATH=/sbin:/usr/sbin:/bin:/usr/bin MDADM_NO_UDEV=1 DM_DISABLE_UDEV=1
+NOW=$(( FOCT_NOW > 0 ? FOCT_NOW : $(date +%s) ))
+ok() { printf 'ok\t%s\n' "$*"; }
+no() { printf 'no\t%s\n' "$*"; }
+note() { printf 'note\t%s\n' "$*"; }
+t() { local text=$1; shift; if "$@" >/dev/null 2>&1; then ok "$text"; else no "$text"; fi; }
+user() {   # the account: the name as given, or else the same name in other capitals (john and John can both be there)
+    if getent passwd "$1" >/dev/null; then echo "$1"; else getent passwd | cut -d: -f1 | grep -ixm1 -- "$1"; fi
+}
+group() { if getent group "$1" >/dev/null; then echo "$1"; else getent group | cut -d: -f1 | grep -ixm1 -- "$1"; fi; }
+typed() { cat /root/.bash_history /home/*/.bash_history /var/lib/foct/client/root/.bash_history 2>/dev/null | tac; }
+saw() { typed | grep -Eiq -- "$1"; }                                  # was a command like this typed?
+as() {    # as user 'commands': runs them as that user, with the user's groups (no log-in, so no line in the logs)
+    local g
+    g=$(id -G "$1" 2>/dev/null | tr ' ' ,) && [ -n "$g" ] || return 99
+    timeout 10 chroot --userspec="$1:$(id -g "$1")" --groups="$g" / /bin/bash -c "cd /; $2" </dev/null
+}
+client() { timeout 40 foct-client -c "$1" 2>&1; }                     # a command in client.example.com
+initdefault() { sed -n 's/^[^#:]*:\([0-6]\):initdefault:.*/\1/p' /etc/inittab | tail -n 1; }
+boot_on() { chkconfig --level "$(initdefault)" "$1" 2>/dev/null; }    # the service starts with the system
+safe() {   # a command line that only reads: a pipeline of filters, without ; & > or $( )
+    case "$1" in *'`'*|*'$('*|*'<('*|*'>('*) return 1 ;; esac
+    local bare w
+    bare=$(printf '%s' "$1" | sed -E "s/'[^']*'|\"[^\"]*\"/Q/g")
+    case "$bare" in *[\;\&\>]*|*"'"*|*'"'*) return 1 ;; esac
+    while read -r w _; do
+        case "$(basename -- "$w" 2>/dev/null)" in cat|grep|egrep|fgrep|cut|awk|gawk|sed|tr|ps|sort|uniq|head|tail|wc|nl|tac|less|more|column) ;; *) return 1 ;; esac
+    done < <(printf '%s\n' "$bare" | tr '|' '\n')
+}
+again() {  # again regexp test: the newest typed commands like regexp (ones that only read) run again, as nobody,
+           # until test (a function looking at $out) passes; the command is then in $said
+    local re=$1 test=$2 cmd n=0
+    while IFS= read -r cmd; do
+        safe "$cmd" || continue
+        out=$(as nobody "$cmd" 2>/dev/null)
+        if $test; then said=$cmd; return 0; fi
+        n=$((n + 1))
+        [ $n -ge 12 ] && break
+    done < <(typed | grep -Ei -- "$re" | awk '!seen[$0]++')
+    return 1
+}
+pass() {   # pass user password: is it that user's password?
+    local h s
+    h=$(awk -F: -v u="$1" '$1 == u {print $2}' /etc/shadow)
+    case "$h" in '$6$'*) ;; *) return 1 ;; esac
+    s=$(printf '%s' "$h" | sed -E 's/^\$6\$//; s/\$[^$]*$//')
+    [ "$(busybox cryptpw -m sha512 -S "$s" "$2" 2>/dev/null)" = "$h" ]
+}
+### 1
+#> <code>grep</code> shows the lines that contain a pattern: <code>grep pattern file</code>. <code>ps -ef</code> lists
+#> every process. <code>cut -d: -f4</code> takes the 4th field of lines whose fields are separated by <code>:</code>.
+#> <code>tr</code> changes characters (<code>tr a-f A-F</code>), and so does <code>sed 'y/abc/ABC/'</code>.
+#> Show the changed text only: do not change <code>/etc/passwd</code> itself.
+p_a() { [ -n "$out" ] && [ "$(printf '%s\n' "$out" | sed -E 's/^[0-9]+[:-]//')" = "$(grep /sbin/nologin /etc/passwd)" ]; }
+p_b() { [ -n "$out" ] && ! printf '%s\n' "$out" | grep -qv init && printf '%s\n' "$out" | grep -Eq '(^|[ /])init( |$)'; }
+p_c() {
+    [ -n "$out" ] && ! printf '%s\n' "$out" | grep -qvE '^[[:space:]]*[0-9]+[[:space:]]*$' &&
+        [ "$(printf '%s\n' "$out" | tr -d ' \t' | sort -un)" = "$(cut -d: -f4 /etc/passwd | sort -un)" ]
+}
+p_d() { [ -n "$out" ] && [ "$out" = "$(tr a-f A-F < /etc/passwd)" ]; }
+if again 'nologin' p_a; then ok "The lines of /etc/passwd that contain /sbin/nologin: $said"; else no "The lines of /etc/passwd that contain /sbin/nologin"; fi
+if again '(^|[|[:space:]])ps[[:space:]].*init' p_b; then ok "Only the lines of ps's output that contain init: $said"; else no "Only the lines of ps's output that contain init (ps on its own lists only your terminal's processes)"; fi
+if again 'passwd' p_c; then ok "The GIDs from /etc/passwd: $said"; else no "The list of GIDs from /etc/passwd"; fi
+if again 'passwd' p_d; then ok "/etc/passwd with a-f changed to A-F: $said"; else no "/etc/passwd shown with the letters a-f changed to A-F"; fi
+grep -q '^root:x:0:0:root:/root:/bin/bash$' /etc/passwd || note "/etc/passwd itself looks changed: the task only shows it changed. Reset machine (in the menu) puts it back."
+### 2
+#> An alias is a second address on the same card. Red Hat keeps each interface's settings in
+#> <code>/etc/sysconfig/network-scripts/ifcfg-&lt;name&gt;</code>: copy <code>ifcfg-eth0</code> to <code>ifcfg-eth0:0</code>
+#> and change <code>DEVICE</code>, <code>IPADDR</code> and <code>NETMASK</code>; add <code>GATEWAY</code> and <code>DNS1</code>.
+#> <code>ifup eth0:0</code> brings it up; <code>ifconfig</code>, <code>route -n</code> and <code>/etc/resolv.conf</code> show the result.
+f=/etc/sysconfig/network-scripts/ifcfg-eth0:0
+v() { sed -n "s/^[[:space:]]*$1=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}[[:space:]]*\$/\1/p" "$2" 2>/dev/null | tail -n 1; }
+if [ -f "$f" ]; then
+    ok "The alias has its own settings file, $f"
+    t "DEVICE=eth0:0" [ "$(v DEVICE "$f")" = eth0:0 ]
+    t "IPADDR=172.16.0.1" [ "$(v IPADDR "$f")" = 172.16.0.1 ]
+    if [ "$(v NETMASK "$f")" = 255.255.0.0 ] || [ "$(v PREFIX "$f")" = 16 ]; then ok "NETMASK=255.255.0.0"; else no "NETMASK=255.255.0.0"; fi
+    gw=$(v GATEWAY "$f")
+    [ -n "$gw" ] || gw=$(v GATEWAY /etc/sysconfig/network)
+    t "GATEWAY=172.16.0.254" [ "$gw" = 172.16.0.254 ]
+    t "DNS1=4.2.2.1" [ "$(v DNS1 "$f")" = 4.2.2.1 ]
+    case "$(v ONBOOT "$f")" in no|NO|No|false|0) no "It comes up at every start (ONBOOT=yes)" ;; *) ok "It comes up at every start (ONBOOT=yes)" ;; esac
+else
+    no "The alias's settings file, $f"
+fi
+t "eth0:0 is up now, with 172.16.0.1/16" eval 'ip -4 -o addr show dev eth0 | grep -q "inet 172\.16\.0\.1/16 .*eth0:0"'
+t "The default gateway is 172.16.0.254" eval 'ip route | grep -q "^default via 172\.16\.0\.254 "'
+t "The DNS server 4.2.2.1 is in /etc/resolv.conf" grep -Eq '^nameserver[[:space:]]+4\.2\.2\.1([[:space:]]|$)' /etc/resolv.conf
+### 4
+#> <code>useradd john</code> makes the user. <code>chage</code> sets the password ageing: <code>-m</code> minimum days,
+#> <code>-M</code> maximum days, <code>-I</code> inactive days, <code>-E</code> the date the account expires
+#> (<code>date -d '+6 months' +%F</code> works it out). <code>chage -l john</code> shows the result.
+u=$(user john)
+if [ -z "$u" ]; then
+    no "There is a user john"
+else
+    IFS=: read -r _ _ _ min max _ inact exp _ < <(grep "^$u:" /etc/shadow)
+    t "Minimum password age: 4 days" [ "$min" = 4 ]
+    t "Maximum password age: 15 days" [ "$max" = 15 ]
+    t "Inactive days: 2" [ "$inact" = 2 ]
+    today=$((NOW / 86400))
+    born=$(stat -c %W "/home/$u" 2>/dev/null)
+    case "$born" in ''|*[!0-9]*) born=0 ;; esac
+    from=$today
+    [ "$born" -gt 0 ] && [ $((born / 86400)) -lt $today ] && from=$((born / 86400))
+    if [ -n "$exp" ] && [ "$exp" -ge $((from + 178)) ] && [ "$exp" -le $((today + 186)) ]; then
+        ok "The account expires 6 months from today: $(date -u -d "@$((exp * 86400))" +%Y-%m-%d)"
+    elif [ -n "$exp" ]; then
+        no "The account expires 6 months from today (it expires on $(date -u -d "@$((exp * 86400))" +%Y-%m-%d))"
+    else
+        no "The account expires 6 months from today"
+    fi
+fi
+### 5
+#> <code>groupadd -g 1000 sales</code> makes a group with that GID. <code>useradd -G group1,group2 name</code> makes a
+#> user who is also in those groups (<code>usermod -aG</code> adds groups to a user who is there already).
+#> <code>passwd name</code> sets a password, and so does <code>echo 'name:password' | chpasswd</code>.
+#> Log in as each user, on the second terminal or with <code>su - name</code>, and type <code>id</code>.
+for g in sales:1000 HR:1100 web:1200; do
+    n=$(printf '%s' "$g" | cut -d: -f1) want=$(printf '%s' "$g" | cut -d: -f2) r=$(group "$(printf '%s' "$g" | cut -d: -f1)")
+    if [ -z "$r" ]; then no "The group $n, GID $want"; continue; fi
+    gid=$(getent group "$r" | cut -d: -f3)
+    if [ "$gid" = "$want" ]; then ok "The group $r has GID $want"; else no "The group $r has GID $want (it has $gid)"; fi
+done
+member() { id -nG "$1" 2>/dev/null | tr ' ' '\n' | grep -qix -- "$2"; }
+nopass= nolog= all=
+for m in Joshua:sales alex:sales dax:HR bryan:HR zak:web ed:web manager:sales,HR,web; do
+    n=$(printf '%s' "$m" | cut -d: -f1) want=$(printf '%s' "$m" | cut -d: -f2) u=$(user "$(printf '%s' "$m" | cut -d: -f1)")
+    if [ -z "$u" ]; then no "The user $n"; continue; fi
+    all="$all $u" bad=
+    for g in $(printf '%s' "$want" | tr , ' '); do member "$u" "$g" || bad="$bad $g"; done
+    if [ -z "$bad" ]; then ok "$u is in $(printf '%s' "$want" | sed 's/,/, /g')"; else no "$u is in $(printf '%s' "$want" | sed 's/,/, /g') (not in:$bad)"; fi
+    pass "$u" '123@iMs' || nopass="$nopass $u"
+    grep -Eq "session opened for user $u(\(| |\$)" /var/log/secure 2>/dev/null || nolog="$nolog $u"
+done
+if [ -n "$all" ]; then
+    if [ -z "$nopass" ]; then ok "Their password is 123@iMs"; else no "The password 123@iMs, for:$nopass"; fi
+    if [ -z "$nolog" ]; then ok "You logged in as each of them"; else no "Log in as each user and type id (su - name, or the second terminal): not yet as$nolog"; fi
+fi
+### 6
+#> <code>groupadd</code>, <code>useradd</code>, <code>mkdir -p</code> and <code>chown root:Admin</code> first. Then ACL
+#> entries: <code>setfacl -m g:Web:rwx /depts/tech</code> for a group, <code>setfacl -m u:John:r-x /depts/tech</code> for a
+#> user. <code>getfacl /depts/tech</code> shows them. Try them: <code>su - John</code>, then <code>touch /depts/tech/x</code>.
+A=$(group Admin) W=$(group Web) J=$(user John) M=$(user Jimmy)
+if [ -n "$A" ] && [ -n "$W" ]; then ok "The groups $A and $W"; else no "The groups Admin and Web"; fi
+if [ -n "$J" ] && [ -n "$M" ]; then ok "The users $J and $M"; else no "The users John and Jimmy"; fi
+d=/depts/tech
+if [ ! -d $d ]; then
+    no "The directory /depts/tech"
+else
+    ok "The directory /depts/tech"
+    t "Its owner is root" [ "$(stat -c %U $d)" = root ]
+    if [ -n "$A" ] && [ "$(stat -c %G $d)" = "$A" ]; then ok "Its group is Admin"; else no "Its group is Admin (it is $(stat -c %G $d))"; fi
+    acl=$(getfacl -p $d 2>/dev/null)
+    entry() { [ -n "$2" ] && printf '%s\n' "$acl" | grep -E "^$1:$2:$3([[:space:]]|\$)" | grep -qv '#effective:'; }
+    if entry group "$W" rwx; then ok "An ACL entry gives the group Web full permission (rwx)"; else no "An ACL entry giving the group Web full permission (rwx)"; fi
+    if entry user "$J" r-x; then ok "An ACL entry gives John read and execute (r-x)"; else no "An ACL entry giving John read and execute, not write (r-x)"; fi
+    if entry user "$M" rwx; then ok "An ACL entry gives Jimmy full permission (rwx)"; else no "An ACL entry giving Jimmy full permission (rwx)"; fi
+    f=$d/.foct-check-$$
+    if [ -n "$J" ]; then
+        if as "$J" "ls $d && cd $d" >/dev/null 2>&1; then ok "John can list it and go into it"; else no "John can list it and go into it"; fi
+        if as "$J" "touch $f" >/dev/null 2>&1; then rm -f $f; no "John cannot make files in it"; else ok "John cannot make files in it"; fi
+    fi
+    if [ -n "$M" ]; then
+        if as "$M" "touch $f && rm $f" >/dev/null 2>&1; then ok "Jimmy can make files in it"; else rm -f $f; no "Jimmy can make files in it"; fi
+    fi
+fi
+### 7
+#> <code>find / -perm -4000</code> finds files with the SUID bit, <code>-perm -2000</code> the SGID bit, and
+#> <code>-perm /6000</code> either. Add <code>-type f</code> for files only, and <code>2&gt;/dev/null</code> to hide the
+#> "Permission denied" lines.
+suid= sgid=
+while IFS= read -r c; do
+    [ -z "$suid" ] && printf '%s\n' "$c" | grep -Eq -- '-perm[[:space:]]+[-/+]?0?[4567][0-7]{3}([[:space:]]|$)|-perm[[:space:]]+[-/+]?[^[:space:]]*u[+=]s' && suid=$c
+    [ -z "$sgid" ] && printf '%s\n' "$c" | grep -Eq -- '-perm[[:space:]]+[-/+]?0?[2367][0-7]{3}([[:space:]]|$)|-perm[[:space:]]+[-/+]?[^[:space:]]*g[+=]s' && sgid=$c
+done < <(typed | grep -E '(^|[;&|[:space:]])find[[:space:]]+/([[:space:]]|$)' | grep -e '-perm')
+if [ -n "$suid" ]; then ok "A search of / for SUID files: $suid"; else no "A search of / for SUID files (find with -perm)"; fi
+if [ -n "$sgid" ]; then ok "A search of / for SGID files: $sgid"; else no "A search of / for SGID files (find with -perm)"; fi
+### 8
+#> The number in the <code>initdefault</code> line of <code>/etc/inittab</code> is the runlevel the system starts in.
+#> <code>runlevel</code> shows the one it is in, and <code>init 3</code> changes to runlevel 3 now.
+d=$(initdefault)
+t "The default runlevel in /etc/inittab is 3" [ "$d" = 3 ]
+read -r _ now < /run/runlevel
+t "The machine is in runlevel 3 now (runlevel shows it)" [ "$now" = 3 ]
+note "This machine has no X server (no graphical desktop): the solution shows Red Hat's command for setting X up."
+### 9
+#> <code>ps -e</code> (or <code>ps aux</code>) lists every process; <code>-o pcpu,pid,comm</code> chooses the columns.
+#> Sort with ps's own <code>--sort=-pcpu</code>, or with <code>sort</code>: <code>-n</code> as numbers, <code>-r</code>
+#> highest first, <code>-k1</code> by the first column.
+p9() {
+    local hdr col vals
+    [ "$(printf '%s\n' "$out" | grep -c .)" -ge 10 ] || return 1
+    hdr=$(printf '%s\n' "$out" | grep -m1 '%CPU')
+    col=
+    if [ -n "$hdr" ]; then
+        printf '%s\n' "$hdr" | grep -q PID && printf '%s\n' "$hdr" | grep -Eq 'COMMAND|CMD' || return 1
+        col=$(printf '%s\n' "$hdr" | awk '{for (i = 1; i <= NF; i++) if ($i == "%CPU") {print i; exit}}')
+    fi
+    vals=$(printf '%s\n' "$out" | grep -v '%CPU' | awk -v c="$col" '{ if (c) print $c; else for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+$/) { print $i; break } }')
+    [ -n "$vals" ] && ! printf '%s\n' "$vals" | grep -qvE '^[0-9]+(\.[0-9]+)?$' && printf '%s\n' "$vals" | sort -rgc 2>/dev/null
+}
+if again '(^|[|[:space:]])ps[[:space:]].*sort' p9; then
+    ok "All processes, with %CPU, process ID and command, highest %CPU first: $said"
+else
+    no "A ps command: all processes, with %CPU, process ID and command name, sorted by %CPU from highest to lowest"
+fi
+saw '^[[:space:]]*top([[:space:]]|$)' && note "top shows the same, live (P sorts by CPU); the task asks for a ps command as well."
+### 10
+#> SUID (<code>chmod u+s</code>): a program runs with its owner's rights. SGID on a directory (<code>chmod g+s</code>): what
+#> is made in it gets the directory's group. The sticky bit (<code>chmod +t</code>, or <code>chmod 1777</code>): in a
+#> directory everyone may write in, only a file's owner may delete it, like <code>/tmp</code>. Make your examples in
+#> <code>/practice</code> (a copy of <code>/usr/bin/id</code> shows SUID well), and write the explanation in Notes.
+if [ ! -d /practice ]; then
+    no "The directory /practice, for your examples"
+else
+    f=$(find /practice -type f -perm -4000 -user root 2>/dev/null | head -n 1)
+    if [ -n "$f" ]; then ok "A program with the SUID bit, owned by root: $f"; else no "A program in /practice with the SUID bit, owned by root"; fi
+    d=$(find /practice -type d -perm -2000 2>/dev/null | head -n 1)
+    if [ -n "$d" ]; then ok "A directory with the SGID bit: $d"; else no "A directory in /practice with the SGID bit"; fi
+    s=$(find /practice -type d -perm -1002 2>/dev/null | head -n 1)
+    if [ -n "$s" ]; then ok "A directory everyone may write in, with the sticky bit: $s"; else no "A directory in /practice that everyone may write in, with the sticky bit"; fi
+fi
+note "Write the explanation of the three bits in Notes."
+### 11
+#> The primary prompt is the shell variable <code>PS1</code>: <code>echo $PS1</code> shows it, and
+#> <code>PS1='text'</code> changes it. Keep the old one first (<code>OLD=$PS1</code>) to put it back. In
+#> <code>PS1</code>, <code>\u</code> is the user, <code>\h</code> the host name, <code>\W</code> the directory and
+#> <code>\!</code> the command's number in the history.
+t "You displayed the prompt string (echo \$PS1)" saw 'echo[[:space:]]+.*\$\{?PS1|printf.*\$\{?PS1|declare[[:space:]]+-p[[:space:]]+PS1|(set|env)[[:space:]]*\|[[:space:]]*grep.*PS1'
+t "You changed it to the fixed text ITIMS" saw "PS1=[\"']?ITIMS"
+t "You restored the original prompt" saw 'PS1=.?\[.u@.h .W\]\\\$|PS1=.?\$\{?[A-Za-z_]|(source|\.)[[:space:]]+[^[:space:]]*bashrc|exec[[:space:]]+(/bin/)?bash'
+t "You put \\! between the host name and the \$" saw 'PS1=.*\\h.*\\!.*\$'
+### 12
+#> <code>rpm -q name</code> says whether a package is installed. The packages are on the machine's CD, in
+#> <code>/media/cdrom/Server</code>: <code>rpm -ivh</code> installs one. <code>rpm -qc</code> lists a package's
+#> configuration files. The FTP service is <code>vsftpd</code>: <code>service vsftpd start</code> starts it, and
+#> <code>chkconfig vsftpd on</code> starts it with the system.
+t "You checked with rpm -q whether ftp is installed" saw 'rpm[[:space:]]+-q[a-z]*[[:space:]].*ftp'
+t "The ftp package (the FTP client) is installed" rpm -q ftp
+t "The vsftpd package (the FTP server) is installed" rpm -q vsftpd
+t "You displayed its configuration files (rpm -qc)" saw 'rpm[[:space:]]+(-q[a-z]*c[a-z]*|.*--configfiles)[[:space:]].*ftp'
+t "The FTP service runs" service vsftpd status
+t "It is enabled at start-up (chkconfig)" boot_on vsftpd
+### 13
+#> <code>rpm -ql package</code> lists a package's files, <code>rpm -qa</code> lists every installed package (pipe it
+#> to <code>grep</code>), and <code>rpm -qf file</code> names the package a file came from.
+t "You listed the files of initscripts" saw 'rpm[[:space:]]+(-q[a-z]*l[a-z]*|.*--list)[[:space:]].*initscripts'
+t "You listed the installed packages with gnome in their names" saw 'rpm[[:space:]]+-q[a-z]*a.*gnome'
+t "You found which package provides /etc/inittab" saw 'rpm[[:space:]]+(-q[a-z]*f[a-z]*|.*--file)[[:space:]].*/etc/inittab'
+### 14
+#> <code>crontab -e</code> edits your jobs; each line is <em>minute hour day-of-month month day-of-week command</em>.
+#> 5:00 pm is hour 17, and Saturday is day 6. The command can be a <code>tar</code> of <code>/home</code> (in a cron
+#> line, write <code>%</code> as <code>\%</code>). <code>crontab -l</code> lists your jobs.
+found= where=
+for f in /var/spool/cron/* /etc/crontab /etc/cron.d/*; do
+    [ -f "$f" ] || continue
+    line=$(grep -Ei '^[[:space:]]*0{1,2}[[:space:]]+17[[:space:]]+\*[[:space:]]+\*[[:space:]]+(6|sat|saturday)[[:space:]].*/home' "$f" | head -n 1)
+    if [ -n "$line" ]; then found=$line where=$f; break; fi
+done
+if [ -n "$found" ]; then
+    ok "A job at 5:00 pm every Saturday that uses /home ($where): $found"
+    if printf '%s\n' "$found" | grep -Eq '(tar|cp|rsync|cpio|zip|gzip|dump|dd|scp)[[:space:]]'; then ok "It makes a copy of /home (a backup)"; else no "It makes a copy of /home (tar, cp, rsync ...)"; fi
+else
+    no "A cron job at 5:00 pm (17:00) every Saturday that backs up /home"
+fi
+t "crond runs" service crond status
+### 15
+#> <code>date MMDDhhmmYYYY</code> sets the date and time (hours from 00 to 23). <code>hwclock -s</code> puts the right
+#> time back afterwards, from the machine's clock.
+if [ "$(date +%Y-%m-%H)" = 1990-03-13 ]; then
+    ok "The date and time are 1:00 pm, March 1990: $(date)"
+elif saw 'date[[:space:]]+(-u[[:space:]]+)?03[0-3][0-9]13[0-5][0-9](19)?90([[:space:]]|$|\.)|date[[:space:]].*(-s|--set).*1990'; then
+    ok "You set the date to March 1990, 1:00 pm (the clock has been put back since)"
+else
+    no "The system date is 1:00 pm, March 1990 (it is $(date '+%-I:%M %p, %B %Y'))"
+fi
+### 16
+#> <code>cp</code>, then <code>chown user:group file</code> for both owners at once. Permissions as numbers: read 4,
+#> write 2, execute 1, added up for the owner, the group and others: rwx = 7, rw- = 6, --- = 0.
+f=/tmp/newfstab
+if [ ! -f $f ]; then
+    no "/tmp/newfstab, a copy of /etc/fstab"
+else
+    t "/tmp/newfstab is a copy of /etc/fstab" grep -q '^/dev/sda1' $f
+    J=$(user Jack) G=$(group admin)
+    if [ -n "$J" ] && [ "$(stat -c %U $f)" = "$J" ]; then ok "Its user owner is Jack"; else no "Its user owner is Jack (it is $(stat -c %U $f))"; fi
+    if [ -n "$G" ] && [ "$(stat -c %G $f)" = "$G" ]; then ok "Its group owner is admin"; else no "Its group owner is admin (it is $(stat -c %G $f))"; fi
+    if [ "$(stat -c %a $f)" = 760 ]; then ok "Full permission for the owner, read and write for the group, none for others (rwxrw----)"; else no "Full permission for the owner, read and write for the group, none for others (it has $(stat -c %A $f))"; fi
+fi
+### 17
+#> <code>setenforce 1</code> switches SELinux to enforcing now, and <code>SELINUX=enforcing</code> in
+#> <code>/etc/selinux/config</code> keeps it so after a restart. The firewall is <code>iptables</code>: a rule that
+#> rejects TCP port 22 keeps ssh out. <code>service iptables save</code> keeps the rules, and
+#> <code>chkconfig iptables on</code> starts the firewall with the system. Try ssh from client.example.com.
+t "SELinux is enforcing now (getenforce)" [ "$(getenforce)" = Enforcing ]
+t "SELinux will be enforcing after a restart (SELINUX=enforcing in /etc/selinux/config)" grep -q '^SELINUX=enforcing' /etc/selinux/config
+if iptables -S 2>/dev/null | grep -qv '^-P .* ACCEPT$'; then ok "The firewall has rules"; else no "The firewall has rules (iptables)"; fi
+t "The firewall starts with the system (chkconfig iptables on)" boot_on iptables
+t "The rules are saved (service iptables save)" grep -Eq -e '--dport (22|ssh)|:INPUT DROP|-j (REJECT|DROP)' /etc/sysconfig/iptables
+if service sshd status >/dev/null 2>&1; then
+    ok "The ssh server runs"
+    r=$(client 'timeout 5 bash -c "exec 3<>/dev/tcp/192.168.0.1/22 && head -c 4 <&3"')
+    case "$r" in
+        SSH-*) no "ssh is not allowed through the firewall (client.example.com still reaches it)" ;;
+        *"not running"*) no "client.example.com is running (it tries ssh)" ;;
+        *) ok "ssh is not allowed through the firewall (client.example.com cannot reach it)" ;;
+    esac
+else
+    no "The ssh server runs (the firewall is what keeps ssh out)"
+fi
+note "SELinux: this lab's kernel does not enforce it; getenforce, setenforce, sestatus and the file work as on Red Hat."
+### 18
+#> The server is <code>vsftpd</code> (practical 12 installs it); its settings are in
+#> <code>/etc/vsftpd/vsftpd.conf</code>. Anonymous users see <code>/var/ftp</code>: they download from
+#> <code>/var/ftp/pub</code>, and upload into a directory the user <code>ftp</code> may write in, with
+#> <code>anon_upload_enable=YES</code>. Users named in <code>/etc/vsftpd/user_list</code> (or <code>ftpusers</code>)
+#> are refused. An <code>iptables</code> rule for port 21 keeps other networks out. Try it with <code>ftp 192.168.0.1</code>
+#> on client.example.com.
+conf=/etc/vsftpd/vsftpd.conf
+setting() { sed -n "s/^[[:space:]]*$1=//p" $conf 2>/dev/null | tail -n 1 | tr -d ' \r'; }
+if ! rpm -q vsftpd >/dev/null 2>&1; then
+    no "The FTP server (vsftpd) is installed"
+else
+    ok "The FTP server (vsftpd) is installed"
+    t "It runs" service vsftpd status
+    t "It starts with the system" boot_on vsftpd
+    root=$(setting anon_root)
+    [ -n "$root" ] || root=$(getent passwd ftp | cut -d: -f6)
+    root=$(printf '%s' "$root" | sed 's:/*$::')
+    file=$(find "$root" -type f -perm -004 ! -name '.foct-*' 2>/dev/null | head -n 1) made=
+    if [ -z "$file" ]; then mkdir -p "$root/pub"; file=$root/pub/.foct-check; echo "FoCT check" > "$file"; chmod 644 "$file"; made=$file; fi
+    up=$(find "$root" -mindepth 1 -type d 2>/dev/null | while read -r d; do if as ftp "test -w '$d' && test -x '$d'" >/dev/null 2>&1; then echo "$d"; break; fi; done)
+    rel() { printf '%s' "$1" | sed "s:^$root::"; }
+    trap 'rm -f "$up/.foct-upload" $made' EXIT
+    r=$(timeout 40 foct-client -c 'bash -s' 2>&1 <<END
+reply() { local l; while IFS= read -r -t 8 l <&5; do l=\$(printf '%s' "\$l" | tr -d '\r'); last=\$l; case "\$l" in [0-9][0-9][0-9]' '*) return 0 ;; esac; done; last='(no answer)'; return 1; }
+say() { printf '%s\r\n' "\$*" >&5; reply; }
+data() { say PASV || return 1; local x a b c d p q; x=\$(printf '%s' "\$last" | sed 's/.*(\(.*\)).*/\1/'); IFS=, read -r a b c d p q <<< "\$x"; exec 6<>/dev/tcp/\$a.\$b.\$c.\$d/\$((p * 256 + q)); }
+exec 5<>/dev/tcp/192.168.0.1/21 || { echo "greeting: none"; exit; }
+reply; echo "greeting: \$last"
+say USER anonymous; say PASS student@example.com; echo "login: \$last"
+case "\$last" in 230*) ;; *) exit ;; esac
+say TYPE I
+if data; then say "RETR $(rel "$file")"; timeout 8 cat <&6 >/dev/null; exec 6<&-; reply; echo "download: \$last"; fi
+if [ -n "$up" ] && data; then say "STOR $(rel "$up")/.foct-upload"; printf 'FoCT upload test\n' >&6; exec 6>&-; reply; echo "upload: \$last"; fi
+say QUIT
+END
+)
+    case "$r" in *"greeting: 220"*) ok "client.example.com reaches the FTP server" ;; *) no "client.example.com reaches the FTP server" ;; esac
+    case "$r" in *"login: 230"*) ok "Anonymous users can log in" ;; *) no "Anonymous users can log in (anonymous_enable=YES)" ;; esac
+    case "$r" in *"download: 226"*) ok "They can download ($(rel "$file"))" ;; *) no "Anonymous users can download" ;; esac
+    if [ -z "$up" ]; then
+        no "Anonymous users can upload: a directory under $root that the user ftp may write in, and anon_upload_enable=YES"
+    elif [ -f "$up/.foct-upload" ]; then
+        ok "They can upload (into $(rel "$up"))"
+    else
+        no "Anonymous users can upload into $(rel "$up") (anon_upload_enable=YES, write_enable=YES)"
+    fi
+    denied() {
+        grep -qx -- "$1" /etc/vsftpd/ftpusers 2>/dev/null && return 0
+        [ "$(setting userlist_enable | tr a-z A-Z)" = YES ] || return 1
+        if [ "$(setting userlist_deny | tr a-z A-Z)" = NO ]; then ! grep -qx -- "$1" /etc/vsftpd/user_list; else grep -qx -- "$1" /etc/vsftpd/user_list; fi
+    }
+    for n in John Carel; do
+        u=$(user $n)
+        if [ -z "$u" ]; then no "The user $n (who may not use FTP)"; elif denied "$u"; then ok "$u may not use FTP"; else no "$u may not use FTP (user_list or ftpusers in /etc/vsftpd)"; fi
+    done
+    trap 'rm -f "$up/.foct-upload" $made; ip addr del 10.99.99.1/24 dev eth0 2>/dev/null; client "ip addr del 10.99.99.2/24 dev eth0" >/dev/null' EXIT
+    ip addr add 10.99.99.1/24 dev eth0 label eth0:fc 2>/dev/null
+    client 'ip addr add 10.99.99.2/24 dev eth0' >/dev/null
+    r2=$(client 'timeout 6 bash -c "exec 5<>/dev/tcp/10.99.99.1/21 && IFS= read -r -t 5 l <&5 && echo \"\$l\""')
+    case "$r2" in
+        220*) no "Only your private network reaches it (a computer of another network, 10.99.99.2, reached it)" ;;
+        *) ok "Only your private network reaches it (a computer of another network, 10.99.99.2, cannot)" ;;
+    esac
+fi
+### 19
+#> <code>fdisk /dev/sdb</code> makes the partitions on the second disk (type <code>fd</code>, Linux raid);
+#> <code>partprobe</code> tells the kernel. <code>mdadm --create /dev/md0 --level=1 --raid-devices=2 ...</code> makes the
+#> array; then a file system, a mount, a line in <code>/etc/fstab</code>, and <code>mdadm --detail --scan &gt;
+#> /etc/mdadm.conf</code> so the array is put together again at every start.
+if grep -q '^md0 : active raid1 ' /proc/mdstat 2>/dev/null; then
+    ok "md0 is a running RAID 1 array"
+    devs=$(mdadm --detail /dev/md0 2>/dev/null | awk '/active sync/ {print $NF}')
+    n=$(printf '%s\n' "$devs" | grep -c '^/dev/')
+    t "It mirrors two partitions ($(echo $devs))" [ "$n" = 2 ]
+    sizes= fine=1
+    for d in $devs; do s=$(( $(blockdev --getsize64 "$d") / 1048576 )); sizes="$sizes $s"; [ "$s" -ge 90 ] && [ "$s" -le 130 ] || fine=; done
+    if [ -n "$fine" ] && [ -n "$sizes" ]; then ok "Each partition is about 100 MB:$sizes MB"; else no "Two partitions of about 100 MB (they are:$sizes MB)"; fi
+else
+    no "/dev/md0, a running RAID 1 array (cat /proc/mdstat)"
+fi
+src=$(awk '$2 == "/data" {print $1}' /proc/mounts | tail -n 1)
+t "It is mounted on /data" [ "$src" = /dev/md0 ]
+uuid=$(blkid -s UUID -o value /dev/md0 2>/dev/null)
+t "It is mounted at every start (/etc/fstab)" grep -Eq "^[[:space:]]*(/dev/md0|UUID=\"?${uuid:-none}\"?)[[:space:]]+/data/?[[:space:]]" /etc/fstab
+t "The array is put together at every start (/etc/mdadm.conf)" grep -Eq '^ARRAY[[:space:]]+/dev/(md0|md/0)[[:space:]]' /etc/mdadm.conf
+### 20
+#> Two partitions of type <code>8e</code> (Linux LVM) on <code>/dev/sdb</code>, then <code>pvcreate</code>,
+#> <code>vgcreate volgrp ...</code> and <code>lvcreate -L 40M -n name volgrp</code>; a file system and a mount on
+#> <code>/exam</code>. To grow it: <code>lvextend -L 80M</code>, then <code>resize2fs</code> for the file system.
+if vgs volgrp >/dev/null 2>&1; then
+    ok "The volume group volgrp"
+    pvl=$(pvs --noheadings --units m --nosuffix -o pv_name,pv_size,vg_name 2>/dev/null | awk '$3 == "volgrp" {printf "%s %d\n", $1, $2}')
+    n=$(printf '%s\n' "$pvl" | grep -c .)
+    t "It is made of 2 physical volumes ($(printf '%s\n' "$pvl" | awk '{print $1}' | xargs))" [ "$n" = 2 ]
+    if [ -n "$pvl" ] && [ -z "$(printf '%s\n' "$pvl" | awk '$2 < 88 || $2 > 130')" ]; then ok "Each of about 100 MB"; else no "Physical volumes of about 100 MB each"; fi
+else
+    no "The volume group volgrp (vgs)"
+fi
+src=$(awk '$2 == "/exam" {print $1}' /proc/mounts | tail -n 1)
+if [ -n "$src" ]; then
+    set -- $(lvs --noheadings --units m --nosuffix -o vg_name,lv_name,lv_size "$src" 2>/dev/null)
+    if [ "$1" = volgrp ]; then ok "A logical volume of volgrp ($2) is mounted on /exam"; else no "A logical volume of volgrp is mounted on /exam (it is $src)"; fi
+    size=$(printf '%s' "$3" | cut -d. -f1)
+    if [ -n "$size" ] && [ "$size" -ge 76 ] && [ "$size" -le 88 ]; then ok "It is 80 MB now ($size MB)"; else no "It is 80 MB now (it is ${size:-?} MB)"; fi
+    fs=$(df -m /exam | awk 'NR == 2 {print $2}')
+    if [ -n "$size" ] && [ "${fs:-0}" -ge $((size * 75 / 100)) ]; then ok "Its file system was made larger too ($fs MB)"; else no "Its file system fills the larger volume (resize2fs; it has ${fs:-?} MB)"; fi
+    t "It was made first, then extended (lvextend)" eval 'grep -lE "lvextend|lvresize" /etc/lvm/archive/volgrp_* >/dev/null 2>&1'
+    t "It is mounted at every start (/etc/fstab)" grep -Eq '[[:space:]]/exam/?[[:space:]]' /etc/fstab
+else
+    no "A logical volume mounted on /exam"
+fi
+### 21
+#> The server is in the <code>dhcp</code> package on the CD. Its settings go into <code>/etc/dhcp/dhcpd.conf</code>
+#> (<code>/etc/dhcpd.conf</code> on Red Hat 5): a <code>subnet</code> for 192.168.0.0/24 with a <code>range</code> of
+#> 65 addresses (an example is in <code>/usr/share/doc/dhcp-*/</code>). <code>dhcpd -t</code> checks them. Then start
+#> the service, and ask for an address from client.example.com.
+conf=/etc/dhcp/dhcpd.conf
+[ -f $conf ] || conf=/etc/dhcpd.conf
+if ! rpm -q dhcp >/dev/null 2>&1; then
+    no "The DHCP server (the dhcp package) is installed"
+else
+    ok "The DHCP server is installed"
+    if dhcpd -t -q -cf $conf >/dev/null 2>&1; then ok "Its settings are correct (dhcpd -t)"; else no "Its settings are correct (dhcpd -t shows the mistake)"; fi
+    t "It has a subnet for your network, 192.168.0.0/24" grep -Eq '^[[:space:]]*subnet[[:space:]]+192\.168\.0\.0[[:space:]]+netmask[[:space:]]+255\.255\.255\.0' $conf
+    n=$(sed 's/#.*//' $conf | grep -Eo 'range[[:space:]]+(dynamic-bootp[[:space:]]+)?192\.168\.0\.[0-9]+[[:space:]]+192\.168\.0\.[0-9]+' |
+        awk '{a = $(NF - 1); b = $NF; sub(/.*\./, "", a); sub(/.*\./, "", b); n += b - a + 1} END {print n + 0}')
+    if [ "$n" -ge 65 ]; then ok "It has addresses for $n computers (65 are needed)"; else no "Addresses for 65 computers (range ...; it has $n)"; fi
+    t "It runs" service dhcpd status
+    t "It starts with the system" boot_on dhcpd
+    r=$(client 'timeout 20 udhcpc -i eth0 -n -q -f -s /bin/true -t 4 -T 2')
+    case "$r" in
+        *"lease of "*" obtained"*) ok "client.example.com gets an address from it ($(printf '%s\n' "$r" | grep -o 'lease of [0-9.]*' | head -n 1 | cut -d' ' -f3))" ;;
+        *) no "client.example.com gets an address from it" ;;
+    esac
+fi
+### 22
+#> A line in <code>/etc/exports</code> shares a directory with the computers it names: give your network
+#> (<code>192.168.0.0/24</code>), not everyone. Start <code>rpcbind</code> and <code>nfs</code>, and turn them on with
+#> <code>chkconfig</code>. On client.example.com, autofs mounts it: a line in <code>/etc/auto.master</code> for
+#> <code>/data</code> names a map file, whose line <code>share</code> names <code>192.168.0.1:/share</code>.
+line=$(grep -E '^[[:space:]]*/share/?[[:space:]]' /etc/exports 2>/dev/null | tail -n 1)
+if [ -z "$line" ]; then
+    no "/share is in /etc/exports"
+else
+    ok "/share is in /etc/exports"
+    who=$(printf '%s\n' "$line" | awk '{for (i = 2; i <= NF; i++) {w = $i; sub(/\(.*/, "", w); print w}}')
+    good=1
+    [ -n "$who" ] || good=
+    for w in $who; do
+        case "$w" in 192.168.0.0/24|192.168.0.0/255.255.255.0|'192.168.0.*'|*.example.com|192.168.0.[0-9]|192.168.0.[0-9][0-9]|192.168.0.[0-9][0-9][0-9]|client|station1) ;; *) good= ;; esac
+    done
+    if [ -n "$good" ]; then ok "Only your network may use it ($(echo $who))"; else no "Only your network may use it (192.168.0.0/24; the line gives it to: $(echo ${who:-everyone}))"; fi
+fi
+t "It is shared now (exportfs)" eval 'exportfs | grep -q "^/share"'
+t "The NFS server runs" service nfs status
+t "It starts with the system (chkconfig rpcbind on, chkconfig nfs on)" eval 'boot_on rpcbind && boot_on nfs'
+r=$(timeout 40 foct-client -c 'bash -s' 2>&1 <<'END'
+ls /data/share >/dev/null 2>&1
+awk '$2 == "/data/share" {print $1, $3}' /proc/mounts
+END
+)
+case "$r" in
+    *":/share nfs"*) ok "client.example.com mounts it on /data/share, with autofs ($r)" ;;
+    *"not running"*) no "client.example.com is running (it mounts the share)" ;;
+    *) no "client.example.com mounts it on /data/share, with autofs" ;;
+esac
+t "autofs starts with client.example.com (chkconfig autofs on, there)" client 'chkconfig --level 3 autofs'
+### 23
+#> A partition for <code>/quota</code> (a logical one on <code>/dev/sdb</code>), mounted with the option
+#> <code>usrquota</code> (in <code>/etc/fstab</code>). <code>quotacheck -cum /quota</code> makes the quota file and
+#> <code>quotaon /quota</code> switches quotas on. <code>edquota neo</code> (or <code>setquota</code>) sets neo's limits
+#> in 1 KB blocks: between 30 and 70. neo must be allowed to write in <code>/quota</code>.
+src=$(awk '$2 == "/quota" {print $1}' /proc/mounts | tail -n 1)
+if [ -z "$src" ]; then
+    no "A partition mounted on /quota"
+else
+    ok "$src is mounted on /quota"
+    t "With user quotas, at every start (usrquota in /etc/fstab)" grep -Eq '[[:space:]]/quota/?[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]*usrj?quota' /etc/fstab
+    t "Quotas are on (quotaon)" eval 'quotaon -pu /quota 2>&1 | grep -q " is on"'
+    u=$(user neo)
+    if [ -z "$u" ]; then
+        no "The user neo"
+    else
+        f=/quota/somefile
+        [ -e $f ] && [ "$(stat -c %U $f)" != "$u" ] && f=/quota/.foct-check
+        r30=$(as "$u" "dd if=/dev/zero of=$f bs=1024 count=30" 2>&1); c30=$?
+        r70=$(as "$u" "dd if=/dev/zero of=$f bs=1024 count=70" 2>&1); c70=$?
+        if [ $c30 = 0 ]; then ok "neo can write 30 KB (dd ... count=30 succeeds)"; else no "neo can write 30 KB ($(printf '%s\n' "$r30" | grep -m1 'dd:'))"; fi
+        if [ $c70 != 0 ]; then ok "neo cannot write 70 KB (dd ... count=70 fails: $(printf '%s\n' "$r70" | grep -m1 -io '[a-z ]*quota exceeded' || echo refused))"; else no "neo cannot write 70 KB (the limit is too large)"; fi
+        if [ $f = /quota/somefile ] && [ $c30 = 0 ]; then as "$u" "dd if=/dev/zero of=$f bs=1024 count=30" >/dev/null 2>&1; else rm -f /quota/.foct-check; fi
+    fi
+fi

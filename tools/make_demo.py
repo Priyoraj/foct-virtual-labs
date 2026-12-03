@@ -8,7 +8,7 @@ server, ready for a static web host such as GitHub Pages.
 cached in ./.downloads). --base is the path the site is published at: the labs ask the server
 for "/apps/...", "/runtimes/..." and so on, so the copy gets that prefix.
 
-Left out: Jupyter, Office, draw.io, the circuit simulator and the OS Lab (to keep the site small), full
+Left out: Jupyter, Office, draw.io, the circuit simulator, the OS Lab and the Linux Lab (to keep the site small), full
 Java 21 (it needs a cross-origin isolated site, so Java runs in basic mode) and exam mode (it
 needs the lab server). Links to them lead to a page that says so.
 
@@ -32,12 +32,12 @@ SETUP_STEPS = ["monaco", "clang", "teavm", "pyodide", "pywheels", "sql", "mongo"
 NEEDED = ["vendor/monaco", "runtimes/clang", "runtimes/teavm", "runtimes/pyodide", "runtimes/pywheels",
           "runtimes/sql", "runtimes/mongo", "runtimes/lexyacc", "runtimes/viz", "runtimes/wiregasm",
           "runtimes/spice"]
-LEFT_OUT = {"apps/notebook", "apps/drawio", "apps/office", "apps/circuit", "apps/oslab", "runtimes/javabox",
-            "runtimes/oslab", "foct-lab-ca.crt"}
+LEFT_OUT = {"apps/notebook", "apps/drawio", "apps/office", "apps/circuit", "apps/oslab", "apps/linux", "runtimes/javabox",
+            "runtimes/oslab", "runtimes/linuxlab", "foct-lab-ca.crt"}
 TEXT = {".html", ".js", ".mjs", ".css", ".json"}
 
 # Links to apps the demo leaves out, and the server's own pages, inside FoCT's own files
-LEFT_OUT_APP = re.compile(r"""(?<=["'`(])/apps/(?:notebook|drawio|office|circuit|oslab)\b[^"'`)\s]*""")
+LEFT_OUT_APP = re.compile(r"""(?<=["'`(])/apps/(?:notebook|drawio|office|circuit|oslab|linux)\b[^"'`)\s]*""")
 HREF = re.compile(r'href="(/[^"]*)"')
 ROOTED = re.compile(r"""(?<=["'`(])/(?=(?:assets|apps|runtimes|vendor)/|(?:help|index)\.html\b)""")
 LEFTOVER = re.compile(r"""["'`(]/(?:(?:assets|apps|runtimes|vendor)/|(?:help|index)\.html\b)|href=["']/["']""")
@@ -116,7 +116,7 @@ def patch_home(page, base, repo):
     sub("</header>\n",
         "</header>\n\n"
         '<div class="demo-note"><div class="wrap"><strong>Online demo.</strong> The labs below run right'
-        " here in your browser. Jupyter, Office, draw.io, the circuit simulator, the OS Lab, full Java 21"
+        " here in your browser. Jupyter, Office, draw.io, the circuit simulator, the OS and Linux Labs, full Java 21"
         " and exam mode are only in the full version, which runs on a lab server."
         f' <a href="{repo}">Source code and set-up guide</a></div></div>\n')
     sub("Over plain HTTP Java runs in basic mode. Use secure mode (HTTPS) for the full Java 21 runtime.",
@@ -143,8 +143,8 @@ def patch_home(page, base, repo):
             lines[i] = line
             left_out_card = False
             marked += 1
-    if marked != 5:
-        fail(f"index.html: expected 5 left-out labs (Jupyter, circuit, draw.io, Office, OS Lab), found {marked}")
+    if marked != 6:
+        fail(f"index.html: expected 6 left-out labs (Jupyter, circuit, draw.io, Office, OS Lab, Linux Lab), found {marked}")
     return "\n".join(lines)
 
 
@@ -177,8 +177,8 @@ def not_in_demo_page(base, repo):
 </header>
 <main>
   <h1>This lab is not in the online demo</h1>
-  <p>Jupyter notebooks, the Office suite, draw.io diagrams, the circuit simulator, the OS Lab, full Java 21
-  and exam mode are part of FoCT Virtual Labs, but not of this online demo: some need the lab server,
+  <p>Jupyter notebooks, the Office suite, draw.io diagrams, the circuit simulator, the OS and Linux Labs, full
+  Java 21 and exam mode are part of FoCT Virtual Labs, but not of this online demo: some need the lab server,
   and the others would make the demo too large to host.</p>
   <p>The full version runs on one ordinary PC in a college lab. The set-up guide explains how.</p>
   <div class="actions">

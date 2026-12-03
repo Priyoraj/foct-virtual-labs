@@ -99,6 +99,8 @@ def bucket_for(rel):
         return bucket if ext in exts else None
     if top == "Network":
         return None
+    if top == "Linux Lab":        # the written answers; the machine's report and the terminals' text look alike for all
+        return "text" if name == "answers.txt" else None
     return EXT_BUCKET.get(ext)
 
 

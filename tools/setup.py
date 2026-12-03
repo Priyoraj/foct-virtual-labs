@@ -1022,6 +1022,17 @@ def setup_oslab():
     make_oslab.main(out=dest, downloads=CACHE / "oslab", say=log)
 
 
+def setup_linuxlab():
+    """The Linux Lab's machine: Alpine 3.24 laid out like Red Hat Enterprise Linux 5/6, with the packages the Linux
+    administration course uses, for the OS Lab's v86 (tools/make_linuxlab.py, which also works on its own)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import make_linuxlab
+    dest = WEB / "runtimes" / "linuxlab"
+    if is_done(dest, make_linuxlab.version()):
+        return log("  already built")
+    make_linuxlab.main(out=dest, downloads=CACHE / "oslab", say=log)
+
+
 STEPS = {
     "monaco": ("Code editor (Monaco)", setup_monaco),
     "clang": ("C / C++ compiler (Clang -> WebAssembly)", setup_clang),
@@ -1036,6 +1047,7 @@ STEPS = {
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),
     "wiregasm": ("Wireshark packet dissection for the Packet Analyzer (Wiregasm)", setup_wiregasm),
     "oslab": ("OS Lab: Linux (Alpine) in the browser with the v86 emulator", setup_oslab),
+    "linuxlab": ("Linux Lab: a Red Hat style Linux server in the browser (needs oslab)", setup_linuxlab),
     "spice": ("SPICE circuit simulator (ngspice)", setup_spice),
     "circuit": ("Circuit simulator (Falstad CircuitJS)", setup_circuit),
     "drawio": ("Diagrams (draw.io)", setup_drawio),

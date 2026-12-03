@@ -1,0 +1,1078 @@
+### The Linux Lab's own files inside the virtual machine, written for FoCT Virtual Labs in the layout a Red Hat
+### style system has (SysV runlevels, /etc/rc.d, /etc/sysconfig), so lab manuals work as printed. Each part starts with
+### "### path mode package": the package is the one rpm says the file belongs to. tools/make_linuxlab.py puts them in.
+### /etc/inittab 644 initscripts
+# /etc/inittab: how init starts this system, in each runlevel.
+#   0 halt   1 single user   2 multiuser, no NFS   3 full multiuser (text)   4 unused   5 graphical (X11)   6 reboot
+# The default runlevel (do not set it to 0 or 6):
+id:5:initdefault:
+
+# System start-up, once
+si::sysinit:/etc/rc.d/rc.sysinit
+
+l0:0:wait:/etc/rc.d/rc 0
+l1:1:wait:/etc/rc.d/rc 1
+l2:2:wait:/etc/rc.d/rc 2
+l3:3:wait:/etc/rc.d/rc 3
+l4:4:wait:/etc/rc.d/rc 4
+l5:5:wait:/etc/rc.d/rc 5
+l6:6:wait:/etc/rc.d/rc 6
+
+# The terminals: 1 is root's, 2 asks for a user name, 3 is the client machine's (and 4 is the lab page's own)
+1:12345:respawn:/sbin/mingetty hvc0
+2:2345:respawn:/sbin/mingetty hvc1
+3:2345:respawn:/sbin/foct-client hvc2
+4:12345:respawn:/sbin/foct-agent hvc3
+### /sbin/init 755 SysVinit
+#!/bin/bash
+# init for the FoCT Linux Lab: reads /etc/inittab, starts the default runlevel, changes runlevels ("init 5"), and keeps
+# the terminals running. Process 1 runs the part below; anyone else (init 5, telinit q) asks process 1 to do it.
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+export PATH
+CTL=/run/initctl
+
+if [ $$ -ne 1 ]; then
+    case "$1" in
+        [0-6sSqQ]) ;;
+        *) echo "Usage: ${0##*/} {0|1|2|3|4|5|6|s|q}" >&2; exit 1 ;;
+    esac
+    [ "$(id -u)" = 0 ] || { echo "${0##*/}: must be superuser." >&2; exit 1; }
+    [ -p $CTL ] || { echo "${0##*/}: cannot reach init" >&2; exit 1; }
+    echo "$1" > $CTL
+    exit 0
+fi
+
+declare -A PIDS CMDS
+declare -a TAB
+RL=N
+trap : INT TERM HUP QUIT TSTP USR1 USR2
+
+readtab() {                             # the lines of /etc/inittab
+    local line
+    TAB=()
+    while IFS= read -r line; do
+        case "$line" in ''|\#*) ;; *:*:*:*) TAB+=("$line") ;; esac
+    done < /etc/inittab
+}
+
+each() {                                # action runlevel function: calls it with "id process" of the matching lines
+    local action=$1 level=$2 call=$3 e id levels
+    for e in "${TAB[@]}"; do
+        id=${e%%:*}; e=${e#*:}
+        levels=${e%%:*}; e=${e#*:}
+        [ "${e%%:*}" = "$action" ] || continue
+        if [ -n "$level" ]; then case "$levels" in *$level*) ;; *) continue ;; esac; fi
+        $call "$id" "${e#*:}"
+    done
+}
+
+run() { $2 </dev/null >/dev/console 2>&1 3>&-; }
+
+keep() {                                # a respawn line: start its process if it is not running
+    WANTED="$WANTED $1 "
+    if [ "${CMDS[$1]}" = "$2" ] && kill -0 "${PIDS[$1]}" 2>/dev/null; then return; fi
+    [ -n "${PIDS[$1]}" ] && kill -HUP -- "-${PIDS[$1]}" 2>/dev/null
+    $2 </dev/null >/dev/null 2>&1 3>&- &
+    PIDS[$1]=$!
+    CMDS[$1]=$2
+}
+
+terminals() {                           # start what the runlevel wants, stop what it does not
+    local id
+    WANTED=
+    each respawn "$RL" keep
+    for id in "${!PIDS[@]}"; do
+        case "$WANTED" in *" $id "*) continue ;; esac
+        kill -HUP -- "-${PIDS[$id]}" 2>/dev/null
+        kill -HUP "${PIDS[$id]}" 2>/dev/null
+        unset "PIDS[$id]" "CMDS[$id]"
+    done
+}
+
+change() {
+    local new=$1 old=$RL
+    readtab
+    case "$new" in
+        q|Q) terminals; return ;;
+        s|S) new=1 ;;
+    esac
+    [ "$new" = "$RL" ] && return
+    RL=$new
+    echo "$old $new" > /run/runlevel
+    export RUNLEVEL=$new PREVLEVEL=$old
+    terminals_off
+    each wait "$new" run
+    [ -e /run/init.exit ] && exit 0
+    terminals
+}
+
+terminals_off() {                       # the terminals the new runlevel does not have end before its scripts run
+    local id
+    WANTED=
+    each respawn "$RL" note
+    for id in "${!PIDS[@]}"; do
+        case "$WANTED" in *" $id "*) continue ;; esac
+        kill -HUP "${PIDS[$id]}" 2>/dev/null
+    done
+}
+note() { WANTED="$WANTED $1 "; }
+
+# ---- start-up
+[ -d /run ] || mkdir /run
+mount -t tmpfs -o mode=755 tmpfs /run
+mkfifo -m 600 $CTL
+exec 3<>$CTL
+readtab
+each sysinit "" run
+default=3
+for e in "${TAB[@]}"; do case "$e" in *:[1-5]:initdefault:*) e=${e#*:}; default=${e%%:*} ;; esac; done
+change "$default"
+while :; do
+    if read -r -t 2 -u 3 request; then change "$request"; else terminals; fi
+done
+### /sbin/telinit 755 SysVinit
+#!/bin/sh
+exec /sbin/init "$@"
+### /sbin/runlevel 755 SysVinit
+#!/bin/sh
+cat /run/runlevel 2>/dev/null || { echo unknown; exit 1; }
+### /sbin/shutdown 755 SysVinit
+#!/bin/bash
+# shutdown [-r|-h|-P] [-t secs] [-k] [now | +minutes] [message]
+mode=1 delay=0
+[ "$(id -u)" = 0 ] || { echo "shutdown: you must be root to do that!" >&2; exit 1; }
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -r) mode=6 ;;
+        -h|-P|-H) mode=0 ;;
+        -c) pkill -f 'shutdown .*' ; exit 0 ;;
+        -t) shift ;;
+        -t*|-f|-F|-n) ;;
+        -k) mode=k ;;
+        now|+0) delay=0 ;;
+        +[0-9]*) delay=$(( ${1#+} * 60 )) ;;
+        *) msg="$msg $1" ;;
+    esac
+    shift
+done
+word=down; [ "$mode" = 6 ] && word="down for reboot"; [ "$mode" = 0 ] && word="down for system halt"
+echo "The system is going $word $( [ $delay -gt 0 ] && echo "in $((delay / 60)) minutes" || echo NOW)!$msg" | wall 2>/dev/null
+[ "$mode" = k ] && exit 0
+[ $delay -gt 0 ] && sleep $delay
+exec /sbin/init $mode
+### /sbin/reboot 755 SysVinit
+#!/bin/sh
+exec /sbin/init 6
+### /sbin/poweroff 755 SysVinit
+#!/bin/sh
+exec /sbin/init 0
+### /sbin/halt 755 SysVinit
+#!/bin/sh
+exec /sbin/init 0
+### /sbin/mingetty 755 mingetty
+#!/bin/sh
+# The terminal on a console: hvc0 (this machine) and hvc2 (the client machine) are logged in as root, hvc1 asks who you are.
+case "$1" in
+    hvc0|hvc2) exec setsid /sbin/agetty --autologin root --noissue --noclear -L "$1" 115200 xterm-256color ;;
+    *) exec setsid /sbin/agetty --noclear -L "$1" 115200 xterm-256color ;;
+esac
+### /sbin/foct-agent 755 foct-lab
+#!/bin/bash
+# The lab page's own line into the machine (Check my work, saving the disk). Each request is "<id> <base64 script>"; the
+# answer is STX "<id> <exit status> <base64 output>" ETX.
+tty=$1
+exec </dev/$tty >/dev/$tty 2>/dev/null
+stty raw -echo
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin HOME=/root TERM=dumb LC_ALL=C.UTF-8 MDADM_NO_UDEV=1 DM_DISABLE_UDEV=1
+cd /
+printf '\002ready 0 \003'
+while IFS=' ' read -r id script; do
+    out=$(printf %s "$script" | base64 -d 2>/dev/null | timeout 90 bash 2>&1)
+    rc=$?
+    printf '\002%s %d %s\003' "$id" "$rc" "$(printf %s "$out" | base64 -w 0)"
+done
+### /sbin/foct-client 755 foct-lab
+#!/bin/bash
+# The second machine, client.example.com: the same programs, its own files (/var/lib/foct/client), network, host name
+# and processes, joined to this one by a private network cable (eth0 on both sides).
+#   foct-client hvc2          start it on a terminal (init does this)
+#   foct-client -c 'command'  run a command in it (the lab page's checks)
+ROOT=/var/lib/foct/client
+PIDFILE=/run/foct-client.pid
+if [ "$1" = -c ]; then
+    read -r pid 2>/dev/null < $PIDFILE && kill -0 "$pid" 2>/dev/null || { echo "client.example.com is not running"; exit 99; }
+    exec nsenter -t "$pid" -m -u -i -n -p -r -w env -i PATH=/sbin:/usr/sbin:/bin:/usr/bin HOME=/root LC_ALL=C.UTF-8 setsid -w bash -c "cd; $2"
+fi
+if [ ! -e $ROOT/etc/passwd ]; then
+    mkdir -p $ROOT
+    tar -xzpf /usr/share/foct/template.tar.gz -C $ROOT --numeric-owner
+    cp -a /usr/share/foct/client/. $ROOT/
+    rm -f $ROOT/etc/rc.d/rc[2-5].d/S*
+    for l in 2 3 4 5; do ln -s ../init.d/network $ROOT/etc/rc.d/rc$l.d/S10network; done
+    cp -p /etc/shadow /etc/gshadow $ROOT/etc/
+    touch $ROOT/etc/.foct-first
+fi
+[ -e /run/netns/client ] || { sleep 2; exit 1; }
+ip netns exec client unshare --kill-child -m -u -i -p -f /sbin/foct-client-start "$ROOT" &
+child=$!
+trap 'kill -KILL $child; rm -f $PIDFILE; exit' HUP TERM INT
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    pid=$(pgrep -P $child | head -n 1)
+    [ -n "$pid" ] && break
+    sleep 0.2
+done
+echo "$pid" > $PIDFILE
+wait $child
+rm -f $PIDFILE
+### /sbin/foct-client-start 755 foct-lab
+#!/bin/bash
+# The inside of foct-client: mounts, then init as process 1 of the client machine.
+ROOT=$1
+hostname client.example.com
+mount --bind $ROOT $ROOT
+mount --bind /usr $ROOT/usr
+mount -t tmpfs -o mode=755 tmpfs $ROOT/dev
+for n in "null 1 3" "zero 1 5" "full 1 7" "random 1 8" "urandom 1 9" "tty 5 0" "hvc2 229 2"; do
+    set -- $n; mknod -m 666 $ROOT/dev/$1 c $2 $3
+done
+[ -e /dev/autofs ] && mknod -m 600 $ROOT/dev/autofs c $(stat -c '0x%t 0x%T' /dev/autofs)
+mkdir -p $ROOT/dev/pts $ROOT/dev/shm
+ln -s /proc/self/fd $ROOT/dev/fd
+ln -s hvc2 $ROOT/dev/console
+ln -s pts/ptmx $ROOT/dev/ptmx
+mount -t devpts -o newinstance,ptmxmode=0666,mode=620,gid=5 devpts $ROOT/dev/pts
+mount -t proc proc $ROOT/proc
+mount -t sysfs sysfs $ROOT/sys
+mount -t tmpfs -o mode=1777 tmpfs $ROOT/tmp
+cd $ROOT && mkdir -p mnt && pivot_root . mnt && umount -l /mnt
+# setsid: init's process group must be one this machine can see (autofs, for one, refuses group 0)
+exec chroot . /usr/bin/setsid /sbin/init </dev/console >/dev/console 2>&1
+### /etc/rc.d/rc.client 755 initscripts
+#!/bin/bash
+# start-up of the client machine (the disks belong to the server)
+mkdir -p /run/lock/subsys /dev/shm
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+hostname client.example.com
+ip link set lo up
+### /etc/rc.d/rc.sysinit 755 initscripts
+#!/bin/bash
+# System start-up, run once by init: file systems, clock, disks, RAID, LVM, quota, swap.
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+export PATH MDADM_NO_UDEV=1 DM_DISABLE_UDEV=1
+. /etc/rc.d/init.d/functions
+[ -f /etc/sysconfig/network ] && . /etc/sysconfig/network
+mkdir -p /dev/pts /dev/shm /run/lock/subsys /run/utmps
+mount -t devpts -o gid=5,mode=620 devpts /dev/pts
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+ln -sfn /proc/self/fd /dev/fd
+ln -sfn /proc/self/fd/0 /dev/stdin
+ln -sfn /proc/self/fd/1 /dev/stdout
+ln -sfn /proc/self/fd/2 /dev/stderr
+dmesg -n 1
+mount -o remount,rw / 2>/dev/null
+echo "                Welcome to the FoCT Linux Lab"
+action "Setting hostname ${HOSTNAME:-localhost}: " hostname "${HOSTNAME:-localhost}"
+if [ ! -f /etc/.foct-first ]; then                              # the first start of this machine
+    echo root:foct123 | chpasswd >/dev/null 2>&1
+    ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key >/dev/null 2>&1
+    touch /etc/.foct-first
+fi
+modprobe -q dm-mod
+if grep -q '[hs]d[a-z][0-9]' /proc/mdstat 2>/dev/null || ls /dev/sdb[0-9]* >/dev/null 2>&1; then
+    mdadm --assemble --scan >/dev/null 2>&1 && action "Starting RAID arrays: " grep -q '^md' /proc/mdstat
+    ls /etc/lvm/backup/* >/dev/null 2>&1 && action "Setting up Logical Volume Management: " vgchange -ay
+fi
+action "Mounting local filesystems: " mount -a -t nonfs,nfs4,cifs
+if grep -Eq '^[^#].*(usr|grp)(j?)quota' /etc/fstab; then
+    action "Enabling local filesystem quotas: " quotaon -aug
+fi
+action "Enabling swap space: " swapon -a
+[ -f /etc/sysctl.conf ] && sysctl -q -p /etc/sysctl.conf >/dev/null 2>&1
+ip link set lo up
+# the private network: a cable between this machine's eth0 and the client machine's eth0
+ip netns add client 2>/dev/null
+ip link add eth0 type veth peer name eth0 netns client 2>/dev/null
+ip link set dev eth0 address 52:54:00:12:34:01 2>/dev/null
+ip netns exec client ip link set dev eth0 address 52:54:00:12:34:64 2>/dev/null
+mount -o bind,ro /usr/share/foct/cdrom /media/cdrom
+sed -n 's/^SELINUX=\([a-z]*\).*/\1/p' /etc/selinux/config 2>/dev/null | head -n 1 > /run/selinux-mode
+exit 0
+### /etc/rc.d/rc 755 initscripts
+#!/bin/bash
+# Change to runlevel $1: stop what it should not run, start what it should (the links in /etc/rc.d/rc<level>.d).
+. /etc/rc.d/init.d/functions
+level=$1
+for i in /etc/rc.d/rc$level.d/K[0-9][0-9]*; do
+    [ -x "$i" ] || continue
+    name=${i##*/K[0-9][0-9]}
+    [ -f /var/lock/subsys/$name ] || continue
+    $i stop
+done
+for i in /etc/rc.d/rc$level.d/S[0-9][0-9]*; do
+    [ -x "$i" ] || continue
+    name=${i##*/S[0-9][0-9]}
+    [ -f /var/lock/subsys/$name ] && continue
+    $i start
+done
+case "$level" in
+    0|6)
+        echo "Sending all processes the TERM signal..."
+        kill -TERM -1 2>/dev/null; sleep 1
+        echo "Sending all processes the KILL signal..."
+        kill -KILL -1 2>/dev/null
+        swapoff -a 2>/dev/null
+        umount -a -r -t nonfs,nfs4,noproc,nosysfs,nodevtmpfs,notmpfs,nooverlay,no9p 2>/dev/null
+        sync
+        printf u > /proc/sysrq-trigger 2>/dev/null
+        if [ "$level" = 6 ]; then
+            echo "Please stand by while rebooting the system..."; printf 'FOCT-REBOOT\n' > /dev/ttyS0; sleep 2; busybox reboot -f
+        else
+            echo "System halted."; printf 'FOCT-HALT\n' > /dev/ttyS0; sleep 2; busybox halt -f
+        fi ;;
+esac
+exit 0
+### /etc/rc.d/rc.local 755 initscripts
+#!/bin/sh
+# Runs after all the other start-up scripts; put your own start-up commands here.
+touch /var/lock/subsys/local
+### /etc/rc.d/init.d/functions 644 initscripts
+# Functions the scripts in /etc/init.d share.
+umask 022
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+export PATH
+[ -f /etc/sysconfig/init ] && . /etc/sysconfig/init
+RES_COL=${RES_COL:-60}
+[ "${TERM:-dumb}" = dumb ] && BOOTUP=plain
+
+echo_result() {                         # "[  OK  ]" at the end of the line
+    if [ "$BOOTUP" = plain ]; then echo -n "[$1]"; else printf '\033[%dG[%b%s\033[0m]' "$RES_COL" "$2" "$1"; fi
+}
+success() { echo_result "  OK  " '\033[0;32m'; return 0; }
+failure() { local rc=$?; echo_result "FAILED" '\033[0;31m'; return $rc; }
+passed() { echo_result "PASSED" '\033[0;33m'; return 1; }
+warning() { echo_result "WARNING" '\033[0;33m'; return 1; }
+action() {                              # action "text" command...
+    local text=$1 rc=0; shift
+    echo -n "$text"
+    "$@" >/dev/null 2>&1 && success || { rc=1; failure; }
+    echo
+    return $rc
+}
+pids_here() {                           # processes of this machine only (the client machine's are in another pid namespace)
+    local p out=
+    for p in $(pidof "$1" 2>/dev/null); do
+        [ /proc/$p/ns/pid -ef /proc/self/ns/pid ] && out="$out $p"
+    done
+    [ -n "$out" ] && echo $out
+}
+pidofproc() {                           # pidofproc [-p file] program
+    local file= base p=
+    [ "$1" = -p ] && { file=$2; shift 2; }
+    base=${1##*/}
+    [ -z "$file" ] && file=/var/run/$base.pid
+    [ -s "$file" ] && read -r p _ < "$file"
+    if [ -n "$p" ] && [ -d "/proc/$p" ]; then echo "$p"; return 0; fi
+    pids_here "$base" && return 0
+    [ -n "$p" ] && return 1
+    return 3
+}
+daemon() {                              # daemon [--user u] command...
+    local user= rc
+    while :; do
+        case "$1" in
+            --pidfile|--check) shift 2 ;;
+            --pidfile=*|--check=*|[+-][0-9]*) shift ;;
+            --user) user=$2; shift 2 ;;
+            --user=*) user=${1#--user=}; shift ;;
+            *) break ;;
+        esac
+    done
+    if [ -n "$user" ]; then su -s /bin/sh "$user" -c "$*" </dev/null >/dev/null 2>&1
+    else "$@" </dev/null >/dev/null 2>&1; fi
+    rc=$?
+    if [ $rc = 0 ]; then success; else failure; fi
+    return $rc
+}
+killproc() {                            # killproc [-p file] program [-signal]
+    local file= base p i
+    [ "$1" = -p ] && { file=$2; shift 2; }
+    base=${1##*/}
+    p=$(pidofproc ${file:+-p "$file"} "$base")
+    if [ -z "$p" ]; then echo_result "FAILED" '\033[0;31m'; return 7; fi
+    if [ -n "$2" ]; then kill "$2" $p && success || failure; return; fi
+    kill -TERM $p 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 $p 2>/dev/null || break
+        sleep 0.2
+    done
+    kill -0 $p 2>/dev/null && kill -KILL $p 2>/dev/null
+    rm -f "${file:-/var/run/$base.pid}"
+    success
+}
+status() {                              # status [-p file] program
+    local file= base p rc
+    [ "$1" = -p ] && { file=$2; shift 2; }
+    base=${1##*/}
+    p=$(pidofproc ${file:+-p "$file"} "$base")
+    rc=$?
+    if [ -n "$p" ]; then echo "$base (pid $p) is running..."; return 0; fi
+    if [ $rc = 1 ]; then echo "$base dead but pid file exists"; return 1; fi
+    if [ -f /var/lock/subsys/$base ]; then echo "$base dead but subsys locked"; return 2; fi
+    echo "$base is stopped"
+    return 3
+}
+### /etc/rc.d/init.d/network 755 initscripts
+#!/bin/bash
+#
+# network       Bring up/down networking
+#
+# chkconfig: 2345 10 90
+# description: Activates and deactivates all network interfaces configured to start at boot time.
+. /etc/rc.d/init.d/functions
+[ -f /etc/sysconfig/network ] && . /etc/sysconfig/network
+cd /etc/sysconfig/network-scripts || exit 1
+list() { ls ifcfg-* 2>/dev/null | sed 's/^ifcfg-//' | grep -v -E '(~|\.bak|\.orig|\.rpmsave)$' | grep -v '^lo$' | sort; }
+start() {
+    action "Bringing up loopback interface: " ifup lo boot
+    for i in $(list); do
+        ONBOOT=yes; . ./ifcfg-$i
+        case "$ONBOOT" in no|NO|false|0) continue ;; esac
+        action "Bringing up interface $i: " ifup $i boot
+        unset BOOTPROTO IPADDR NETMASK PREFIX GATEWAY DNS1 DNS2 DEVICE ONBOOT
+    done
+    touch /var/lock/subsys/network
+}
+stop() {
+    for i in $(list | sort -r); do action "Shutting down interface $i: " ifdown $i; done
+    action "Shutting down loopback interface: " ifdown lo
+    rm -f /var/lock/subsys/network
+}
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    status) echo "Configured devices:"; echo lo $(list); echo "Currently active devices:"; ip -o link show up | awk -F': ' '{sub(/@.*/, "", $2); printf "%s ", $2} END {print ""}' ;;
+    restart|reload) stop; start ;;
+    *) echo "Usage: $0 {start|stop|status|restart|reload}"; exit 2 ;;
+esac
+### /etc/rc.d/init.d/iptables 755 iptables
+#!/bin/bash
+#
+# iptables      Start iptables firewall
+#
+# chkconfig: 2345 08 92
+# description: Starts, stops and saves iptables firewall
+# config: /etc/sysconfig/iptables
+. /etc/rc.d/init.d/functions
+DATA=/etc/sysconfig/iptables
+start() {
+    [ -f $DATA ] || { echo -n "Applying iptables firewall rules: "; success; echo; touch /var/lock/subsys/iptables; return 0; }
+    echo -n "Applying iptables firewall rules: "
+    iptables-restore < $DATA 2>/dev/null && { success; touch /var/lock/subsys/iptables; } || failure
+    echo
+}
+stop() {
+    echo -n "Flushing firewall rules: "
+    iptables -F && iptables -X && success || failure; echo
+    echo -n "Setting chains to policy ACCEPT: filter "
+    for c in INPUT FORWARD OUTPUT; do iptables -P $c ACCEPT; done && success || failure; echo
+    rm -f /var/lock/subsys/iptables
+}
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; start ;;
+    condrestart) [ -e /var/lock/subsys/iptables ] && { stop; start; } ;;
+    status)
+        if iptables -S 2>/dev/null | grep -qv '^-P .* ACCEPT$'; then echo "Table: filter"; iptables -L -n --line-numbers
+        else echo "Firewall is stopped."; exit 3; fi ;;
+    save)
+        echo -n "Saving firewall rules to $DATA: "
+        iptables-save > $DATA && chmod 600 $DATA && success || failure; echo ;;
+    panic) iptables -F; for c in INPUT FORWARD OUTPUT; do iptables -P $c DROP; done ;;
+    *) echo "Usage: $0 {start|stop|restart|condrestart|status|panic|save}"; exit 2 ;;
+esac
+### /etc/rc.d/init.d/nfs 755 nfs-utils
+#!/bin/bash
+#
+# nfs           This shell script takes care of starting and stopping the NFS services.
+#
+# chkconfig: - 60 20
+# description: NFS is a popular protocol for file sharing across networks. It serves the directories in /etc/exports.
+# config: /etc/exports
+. /etc/rc.d/init.d/functions
+start() {
+    modprobe nfsd 2>/dev/null
+    mountpoint -q /proc/fs/nfsd || mount -t nfsd nfsd /proc/fs/nfsd
+    mountpoint -q /var/lib/nfs/rpc_pipefs || mount -t rpc_pipefs sunrpc /var/lib/nfs/rpc_pipefs 2>/dev/null
+    action "Starting NFS services: " exportfs -r
+    echo -n "Starting NFS daemon: "; daemon rpc.nfsd 2; echo
+    echo -n "Starting NFS mountd: "; daemon rpc.mountd; echo
+    touch /var/lock/subsys/nfs
+}
+stop() {
+    echo -n "Shutting down NFS mountd: "; killproc rpc.mountd; echo
+    echo -n "Shutting down NFS daemon: "; rpc.nfsd 0 && success || failure; echo
+    action "Shutting down NFS services: " exportfs -au
+    rm -f /var/lock/subsys/nfs
+}
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; start ;;
+    reload) action "Re-exporting: " exportfs -r ;;
+    condrestart) [ -f /var/lock/subsys/nfs ] && { stop; start; } ;;
+    status)
+        status rpc.mountd
+        n=$(cat /proc/fs/nfsd/threads 2>/dev/null || echo 0)
+        if [ "${n:-0}" -gt 0 ]; then echo "nfsd is running ($n threads)..."; else echo "nfsd is stopped"; exit 3; fi ;;
+    *) echo "Usage: $0 {start|stop|status|restart|reload|condrestart}"; exit 2 ;;
+esac
+### /sbin/service 755 initscripts
+#!/bin/bash
+# service name action     run /etc/init.d/name action
+VERSION="${0##*/} ver. 0.91"
+USAGE="Usage: ${0##*/} < option > | --status-all | [ service_name [ command | --full-restart ] ]"
+cd /
+case "$1" in
+    ""|-h|--help) echo "$USAGE" >&2; exit 1 ;;
+    -v|--version) echo "$VERSION"; exit 0 ;;
+    --status-all)
+        for s in /etc/init.d/*; do
+            case "${s##*/}" in functions|halt|killall|single|local) continue ;; esac
+            [ -x "$s" ] && [ ! -L "$s" ] && env -i PATH="$PATH" TERM="$TERM" "$s" status
+        done
+        exit 0 ;;
+esac
+name=$1; shift
+[ -x /etc/init.d/$name ] || { echo "$name: unrecognized service" >&2; exit 1; }
+if [ "$1" = --full-restart ]; then env -i PATH="$PATH" TERM="$TERM" /etc/init.d/$name stop; set -- start; fi
+exec env -i PATH="$PATH" TERM="$TERM" LC_ALL=C.UTF-8 /etc/init.d/$name "$@"
+### /sbin/chkconfig 755 chkconfig
+#!/bin/bash
+# chkconfig: which services start in which runlevels (the links in /etc/rc.d/rc?.d).
+D=/etc/rc.d
+shopt -s nullglob
+usage() { echo "usage:   chkconfig --list [name]
+         chkconfig --add <name>
+         chkconfig --del <name>
+         chkconfig [--level <levels>] <name> <on|off|reset>" >&2; exit 1; }
+info() {                                # the "# chkconfig: levels start stop" line of a script, into LEVELS START STOP
+    local line
+    LEVELS= START= STOP=
+    [ -f "$D/init.d/$1" ] || return 1
+    while IFS= read -r line; do
+        case "$line" in
+            '# chkconfig:'*|'#chkconfig:'*) read -r LEVELS START STOP <<< "${line#*chkconfig:}"; [ "$LEVELS" = - ] && LEVELS=; return 0 ;;
+            ''|\#*) ;;
+            *) return 1 ;;
+        esac
+    done < "$D/init.d/$1"
+    return 1
+}
+linked() { local l=($D/rc[0-6].d/[SK][0-9][0-9]"$1"); [ ${#l[@]} -gt 0 ]; }
+is_on() { local l=($D/rc$2.d/S[0-9][0-9]"$1"); [ ${#l[@]} -gt 0 ]; }
+setlevel() {                            # name level on|off
+    rm -f $D/rc$2.d/[SK][0-9][0-9]"$1"
+    if [ "$3" = on ]; then ln -s ../init.d/$1 $D/rc$2.d/S$START$1; else ln -s ../init.d/$1 $D/rc$2.d/K$STOP$1; fi
+}
+show() {
+    info "$1" || { echo "error reading information on service $1: No such file or directory" >&2; return 1; }
+    linked "$1" || { echo "service $1 supports chkconfig, but is not referenced in any runlevel (run 'chkconfig --add $1')" >&2; return 1; }
+    local l out
+    printf -v out '%-15s' "$1"
+    for l in 0 1 2 3 4 5 6; do if is_on "$1" $l; then out="$out	$l:on"; else out="$out	$l:off"; fi; done
+    echo "$out"
+}
+root() { [ "$(id -u)" = 0 ] || { echo "You do not have enough privileges to perform this operation." >&2; exit 1; }; }
+case "$1" in
+    --list)
+        if [ -n "$2" ]; then show "$2"; exit; fi
+        for s in $D/init.d/*; do n=${s##*/}; [ -L "$s" ] || { info "$n" && linked "$n" && show "$n"; }; done
+        exit 0 ;;
+    --add|--del)
+        [ -n "$2" ] || usage
+        root
+        info "$2" || { echo "error reading information on service $2: No such file or directory" >&2; exit 1; }
+        for l in 0 1 2 3 4 5 6; do
+            have=($D/rc$l.d/[SK][0-9][0-9]"$2")
+            if [ "$1" = --del ]; then rm -f "${have[@]}"
+            elif [ ${#have[@]} = 0 ]; then case "$LEVELS" in *$l*) setlevel "$2" $l on ;; *) setlevel "$2" $l off ;; esac; fi
+        done
+        exit 0 ;;
+    --help|-h|"") usage ;;
+esac
+levels=
+case "$1" in
+    --level|--levels) levels=$2; shift 2 ;;
+    --level=*|--levels=*) levels=${1#*=}; shift ;;
+esac
+name=$1 what=$2
+[ -n "$name" ] || usage
+info "$name" || { echo "error reading information on service $name: No such file or directory" >&2; exit 1; }
+if [ -z "$what" ]; then
+    read -r _ now < /run/runlevel
+    is_on "$name" "${levels:-$now}"
+    exit
+fi
+root
+case "$what" in
+    on|off) for l in 0 1 2 3 4 5 6; do case "${levels:-2345}" in *$l*) setlevel "$name" $l $what ;; esac; done ;;
+    reset) for l in 0 1 2 3 4 5 6; do case "${levels:-0123456}" in *$l*) case "$LEVELS" in *$l*) setlevel "$name" $l on ;; *) setlevel "$name" $l off ;; esac ;; esac; done ;;
+    *) usage ;;
+esac
+for l in 0 1 2 3 4 5 6; do            # a service chkconfig knows has a link in every runlevel
+    have=($D/rc$l.d/[SK][0-9][0-9]"$name")
+    [ ${#have[@]} = 0 ] && setlevel "$name" $l off
+done
+exit 0
+### /sbin/ifup 755 initscripts
+#!/bin/bash
+# ifup device: bring up an interface as /etc/sysconfig/network-scripts/ifcfg-<device> says.
+name=${1#ifcfg-}; name=${name##*/ifcfg-}
+file=/etc/sysconfig/network-scripts/ifcfg-$name
+[ -f "$file" ] || { echo "ifup: configuration for $name not found." >&2; echo "Usage: ifup <device name>" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "Users cannot control this device." >&2; exit 1; }
+. "$file"
+[ -f /etc/sysconfig/network ] && . /etc/sysconfig/network
+. "$file"
+dev=${DEVICE:-$name}
+mask2prefix() { local p=0 o; for o in ${1//./ }; do while [ $o -gt 0 ]; do p=$((p + o % 2)); o=$((o / 2)); done; done; echo $p; }
+base=${dev%%:*}
+ip link show "$base" >/dev/null 2>&1 || { echo "Device $base does not seem to be present, delaying initialization." >&2; exit 1; }
+ip link set "$base" up
+case "$BOOTPROTO" in
+    dhcp|bootp)
+        mkdir -p /var/lib/dhclient
+        dhclient -1 -q -lf /var/lib/dhclient/dhclient-$dev.leases -pf /var/run/dhclient-$dev.pid "$dev" || { echo "Determining IP information for $dev... failed." >&2; exit 1; } ;;
+    *)
+        [ -n "$IPADDR" ] || exit 0
+        p=${PREFIX:-$(mask2prefix ${NETMASK:-255.255.255.0})}
+        if [ "$dev" = "$base" ]; then ip addr flush dev "$base" label "$base" 2>/dev/null; fi
+        if [ "$base" = lo ]; then ip addr replace "$IPADDR/$p" dev lo scope host
+        else ip addr replace "$IPADDR/$p" brd + dev "$base" label "$dev" || exit 1; fi ;;
+esac
+[ -n "$GATEWAY" ] && [ "$base" != lo ] && ip route replace default via "$GATEWAY" dev "$base" 2>/dev/null
+if [ -n "$DNS1$DNS2" ] && [ "${PEERDNS:-yes}" != no ]; then
+    { grep -v '^nameserver' /etc/resolv.conf 2>/dev/null
+      [ -n "$DOMAIN" ] && ! grep -q '^search' /etc/resolv.conf 2>/dev/null && echo "search $DOMAIN"
+      for d in $DNS1 $DNS2; do echo "nameserver $d"; done; } > /run/resolv.new
+    cat /run/resolv.new > /etc/resolv.conf; rm -f /run/resolv.new
+fi
+exit 0
+### /sbin/ifdown 755 initscripts
+#!/bin/bash
+# ifdown device: take an interface (or an alias such as eth0:0) down.
+name=${1#ifcfg-}; name=${name##*/ifcfg-}
+file=/etc/sysconfig/network-scripts/ifcfg-$name
+[ -f "$file" ] || { echo "ifdown: configuration for $name not found." >&2; echo "Usage: ifdown <device name>" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "Users cannot control this device." >&2; exit 1; }
+. "$file"
+dev=${DEVICE:-$name}
+base=${dev%%:*}
+if [ "$dev" != "$base" ]; then ip addr flush dev "$base" label "$dev"; exit 0; fi
+[ -s /var/run/dhclient-$dev.pid ] && kill "$(cat /var/run/dhclient-$dev.pid)" 2>/dev/null
+ip addr flush dev "$base" 2>/dev/null
+ip link set "$base" down
+### /usr/sbin/getenforce 755 libselinux-utils
+#!/bin/sh
+# Practice stand-in: this kernel has no SELinux, so nothing is enforced; the mode is kept as the commands set it.
+case "$(cat /run/selinux-mode 2>/dev/null)" in enforcing) echo Enforcing ;; permissive) echo Permissive ;; *) echo Disabled ;; esac
+### /usr/sbin/setenforce 755 libselinux-utils
+#!/bin/sh
+# Practice stand-in (see getenforce)
+[ $# = 1 ] || { echo "usage:  setenforce [ Enforcing | Permissive | 1 | 0 ]" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "setenforce:  setenforce() failed" >&2; exit 1; }
+[ "$(cat /run/selinux-mode 2>/dev/null)" = disabled ] && { echo "setenforce: SELinux is disabled" >&2; exit 1; }
+case "$1" in
+    1|[Ee]nforcing) echo enforcing > /run/selinux-mode ;;
+    0|[Pp]ermissive) echo permissive > /run/selinux-mode ;;
+    *) echo "usage:  setenforce [ Enforcing | Permissive | 1 | 0 ]" >&2; exit 1 ;;
+esac
+### /usr/sbin/sestatus 755 policycoreutils
+#!/bin/sh
+# Practice stand-in (see getenforce)
+mode=$(cat /run/selinux-mode 2>/dev/null)
+conf=$(sed -n 's/^SELINUX=//p' /etc/selinux/config 2>/dev/null | head -n 1)
+[ "$mode" = disabled ] && { echo "SELinux status:                 disabled"; exit 0; }
+echo "SELinux status:                 enabled"
+echo "Current mode:                   ${mode:-permissive}"
+echo "Mode from config file:          ${conf:-permissive}"
+echo "Policy from config file:        $(sed -n 's/^SELINUXTYPE=//p' /etc/selinux/config | head -n 1)"
+echo "(FoCT Linux Lab: a practice stand-in; this kernel does not enforce SELinux)"
+### /etc/selinux/config 644 selinux-policy
+# This file controls the state of SELinux on the system.
+#   enforcing  - the security policy is enforced
+#   permissive - warnings instead of enforcing
+#   disabled   - no SELinux policy is loaded
+# (In this lab the commands work on this file and the current mode; the lab's kernel itself has no SELinux.)
+SELINUX=permissive
+SELINUXTYPE=targeted
+### /etc/sysconfig/network 644 initscripts
+NETWORKING=yes
+HOSTNAME=station1.example.com
+### /etc/sysconfig/network-scripts/ifcfg-lo 644 initscripts
+DEVICE=lo
+IPADDR=127.0.0.1
+NETMASK=255.0.0.0
+ONBOOT=yes
+NAME=loopback
+### /etc/sysconfig/network-scripts/ifcfg-eth0 644 initscripts
+DEVICE=eth0
+BOOTPROTO=static
+IPADDR=192.168.0.1
+NETMASK=255.255.255.0
+ONBOOT=yes
+### /etc/sysconfig/init 644 initscripts
+RES_COL=60
+### /etc/sysconfig/iptables 600 iptables
+# Firewall configuration: "service iptables save" writes the rules in use here.
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+COMMIT
+### /etc/hosts 644 setup
+127.0.0.1       localhost.localdomain localhost
+192.168.0.1     station1.example.com station1
+192.168.0.100   client.example.com client
+### /etc/hostname 644 setup
+station1.example.com
+### /etc/resolv.conf 644 -
+search example.com
+### /etc/fstab 644 setup
+/dev/sda1       /               ext4    defaults,acl    1 1
+tmpfs           /dev/shm        tmpfs   defaults        0 0
+devpts          /dev/pts        devpts  gid=5,mode=620  0 0
+sysfs           /sys            sysfs   defaults        0 0
+proc            /proc           proc    defaults        0 0
+/dev/sda2       swap            swap    defaults        0 0
+### /etc/issue 644 foct-lab
+FoCT Linux Lab
+\n login: use root (password foct123) or a user you made
+
+### /etc/motd 644 setup
+### /etc/shells 644 setup
+/bin/sh
+/bin/bash
+/sbin/nologin
+### /etc/profile 644 setup
+# System-wide settings for login shells
+PATH=/usr/kerberos/bin:/usr/local/bin:/bin:/usr/bin
+[ "$(id -u)" = 0 ] && PATH=/sbin:/usr/sbin:/usr/local/sbin:$PATH
+USER=$(id -un); LOGNAME=$USER; MAIL=/var/spool/mail/$USER; HOSTNAME=$(hostname); HISTSIZE=5000 HISTFILESIZE=5000
+[ -n "$TERM" ] || TERM=xterm-256color
+EDITOR=vi PAGER=less MANPAGER=less LANG=C.UTF-8 MDADM_NO_UDEV=1 DM_DISABLE_UDEV=1
+export PATH USER LOGNAME MAIL HOSTNAME HISTSIZE HISTFILESIZE TERM EDITOR PAGER MANPAGER LANG MDADM_NO_UDEV DM_DISABLE_UDEV
+if [ "$(id -gn)" = "$USER" ] && [ "$(id -u)" -gt 99 ]; then umask 002; else umask 022; fi
+for i in /etc/profile.d/*.sh; do [ -r "$i" ] && . "$i"; done
+unset i
+### /etc/bashrc 644 setup
+# System-wide functions and aliases for interactive shells
+if [ "$PS1" ]; then
+    PS1="[\u@\h \W]\\$ "
+    shopt -s checkwinsize histappend
+    PROMPT_COMMAND='history -a'         # (what was typed is in ~/.bash_history at once)
+fi
+### /etc/skel/.bash_profile 644 bash
+# .bash_profile
+[ -f ~/.bashrc ] && . ~/.bashrc
+PATH=$PATH:$HOME/bin
+export PATH
+### /etc/skel/.bashrc 644 bash
+# .bashrc
+[ -f /etc/bashrc ] && . /etc/bashrc
+### /etc/skel/.bash_logout 644 bash
+clear
+### /root/.bash_profile 644 rootfiles
+# .bash_profile
+[ -f ~/.bashrc ] && . ~/.bashrc
+PATH=$PATH:$HOME/bin
+export PATH
+### /root/.bashrc 644 rootfiles
+# .bashrc
+alias rm='rm -i' cp='cp -i' mv='mv -i' ls='ls --color=auto' ll='ls -l --color=auto'
+[ -f /etc/bashrc ] && . /etc/bashrc
+### /etc/login.defs 644 shadow
+# How useradd, groupadd, passwd and login behave
+MAIL_DIR        /var/spool/mail
+PASS_MAX_DAYS   99999
+PASS_MIN_DAYS   0
+PASS_MIN_LEN    5
+PASS_WARN_AGE   7
+UID_MIN         500
+UID_MAX         60000
+SYS_UID_MIN     100
+SYS_UID_MAX     499
+GID_MIN         500
+GID_MAX         60000
+SYS_GID_MIN     100
+SYS_GID_MAX     499
+CREATE_HOME     yes
+UMASK           077
+USERGROUPS_ENAB yes
+ENCRYPT_METHOD  SHA512
+SHA_CRYPT_MIN_ROUNDS 1000
+SHA_CRYPT_MAX_ROUNDS 1000
+### /etc/default/useradd 600 shadow
+GROUP=100
+HOME=/home
+INACTIVE=-1
+EXPIRE=
+SHELL=/bin/bash
+SKEL=/etc/skel
+CREATE_MAIL_SPOOL=yes
+### /etc/pam.d/system-auth 644 pam
+auth        required      pam_env.so
+auth        sufficient    pam_unix.so nullok try_first_pass
+auth        required      pam_deny.so
+account     required      pam_unix.so
+password    sufficient    pam_unix.so sha512 shadow nullok
+password    required      pam_deny.so
+session     required      pam_limits.so
+session     required      pam_unix.so
+### /etc/pam.d/passwd 644 passwd
+auth        include       system-auth
+account     include       system-auth
+password    include       system-auth
+### /etc/pam.d/chpasswd 644 passwd
+auth        sufficient    pam_rootok.so
+account     required      pam_permit.so
+password    include       system-auth
+### /etc/pam.d/login 644 util-linux
+auth        required      pam_securetty.so noconsole
+auth        include       system-auth
+account     required      pam_nologin.so
+account     include       system-auth
+password    include       system-auth
+session     include       system-auth
+### /etc/pam.d/su 644 util-linux
+auth        sufficient    pam_rootok.so
+auth        include       system-auth
+account     sufficient    pam_rootok.so
+account     include       system-auth
+password    include       system-auth
+session     include       system-auth
+### /etc/pam.d/other 644 pam
+auth        include       system-auth
+account     include       system-auth
+password    include       system-auth
+session     include       system-auth
+### /etc/securetty 600 setup
+console
+hvc0
+hvc1
+hvc2
+tty1
+### /etc/rsyslog.conf 644 rsyslog
+module(load="imuxsock")
+module(load="imklog")
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+*.info;mail.none;authpriv.none;cron.none                /var/log/messages
+authpriv.*                                              /var/log/secure
+mail.*                                                  -/var/log/maillog
+cron.*                                                  /var/log/cron
+*.emerg                                                 :omusrmsg:*
+local7.*                                                /var/log/boot.log
+### /etc/crontab 644 crontabs
+SHELL=/bin/bash
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+MAILTO=root
+HOME=/
+
+# run-parts
+01 * * * * root run-parts /etc/cron.hourly
+02 4 * * * root run-parts /etc/cron.daily
+22 4 * * 0 root run-parts /etc/cron.weekly
+42 4 1 * * root run-parts /etc/cron.monthly
+### /etc/exports 644 nfs-utils
+### /etc/auto.master 644 autofs
+# master map: mount-point  map  [options]
+/misc   /etc/auto.misc
+### /etc/auto.misc 644 autofs
+# key  [ -mount-options ]  location
+#cd     -fstype=iso9660,ro,nosuid,nodev :/dev/cdrom
+### /etc/autofs/autofs.conf 644 autofs
+[ autofs ]
+timeout = 300
+browse_mode = no
+mount_nfs_default_protocol = 4
+### /etc/sysctl.conf 644 initscripts
+# Kernel settings, applied at start-up (sysctl -p)
+net.ipv4.ip_forward = 0
+kernel.printk = 1 4 1 7
+### /etc/lvm/lvm.conf 644 lvm2
+activation {
+    udev_sync = 0
+    udev_rules = 0
+    verify_udev_operations = 0
+    monitoring = 0
+}
+devices {
+    use_devicesfile = 0
+    obtain_device_list_from_udev = 0
+    external_device_info_source = "none"
+    filter = [ "a|^/dev/sd|", "a|^/dev/md|", "a|^/dev/loop|", "r|.*|" ]
+}
+global {
+    locking_type = 1
+    use_lvmpolld = 0
+}
+### /etc/ssh/sshd_config 600 openssh-server
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+PermitRootLogin yes
+PasswordAuthentication yes
+Subsystem sftp internal-sftp
+### /etc/aliases 644 setup
+postmaster: root
+### /usr/share/foct/client/etc/sysconfig/network 644 foct-lab
+NETWORKING=yes
+HOSTNAME=client.example.com
+### /usr/share/foct/client/etc/sysconfig/network-scripts/ifcfg-eth0 644 foct-lab
+DEVICE=eth0
+BOOTPROTO=static
+IPADDR=192.168.0.100
+NETMASK=255.255.255.0
+ONBOOT=yes
+### /usr/share/foct/client/etc/hostname 644 foct-lab
+client.example.com
+### /usr/share/foct/client/etc/fstab 644 foct-lab
+tmpfs           /dev/shm        tmpfs   defaults        0 0
+proc            /proc           proc    defaults        0 0
+### /usr/share/foct/client/etc/inittab 644 foct-lab
+# The client machine's inittab
+id:3:initdefault:
+si::sysinit:/etc/rc.d/rc.client
+l3:3:wait:/etc/rc.d/rc 3
+l6:6:wait:/sbin/foct-client-stop
+l0:0:wait:/sbin/foct-client-stop
+1:2345:respawn:/sbin/mingetty hvc2
+### /sbin/foct-client-stop 755 foct-lab
+#!/bin/sh
+# reboot or halt inside the client machine: its init ends (and all its processes with it), and the server's starts it again
+touch /run/init.exit
+### /usr/sbin/foct-report 755 foct-lab
+#!/bin/bash
+# What the student did, for the teacher (exam mode collects it).
+h() { printf '\n===== %s =====\n' "$1"; }
+h "date, host, runlevel"; date; hostname; runlevel
+h "users and groups added"; awk -F: '$3 >= 500 && $3 < 65000' /etc/passwd; awk -F: '$3 >= 500 && $3 < 65000' /etc/group
+h "password ageing"; for u in $(awk -F: '$3 >= 500 && $3 < 65000 {print $1}' /etc/passwd); do echo "-- $u"; chage -l "$u" 2>&1; done
+h "network"; ip -4 addr; ip route; cat /etc/resolv.conf; for f in /etc/sysconfig/network-scripts/ifcfg-*; do echo "-- $f"; cat "$f"; done
+h "disks and mounts"; lsblk 2>/dev/null; cat /etc/fstab; mount | grep -E '^/dev'; cat /proc/mdstat 2>/dev/null; pvs 2>/dev/null; vgs 2>/dev/null; lvs 2>/dev/null
+h "services"; chkconfig --list 2>/dev/null
+h "firewall"; iptables -S 2>/dev/null; cat /etc/sysconfig/iptables 2>/dev/null
+h "cron"; for f in /var/spool/cron/*; do [ -f "$f" ] && { echo "-- $f"; cat "$f"; }; done
+h "inittab, selinux"; grep -v '^#' /etc/inittab; grep -v '^#' /etc/selinux/config; getenforce
+h "nfs, autofs, dhcp, ftp"; cat /etc/exports; grep -v '^#' /etc/auto.* 2>/dev/null; grep -v '^#' /etc/dhcpd.conf 2>/dev/null; grep -v '^#' /etc/vsftpd/vsftpd.conf 2>/dev/null
+h "quota"; repquota -a 2>/dev/null
+h "permissions"; ls -ld /depts /depts/* /tmp/newfstab /practice /practice/* /share /data /quota /exam 2>/dev/null; getfacl -p /depts/tech 2>/dev/null
+h "packages added"; rpm -qa --last 2>/dev/null | head -n 12
+for f in /root /home/*; do [ -s $f/.bash_history ] && { h "commands typed by ${f##*/}"; tail -n 400 $f/.bash_history; }; done
+f=/var/lib/foct/client/root/.bash_history; [ -s $f ] && { h "commands typed by root on client.example.com"; tail -n 200 $f; }
+exit 0
+### /etc/pam.d/newusers 644 passwd
+auth        sufficient    pam_rootok.so
+account     required      pam_permit.so
+password    include       system-auth
+### /etc/pam.d/su-l 644 util-linux
+auth        include       su
+account     include       su
+password    include       su
+session     include       su
+### /etc/pam.d/runuser 644 util-linux
+auth        sufficient    pam_rootok.so
+session     include       system-auth
+### /etc/pam.d/runuser-l 644 util-linux
+auth        include       runuser
+session     include       runuser
+### /etc/pam.d/sshd 644 openssh-server
+auth        include       system-auth
+account     required      pam_nologin.so
+account     include       system-auth
+password    include       system-auth
+session     include       system-auth
+### /etc/pam.d/crond 644 cronie
+auth        sufficient    pam_rootok.so
+account     include       system-auth
+session     include       system-auth
+### /etc/sysconfig/clock 644 initscripts
+ZONE="Asia/Kolkata"
+UTC=true
+### /etc/rc.d/init.d/netfs 755 initscripts
+#!/bin/bash
+#
+# netfs         Mount network filesystems
+#
+# chkconfig: 345 25 75
+# description: Mounts and unmounts the NFS and CIFS (Windows) filesystems of /etc/fstab.
+. /etc/rc.d/init.d/functions
+case "$1" in
+    start|restart|reload)
+        if grep -Eq '^[^#][^ 	]*[ 	]+[^ 	]+[ 	]+(nfs|nfs4|cifs)' /etc/fstab; then action "Mounting network filesystems: " mount -a -t nfs,nfs4,cifs; fi
+        touch /var/lock/subsys/netfs ;;
+    stop)
+        grep -Eq ' (nfs|nfs4|cifs) ' /proc/mounts && action "Unmounting network filesystems: " umount -a -t nfs,nfs4,cifs
+        rm -f /var/lock/subsys/netfs ;;
+    status) grep -E ' (nfs|nfs4|cifs) ' /proc/mounts || { echo "no network filesystems are mounted"; exit 3; } ;;
+    *) echo "Usage: $0 {start|stop|restart|reload|status}"; exit 2 ;;
+esac
+exit 0
+### /etc/rc.d/init.d/utmpd 755 utmps
+#!/bin/bash
+#
+# utmpd         Login records
+#
+# chkconfig: 12345 05 95
+# description: Keeps the records that who, w and last read (the users logged in, and the past logins).
+. /etc/rc.d/init.d/functions
+one() {                                 # name directory program...
+    local name=$1 dir=$2; shift 2
+    (cd $dir && exec setsid s6-applyuidgid -u 22 -g 22 s6-ipcserver /run/utmps/.$name-socket "$@" </dev/null >/dev/null 2>&1) &
+    echo $! > /run/$name.pid
+}
+start() {
+    echo -n "Starting login records: "
+    mkdir -p /run/utmps && chown utmp:utmp /run/utmps
+    one utmpd /run/utmps utmps-utmpd
+    one wtmpd /var/log/wtmpd utmps-wtmpd wtmp
+    one btmpd /var/log/btmpd utmps-wtmpd btmp
+    : > /run/utmps/utmp && chown utmp:utmp /run/utmps/utmp
+    sleep 0.3
+    utmps-write -t 2000 -uw -l reboot -p 0 -h "$(uname -r)" -- '~~' BOOT_TIME '~' 2>/dev/null
+    utmps-write -t 2000 -uw -l runlevel -p 20019 -h "$(uname -r)" -- '~~' RUN_LVL '~' 2>/dev/null
+    success; echo
+    touch /var/lock/subsys/utmpd
+}
+case "$1" in
+    start) start ;;
+    stop) for n in utmpd wtmpd btmpd; do kill "$(cat /run/$n.pid 2>/dev/null)" 2>/dev/null; rm -f /run/$n.pid; done; rm -f /var/lock/subsys/utmpd ;;
+    restart) $0 stop; start ;;
+    status) if pidof s6-ipcserverd >/dev/null; then echo "utmpd is running..."; else echo "utmpd is stopped"; exit 3; fi ;;
+    *) echo "Usage: $0 {start|stop|restart|status}"; exit 2 ;;
+esac
+### /usr/bin/gcc 755 gcc
+#!/bin/sh
+# The lab's C compiler is tcc, which takes gcc's usual options.
+exec tcc "$@"
+### /etc/named.conf 640 bind
+// The name server (named) reads this file. Zones go here; their files go into /var/named.
+options {
+    directory "/var/named";
+    listen-on port 53 { any; };
+    allow-query { any; };
+    recursion yes;
+    dnssec-validation no;
+    pid-file "/var/run/named/named.pid";
+    session-keyfile "/var/run/named/session.key";
+};
+zone "localhost" IN {
+    type primary;
+    file "localhost.zone";
+    allow-update { none; };
+};
+### /var/named/localhost.zone 644 bind
+$TTL 1D
+@       IN SOA  localhost. root.localhost. ( 1 1D 1H 1W 1D )
+        IN NS   localhost.
+        IN A    127.0.0.1

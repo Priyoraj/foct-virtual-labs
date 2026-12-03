@@ -1369,6 +1369,8 @@ def _data_for(lab, e, code, warnings):
         return {"files": files}
     if lab == "oslab":
         return {"name": "", "text": modernise_c(longest, False, warnings) if "#include" in longest else longest}
+    if lab == "linux":
+        return {"text": "\n".join(c.rstrip() for c in code)}
     if lab == "sql":
         sql = "\n".join(code)
         if ORACLE.search(sql):

@@ -37,7 +37,7 @@ STUDENT_MAX = 300 * 1024 * 1024        # everything one student sends in one exa
 # their lab drafts (up to RESTORE_MAX each) go back to the page, which puts them back into the labs.
 EARLIER = "Earlier work until"
 RESTORE_MAX = 1024 * 1024
-DRAFT_DIRS = ("C", "C++", "Java", "Python", "Lex & Yacc", "SQL", "MongoDB", "SPICE", "Network", "OS Lab")
+DRAFT_DIRS = ("C", "C++", "Java", "Python", "Lex & Yacc", "SQL", "MongoDB", "SPICE", "Network", "OS Lab", "Linux Lab")
 GRACE = 120                            # seconds after the exam ends during which late uploads still count
 STALE = 45                             # seconds without a check-in before a signed-in PC loses the labs
 EVENTS_KEPT = 300                      # per student; the counters keep counting
@@ -50,15 +50,16 @@ ENROL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._ \-]{1,39}")
 
 LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter", "lex": "Lex & Yacc",
         "cdtools": "Compiler tools", "sql": "SQL", "mongo": "MongoDB", "spice": "SPICE", "circuit": "Circuit simulator",
-        "netsim": "Network simulator", "packets": "Packet analyzer", "oslab": "OS Lab", "drawio": "Diagrams",
-        "office": "Office"}
+        "netsim": "Network simulator", "packets": "Packet analyzer", "oslab": "OS Lab", "linux": "Linux Lab",
+        "drawio": "Diagrams", "office": "Office"}
 CODE_LABS = {"c", "cpp", "java", "python", "lex"}
 NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     ("/apps/code/", CODE_LABS), ("/apps/notebook/", {"jupyter"}), ("/apps/sql/", {"sql"}), ("/apps/mongo/", {"mongo"}),
     ("/apps/cdtools/", {"cdtools"}), ("/apps/spice/", {"spice"}), ("/apps/circuit/", {"circuit"}),
     ("/apps/netsim/", {"netsim"}), ("/apps/packets/", {"packets"}), ("/apps/oslab/", {"oslab"}),
-    ("/apps/drawio/", {"drawio"}), ("/apps/office/", {"office"}),
-    ("/vendor/monaco/", CODE_LABS | {"sql", "mongo", "spice", "oslab"}), ("/runtimes/oslab/", {"oslab"}),
+    ("/apps/linux/", {"linux"}), ("/apps/drawio/", {"drawio"}), ("/apps/office/", {"office"}),
+    ("/vendor/monaco/", CODE_LABS | {"sql", "mongo", "spice", "oslab"}), ("/runtimes/oslab/", {"oslab", "linux"}),
+    ("/runtimes/linuxlab/", {"linux"}),
     ("/runtimes/clang/", {"c", "cpp", "lex"}), ("/runtimes/lexyacc/", {"lex"}),
     ("/runtimes/teavm/", {"java"}), ("/runtimes/javabox/", {"java"}),
     ("/runtimes/pyodide/", {"python", "jupyter"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
@@ -101,6 +102,7 @@ EXAMPLE_STUBS = {
     "apps/code/examples.js": "export const EXAMPLES = {};\n",
     "apps/code/lexyacc-examples.js": "export const EXAMPLES = {};\n",
     "apps/oslab/examples.js": "export const EXAMPLES = [];\n",
+    "apps/linux/examples.js": "export const EXAMPLES = [];\n",
     "apps/sql/examples.js": "export const EXAMPLES = {};\n",
     "apps/mongo/examples.js": "self.FOCT_MONGO_EXAMPLES = [];\n",
     "apps/spice/examples.js": "export const EXAMPLES = {};\n",
@@ -110,6 +112,8 @@ EXAMPLE_STUBS = {
     "apps/circuit/circuitjs116/setuplist.txt": "### setuplist.txt first line must be a comment\n",
     "apps/drawio/templates/index.xml": "<templates></templates>\n",
 }
+# Sent empty during an exam only (not when a teacher hides a lab's examples): the Linux Lab's hints and checks
+EXAM_STUBS = {"apps/linux/checks.txt": "# During an exam there are no hints or checks.\n"}
 EXAMPLE_DIRS = ("apps/packets/samples/", "apps/circuit/circuitjs116/circuits/", "apps/drawio/templates/")
 NO_EXAMPLES = "Examples are not available during the exam."
 EVENT_KINDS = {"left", "fullscreen", "devtools", "tamper", "bigins", "screen2", "blocked"}
@@ -786,6 +790,8 @@ class ExamMode:
             return None
         if rel in EXAMPLE_STUBS:
             return 200, EXAMPLE_STUBS[rel]
+        if rel in EXAM_STUBS:
+            return 200, EXAM_STUBS[rel]
         if rel.startswith(EXAMPLE_DIRS):
             return 403, NO_EXAMPLES
         return None

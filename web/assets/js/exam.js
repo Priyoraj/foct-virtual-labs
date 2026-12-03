@@ -17,7 +17,7 @@
        and messages from the teacher;
      - if students sign in: asks for name, enrolment number (and the Exam PIN), then sends their
        work to the server: lab drafts changed during the exam (C, C++, Java, Python, Lex & Yacc,
-       SQL, MongoDB, SPICE, NetSim, Jupyter), every file saved or downloaded from a lab, and files
+       SQL, MongoDB, SPICE, NetSim, Jupyter, OS Lab, Linux Lab), every file saved or downloaded from a lab, and files
        handed in with Submit files.
    The server enforces its part itself (which labs are served, and only to signed-in PCs that keep
    checking in and are not locked). What runs here stops casual cheating; someone who rewrites
@@ -78,7 +78,7 @@
       const l = new URLSearchParams(search || "").get("lang");
       return CODE_LABS.includes(l) ? l : "c";
     }
-    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|drawio|office)\//.exec(pathname);
+    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|linux|drawio|office)\//.exec(pathname);
     return m ? (m[1] === "notebook" ? "jupyter" : m[1]) : null;
   }
   const PAGE_LAB = labOf(location.pathname, location.search);
@@ -333,8 +333,10 @@
 
   // Drafts the labs keep in this browser (all labs share this site's storage).
   const CODE = { c: "C", cpp: "C++", java: "Java", python: "Python", lex: "Lex & Yacc" };
-  // The SQL, MongoDB, SPICE and OS labs keep their files in tabs as well (assets/js/tabs.js): one file per tab.
-  const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE", "foct.oslab.tabs": "OS Lab" };
+  // The SQL, MongoDB, SPICE and OS labs keep their files in tabs as well (assets/js/tabs.js): one file per tab. The
+  // Linux Lab keeps an exam's work the same way: the answers, a report of the machine and the terminals' text.
+  const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE", "foct.oslab.tabs": "OS Lab",
+                   "foct.linux.tabs": "Linux Lab" };
   // Their single script from before they had tabs, until the lab is opened again and moves it into a tab.
   const TEXT = { "foct.sql.draft": ["SQL", "query.sql"], "foct.mongo.draft": ["MongoDB", "script.js"],
                  "foct.spice.draft": ["SPICE", "circuit.cir"] };

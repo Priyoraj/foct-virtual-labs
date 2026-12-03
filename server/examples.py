@@ -54,6 +54,7 @@ LABS = {   # the labs examples can be written for (the ids are exam_mode.LABS's)
     "python": {"name": "Python IDE", "page": "/apps/code/?lang=python"},
     "lex": {"name": "Lex & Yacc", "page": "/apps/code/?lang=lex"},
     "oslab": {"name": "OS Lab", "page": "/apps/oslab/"},
+    "linux": {"name": "Linux Lab", "page": "/apps/linux/"},
     "sql": {"name": "SQL", "page": "/apps/sql/"},
     "mongo": {"name": "MongoDB", "page": "/apps/mongo/"},
     "spice": {"name": "SPICE", "page": "/apps/spice/"},
@@ -165,6 +166,22 @@ ABOUT = {
         "Every program ends by itself within a few seconds and prints what it is doing (process ids and so on), so the "
         "student can follow it.",
     ],
+    "linux": [
+        "A Linux server laid out like Red Hat Enterprise Linux 5/6 (Alpine Linux underneath), running inside the browser: "
+        "station1.example.com, 192.168.0.1, where the student is root. A second machine, client.example.com "
+        "(192.168.0.100), is on the same network (192.168.0.0/24) and has a terminal of its own.",
+        "Red Hat's ways work: service and chkconfig, runlevels in /etc/inittab, /etc/sysconfig/network-scripts/ifcfg-* "
+        "with ifup and ifdown, and rpm. Packages to install are on the machine's CD, in /media/cdrom/Server: ftp, vsftpd, "
+        "telnet, tree, zsh and dhcp. Installed already: useradd, chage, setfacl, crontab and at, iptables (service "
+        "iptables save), fdisk, mdadm, LVM, quota tools, NFS and autofs, BIND, Apache (httpd), Samba, Postfix and mail, "
+        "sudo, ssh, scp and rsync, tar and cpio, gcc, vi and nano.",
+        "/dev/sdb is a blank 1 GB disk for partitions, RAID, LVM and quotas. root's password is foct123.",
+        "There is no yum and no internet, and no graphical desktop (X). SELinux's commands change only the setting: the "
+        "kernel does not enforce it.",
+        "Write the commands as the student types them, one per line, each with a # comment line above it saying what it "
+        "does. Give an interactive program (fdisk, ftp) its input as a heredoc or as the lines that follow it. A line "
+        "#@ client makes the commands after it run on client.example.com, and #@ station1 brings them back.",
+    ],
     "sql": [
         "SQLite 3 (the default) or PostgreSQL 18, running inside the browser.",
         SQL_SAMPLES,
@@ -268,6 +285,7 @@ FORM = {
                  ("file: <name>.y", "<the yacc parser; leave this part out for a scanner on its own>")]),
     "oslab": ([("file", "<a short file name ending in .c, .cpp, .py or .sh, such as fork-wait.c>")],
               [("code", "<the whole program or script>")]),
+    "linux": ([], [("commands", "<the commands, one per line, each with a # comment line above it>")]),
     "sql": ([("database", "<company, university, library, or none when the script makes its own tables>"),
              ("engine", "<sqlite or postgresql>")], [("sql", "<the SQL script>")]),
     "mongo": ([("database", "<college, shop, library, or none when the script makes its own data>")],
@@ -287,14 +305,15 @@ CD_FORM = {
     "code": ([("tool", "code")], [("statements", "<the assignments, one per line>")]),
 }
 SECTIONS = {   # the section names each lab reads (other lines that look like  --- x ---  stay in the text)
-    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"},
+    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"},
     "sql": {"sql"}, "mongo": {"script"}, "spice": {"netlist"}, "netsim": {"network"},
     "cdtools": {"grammar", "regex", "statements", "input"}, "jupyter": {"markdown", "code"},
 }
 SECTION_ALIASES = {"program": "code", "source": "code", "script": "script", "query": "sql", "queries": "sql",
                    "circuit": "netlist", "json": "network", "md": "markdown", "text": "markdown", "python": "code",
                    "rules": "grammar", "expression": "regex", "string": "input", "test": "input", "code cell": "code",
-                   "markdown cell": "markdown", "assignments": "statements"}
+                   "markdown cell": "markdown", "assignments": "statements",
+                   "command": "commands", "shell": "commands", "bash": "commands", "steps": "commands"}
 WARN_USES = {   # things a lab does not have, and how to spot them in an example
     "c": [(r"#\s*include\s*<(conio|graphics|windows|dos|pthread|unistd|sys/\w+)\.h>", "includes <{0}.h>, which the C lab does not have"),
           (r"\bfork\s*\(", "calls fork(), which only the OS Lab has")],
@@ -724,6 +743,8 @@ def make_data(lab, meta, sections, warnings, tool=None):
         code = _need_text(sec.get("code") or first, "program")
         given = meta.get("file") or next((a for n, a, t in sections if n == "code" and a), None) or meta.get("name") or ""
         return {"name": _os_name(given, code, meta.get("title", "")), "text": code}
+    if lab == "linux":
+        return {"text": _need_text(sec.get("commands") or first, "commands")}
     if lab == "sql":
         return {"sql": _need_text(sec.get("sql") or first, "SQL"),
                 "needs": SQL_DATA.get(_one_line(meta.get("database") or meta.get("db"), 30).lower()),
@@ -816,6 +837,8 @@ def clean_data(lab, data):
     if lab == "oslab":
         code = text("text", "program")
         return {"name": _os_name(data.get("name"), code, ""), "text": code}
+    if lab == "linux":
+        return {"text": text("text", "commands")}
     if lab == "sql":
         needs = data.get("needs") if data.get("needs") in ("company", "university", "library") else None
         return {"sql": text("sql", "SQL"), "needs": needs, "engine": "postgres" if data.get("engine") == "postgres" else None}

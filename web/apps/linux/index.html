@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux Lab &middot; FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/foct.css">
+<link rel="stylesheet" href="/runtimes/oslab/xterm/xterm.css">
+<link rel="stylesheet" href="linux.css">
+<script type="module" src="/assets/js/foct.js"></script>
+</head>
+<body>
+<header class="foct-bar">
+  <a class="foct-home" href="/" title="Back to FoCT Virtual Labs">
+    <img src="/assets/brand/adtu-seal.png" alt="ADtU seal">
+    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
+  </a>
+  <span class="foct-crumb">/</span>
+  <span class="foct-app-title">Linux Lab</span>
+  <div class="tb">
+    <div class="menu-wrap">
+      <button class="btn btn-ghost" id="btnMenu" aria-haspopup="true" aria-expanded="false">Examples &amp; more &#9662;</button>
+      <div class="menu" id="menu" hidden>
+        <div class="menu-label" data-foct-examples>Worked examples</div>
+        <div id="examples" data-foct-examples></div>
+        <hr data-foct-examples>
+        <button data-cmd="restart">Restart the machine</button>
+        <button data-cmd="reset">Reset the machine (a new one)&hellip;</button>
+        <button data-cmd="report">Download a report of the machine (.txt)</button>
+        <button data-cmd="help">Help</button>
+        <button data-cmd="theme">Switch light / dark</button>
+      </div>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <span class="chip warn" id="chip"><span class="dot"></span><span id="chipText">Starting Linux&hellip;</span></span>
+</header>
+<main class="lab">
+  <section class="side">
+    <div class="tabbar" role="tablist" aria-label="Lab panels">
+      <button data-pane="practicals" class="on">Practicals</button>
+      <button data-pane="notes">Notes</button>
+      <button data-pane="example" id="tabExample" hidden data-foct-examples>Example</button>
+    </div>
+    <div class="pane" id="practicals"></div>
+    <div class="pane notes" id="notes" hidden>
+      <p class="intro" id="notesIntro">Your notes and answers (an explanation a practical asks for, say). They are kept in this browser.</p>
+      <textarea id="notesText" spellcheck="false" aria-label="Notes"></textarea>
+    </div>
+    <div class="pane ex" id="example" hidden data-foct-examples></div>
+  </section>
+  <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="termside">
+    <div class="notice" id="notice" hidden></div>
+    <div class="tabbar" id="termTabs" role="tablist" aria-label="Terminals">
+      <button data-term="0" class="on" title="station1.example.com (192.168.0.1), logged in as root"><span class="dot"></span>station1 &middot; root</button>
+      <button data-term="1" title="station1.example.com: a login prompt (log in as root, password foct123, or as a user you made)"><span class="dot"></span>station1 &middot; log in</button>
+      <button data-term="2" title="client.example.com (192.168.0.100), a second machine on the same network, logged in as root"><span class="dot"></span>client.example.com</button>
+    </div>
+    <div class="terms" id="terms">
+      <div class="term on" id="term0" aria-label="Terminal of station1, root"></div>
+      <div class="term" id="term1" aria-label="Terminal of station1, log in"></div>
+      <div class="term" id="term2" aria-label="Terminal of client.example.com"></div>
+      <div class="cover" id="cover" hidden><div class="box"><p id="coverText"></p><div class="btns" id="coverBtns"></div></div></div>
+    </div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="status">Loading&hellip;</span>
+  <span class="spacer"></span>
+  <span class="who">station1.example.com 192.168.0.1 &middot; client.example.com 192.168.0.100 &middot; root's password: foct123</span>
+</footer>
+<script type="module" src="linux.js"></script>
+</body>
+</html>
