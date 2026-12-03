@@ -36,10 +36,12 @@ XTERM = (("@xterm/xterm", "6.0.0"), ("@xterm/addon-fit", "0.11.0"))
 # What the OS lab needs on top of the base system: compilers, Python, a real shell, process and IPC tools, manuals.
 PACKAGES = ["bash", "procps-ng", "psmisc", "util-linux-misc", "htop", "nano", "less", "file", "strace", "gcc", "g++",
             "musl-dev", "make", "tcc", "tcc-libs", "tcc-libs-static", "tcc-dev", "python3", "python3-pycache-pyc0",
-            "man-pages", "mandoc", "ncurses-terminfo-base"]
+            "man-pages", "mandoc", "ncurses-terminfo-base",
+            "nasm", "gdb", "flex", "bison", "ltrace", "xxd"]                  # (the System Software Lab's)
 LEAVE_OUT = ("boot/", "lib/modules/", "var/cache/apk/", "usr/lib/python3.14/test/", "usr/lib/python3.14/idlelib/",
              "usr/lib/python3.14/tkinter/", "usr/lib/python3.14/turtledemo/", "usr/lib/python3.14/ensurepip/_bundled/",
              "usr/share/doc/", "usr/bin/lto-dump", "usr/libexec/gcc/i586-alpine-linux-musl/15.2.0/lto1")   # (link-time optimisation)
+LINKS = (("usr/lib/i386-linux-gnu", "."),)                           # where tcc looks for crt1.o, crti.o and crtn.o
 MODULES = ["9p", "9pnet_virtio"]                                   # with what they need, in the initramfs
 S_IFDIR, S_IFREG, S_IFLNK = 0o040000, 0o100000, 0o120000
 
@@ -246,6 +248,7 @@ exec $bb switch_root /newroot /sbin/init
 INITTAB = """# FoCT OS lab
 ::sysinit:/sbin/foct-setup
 hvc0::respawn:-/bin/bash
+hvc1::respawn:/sbin/foct-agent hvc1
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/bin/sync
 """
@@ -263,6 +266,26 @@ ln -sf /proc/self/fd/0 /dev/stdin
 ln -sf /proc/self/fd/1 /dev/stdout
 ln -sf /proc/self/fd/2 /dev/stderr
 hostname -F /etc/hostname
+for a in $(cat /proc/cmdline); do                  # a lab of its own on this Linux: foct.host=<name>
+    case "$a" in foct.host=*) hostname "${a#foct.host=}" ;; esac
+done
+"""
+
+# The lab page's own line into Linux (the second virtio console, hvc1), for the System Software Lab's "Check my work":
+# each request is "<id> <base64 script>", the answer STX "<id> <exit status> <base64 output>" ETX. The OS Lab's page
+# does not use it.
+AGENT = r"""#!/bin/bash
+tty=$1
+exec </dev/$tty >/dev/$tty 2>/dev/null
+stty raw -echo
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8
+cd /
+printf '\002ready 0 \003'
+while IFS=' ' read -r id script; do
+    out=$(printf %s "$script" | base64 -d 2>/dev/null | timeout 170 bash 2>&1)
+    rc=$?
+    printf '\002%s %d %s\003' "$id" "$rc" "$(printf %s "$out" | base64 -w 0)"
+done
 """
 
 PROFILE = r"""# FoCT OS lab
@@ -274,7 +297,7 @@ export MANPAGER=less
 export LANG=C.UTF-8
 PS1='\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
 alias ls='ls --color=auto' ll='ls -l' la='ls -la'
-[ -t 0 ] && cat /etc/motd
+if [ -t 0 ]; then [ -f "/etc/motd.$(hostname)" ] && cat "/etc/motd.$(hostname)" || cat /etc/motd; fi
 """
 
 MOTD = """FoCT OS Lab: a real Linux, running in your browser.
@@ -283,11 +306,17 @@ Your files are the editor's tabs, here in ~ (home).
   also: g++ tcc python3 make ps top htop pstree
         kill ipcs strace man (try: man 2 fork)
 """
+MOTD_SYSLAB = """FoCT System Software Lab: a real Linux, running in your browser.
+Your files are the editor's tabs, here in ~ (home).
+  gcc pass1.c -o pass1 && ./pass1 input.asm      or the Run button
+  also: tcc g++ python3 make flex bison nasm ld as ar nm objdump readelf gdb strace ltrace xxd
+"""
 
 
 def version():
     """What the build is made from: setup rebuilds the OS lab when this changes."""
-    recipe = repr((MINIROOTFS, V86, V86_COMMIT, XTERM, PACKAGES, LEAVE_OUT, MODULES, INIT, INITTAB, SETUP, PROFILE, MOTD))
+    recipe = repr((MINIROOTFS, V86, V86_COMMIT, XTERM, PACKAGES, LEAVE_OUT, MODULES, INIT, INITTAB, SETUP, PROFILE, MOTD,
+                   MOTD_SYSLAB, AGENT, LINKS))
     return "alpine-3.24.4-" + hashlib.sha256(recipe.encode()).hexdigest()[:12]
 
 
@@ -324,8 +353,11 @@ def main(out=None, downloads=None, say=None):
             tree.add_tar(t, skip)
     for path, text, mode in (("etc/inittab", INITTAB, 0o644), ("sbin/foct-setup", SETUP, 0o755),
                              ("etc/profile.d/foct.sh", PROFILE, 0o644), ("etc/motd", MOTD, 0o644),
+                             ("etc/motd.syslab", MOTD_SYSLAB, 0o644), ("sbin/foct-agent", AGENT, 0o755),
                              ("etc/hostname", "oslab\n", 0o644)):
         tree.file(path, text.encode(), mode)
+    for path, target in LINKS:
+        tree.symlink(path, target)
     fs = tree.json()
     (OUT / "linux" / "fs.json").write_text(json.dumps(fs, separators=(",", ":")), encoding="utf-8")
     for p in flat.iterdir():                                  # files no build uses any more

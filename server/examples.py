@@ -55,6 +55,7 @@ LABS = {   # the labs examples can be written for (the ids are exam_mode.LABS's)
     "lex": {"name": "Lex & Yacc", "page": "/apps/code/?lang=lex"},
     "oslab": {"name": "OS Lab", "page": "/apps/oslab/"},
     "linux": {"name": "Linux Lab", "page": "/apps/linux/"},
+    "syssoft": {"name": "System Software Lab", "page": "/apps/syssoft/"},
     "sql": {"name": "SQL", "page": "/apps/sql/"},
     "mongo": {"name": "MongoDB", "page": "/apps/mongo/"},
     "spice": {"name": "SPICE", "page": "/apps/spice/"},
@@ -182,6 +183,19 @@ ABOUT = {
         "does. Give an interactive program (fdisk, ftp) its input as a heredoc or as the lines that follow it. A line "
         "#@ client makes the commands after it run on client.example.com, and #@ station1 brings them back.",
     ],
+    "syssoft": [
+        "A real Linux (Alpine 3.24, 32-bit x86) running inside the browser, for the system software (system programming) "
+        "course. Each example is one file in the student's home folder: a C program (.c), an input file for one (.asm "
+        "with an assembly program for the student's own assembler, .obj with an object program, .txt), a NASM program "
+        "for 32-bit Linux (.asm), or a lex (.l) or yacc (.y) file.",
+        "There: gcc and tcc for C, g++, python3, flex and bison, nasm, as, ld, ar, nm, objdump, readelf, make and gdb.",
+        "The course's machines: D. M. Dhamdhere's hypothetical machine (IS: STOP 00, ADD 01, SUB 02, MULT 03, MOVER 04, "
+        "MOVEM 05, COMP 06, BC 07, DIV 08, READ 09, PRINT 10; AD: START 01, END 02, ORIGIN 03, EQU 04, LTORG 05; DL: DC 01, "
+        "DS 02; registers AREG to DREG are 1 to 4), and L. L. Beck's SIC and SIC/XE, whose object programs have H, D, R, T, "
+        "M and E records.",
+        "A C program reads its input file named on the command line (argv[1]) and prints its tables and results, so the "
+        "student can follow it. No internet, no installing packages.",
+    ],
     "sql": [
         "SQLite 3 (the default) or PostgreSQL 18, running inside the browser.",
         SQL_SAMPLES,
@@ -286,6 +300,8 @@ FORM = {
     "oslab": ([("file", "<a short file name ending in .c, .cpp, .py or .sh, such as fork-wait.c>")],
               [("code", "<the whole program or script>")]),
     "linux": ([], [("commands", "<the commands, one per line, each with a # comment line above it>")]),
+    "syssoft": ([("file", "<a short file name: .c, .asm, .obj, .l, .y or .txt, such as pass1.c>")],
+                [("code", "<the whole file>")]),
     "sql": ([("database", "<company, university, library, or none when the script makes its own tables>"),
              ("engine", "<sqlite or postgresql>")], [("sql", "<the SQL script>")]),
     "mongo": ([("database", "<college, shop, library, or none when the script makes its own data>")],
@@ -305,7 +321,7 @@ CD_FORM = {
     "code": ([("tool", "code")], [("statements", "<the assignments, one per line>")]),
 }
 SECTIONS = {   # the section names each lab reads (other lines that look like  --- x ---  stay in the text)
-    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"},
+    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"}, "syssoft": {"code"},
     "sql": {"sql"}, "mongo": {"script"}, "spice": {"netlist"}, "netsim": {"network"},
     "cdtools": {"grammar", "regex", "statements", "input"}, "jupyter": {"markdown", "code"},
 }
@@ -745,6 +761,10 @@ def make_data(lab, meta, sections, warnings, tool=None):
         return {"name": _os_name(given, code, meta.get("title", "")), "text": code}
     if lab == "linux":
         return {"text": _need_text(sec.get("commands") or first, "commands")}
+    if lab == "syssoft":
+        code = _need_text(sec.get("code") or first, "file")
+        given = meta.get("file") or next((a for n, a, t in sections if n == "code" and a), None) or meta.get("name") or ""
+        return {"name": _ss_name(given, code, meta.get("title", "")), "text": code}
     if lab == "sql":
         return {"sql": _need_text(sec.get("sql") or first, "SQL"),
                 "needs": SQL_DATA.get(_one_line(meta.get("database") or meta.get("db"), 30).lower()),
@@ -800,6 +820,27 @@ def _os_name(name, code, title):
     return f"{_slug(stem or title or 'example', 30)}.{ext}"
 
 
+def _ss_name(name, code, title):
+    """A System Software Lab example's file name: its own, or one from what the file holds."""
+    name = str(name or "").strip().strip("`'\"")
+    if re.fullmatch(r"[A-Za-z0-9][\w.-]{0,38}\.(c|h|cpp|py|sh|asm|obj|l|y|txt)|[Mm]akefile", name):
+        return name
+    if re.search(r"(?m)^\s*(section|global|segment)\s|\bint\s+0x80\b", code):
+        ext = "asm"
+    elif re.search(r"(?m)^%%\s*$", code):
+        ext = "y" if re.search(r"(?m)^%(token|left|right|union|start)\b", code) else "l"
+    elif re.search(r"#\s*include\b", code):
+        ext = "c"
+    elif re.search(r"(?mi)^\s*\S*\s*(START|MACRO)\b", code):
+        ext = "asm"
+    elif re.search(r"(?m)^H\^?", code) and re.search(r"(?m)^T\^?[0-9A-Fa-f]{6}", code):
+        ext = "obj"
+    else:
+        ext = "txt"
+    stem = re.sub(r"\.\w+$", "", name.lower()) if name else ""
+    return f"{_slug(stem or title or 'example', 30)}.{ext}"
+
+
 def clean_files(files, warnings=None):
     out = {}
     for fname, text in list(files.items())[:6]:
@@ -839,6 +880,9 @@ def clean_data(lab, data):
         return {"name": _os_name(data.get("name"), code, ""), "text": code}
     if lab == "linux":
         return {"text": text("text", "commands")}
+    if lab == "syssoft":
+        code = text("text", "file")
+        return {"name": _ss_name(data.get("name"), code, ""), "text": code}
     if lab == "sql":
         needs = data.get("needs") if data.get("needs") in ("company", "university", "library") else None
         return {"sql": text("sql", "SQL"), "needs": needs, "engine": "postgres" if data.get("engine") == "postgres" else None}
@@ -1292,6 +1336,8 @@ class Examples:
             try:
                 if lab == "oslab":                         # a file name from the experiment's title
                     row["data"]["name"] = _os_name("", row["data"]["text"], re.sub(r"^\d+\.\s*", "", row["title"]))
+                if lab == "syssoft":
+                    row["data"]["name"] = _ss_name("", row["data"]["text"], re.sub(r"^\d+\.\s*", "", row["title"]))
                 data = clean_data(lab, row["data"])
                 lab_checks(lab, data, warnings)
                 if lab in ("c", "cpp", "java", "python", "jupyter"):
