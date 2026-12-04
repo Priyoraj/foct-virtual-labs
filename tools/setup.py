@@ -1033,6 +1033,50 @@ def setup_linuxlab():
     make_linuxlab.main(out=dest, downloads=CACHE / "oslab", say=log)
 
 
+
+# The 8086 Lab's DOS machine: FreeDOS 1.3 packages (GPL and other free licences), pinned by SHA-256. The page builds
+# the boot floppy from these files itself (web/apps/i8086/dos.js); this step only fetches and unpacks them.
+FREEDOS_REPO = "https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3"
+DOS_PACKAGES = {   # package: (sha256, {file in the zip: name in web/runtimes/dos})
+    "base/kernel.zip": ("1efdba830a473891bf4c5c81e1858d86c247a0c2a03f00d69b5f40969c442905",
+                        {"BIN/KERNL86.SYS": "KERNEL.SYS", "DOC/KERNEL/COPYING": "LICENSE-KERNEL.TXT"}),
+    "base/freecom.zip": ("25fef0309e94e87b88b634452b780bd2821fb6d94b0d0e149ad97633ea7d6be7",
+                         {"BIN/COMMAND.COM": "COMMAND.COM", "BIN/FREECOM/LICENSE.TXT": "LICENSE-FREECOM.TXT"}),
+    "base/debug.zip": ("ea5f187e25fdc1b21c9fb51c793b2d4e698ef92493eb269fbefb68e3af026a80",
+                       {"BIN/DEBUG.COM": "DEBUG.COM", "DOC/DEBUG/README.TXT": "README-DEBUG.TXT", "APPINFO/DEBUG.LSM": "DEBUG.LSM"}),
+    "base/edit.zip": ("582729981a967493f59f38b7d4464c1b1a6caa25f71c0a2fbf6dd9e3b782037b",
+                      {"BIN/EDIT.EXE": "EDIT.EXE", "BIN/EDIT.HLP": "EDIT.HLP", "DOC/EDIT/COPYING": "LICENSE-EDIT.TXT"}),
+    "base/exe2bin.zip": ("ad2acd4e59ffd12ec7ddabb1013ecbd5f1344c2b1bb233b972e7aed174e0c405",
+                         {"BIN/EXE2BIN.COM": "EXE2BIN.COM", "DOC/EXE2BIN/LICENSE.TXT": "LICENSE-EXE2BIN.TXT"}),
+    "devel/jwasm.zip": ("f5dc3a994a0757230e49f564c0a3377257a63de8234c916d00d45f5b043c572e",
+                        {"DEVEL/JWASM/JWASMR.EXE": "JWASMR.EXE", "DEVEL/JWASM/LICENSE.TXT": "LICENSE-JWASM.TXT", "DEVEL/JWASM/README.TXT": "README-JWASM.TXT"}),
+}
+
+
+def setup_dos8086():
+    """FreeDOS's 8086 kernel and shell, JWasm (a MASM-compatible assembler), DEBUG, EDIT and EXE2BIN for the
+    8086 Lab's DOS machine. It runs in the OS Lab's v86 emulator (step oslab)."""
+    dest = WEB / "runtimes" / "dos"
+    version = "freedos-1.3+jwasm-2.18"
+    if is_done(dest, version):
+        return log("  already installed")
+    fresh_dir(dest)
+    sources = []
+    for pkg, (sha, files) in DOS_PACKAGES.items():
+        arc = download(f"{FREEDOS_REPO}/{pkg}", "freedos-" + pkg.replace("/", "-"))
+        got = hashlib.sha256(arc.read_bytes()).hexdigest()
+        if got != sha:
+            arc.unlink()
+            raise RuntimeError(f"{arc.name}: checksum mismatch; run setup again")
+        with zipfile.ZipFile(arc) as zf:
+            for inner, name in files.items():
+                (dest / name).write_bytes(zf.read(inner))
+        sources.append(f"  {FREEDOS_REPO}/{pkg} (the package holds its source code too)")
+    (dest / "SOURCES.TXT").write_text(
+        "These programs come unchanged from the FreeDOS 1.3 package repository; each package's licence is in the\n"
+        "LICENSE-*.TXT files here. The packages, with their source code, are at:\n" + "\n".join(sources) + "\n", encoding="utf-8")
+    mark_done(dest, version)
+
 STEPS = {
     "monaco": ("Code editor (Monaco)", setup_monaco),
     "clang": ("C / C++ compiler (Clang -> WebAssembly)", setup_clang),
@@ -1048,6 +1092,7 @@ STEPS = {
     "wiregasm": ("Wireshark packet dissection for the Packet Analyzer (Wiregasm)", setup_wiregasm),
     "oslab": ("OS Lab: Linux (Alpine) in the browser with the v86 emulator", setup_oslab),
     "linuxlab": ("Linux Lab: a Red Hat style Linux server in the browser (needs oslab)", setup_linuxlab),
+    "dos8086": ("8086 Lab's DOS machine: FreeDOS, JWasm (MASM), DEBUG and EDIT (needs oslab)", setup_dos8086),
     "spice": ("SPICE circuit simulator (ngspice)", setup_spice),
     "circuit": ("Circuit simulator (Falstad CircuitJS)", setup_circuit),
     "drawio": ("Diagrams (draw.io)", setup_drawio),

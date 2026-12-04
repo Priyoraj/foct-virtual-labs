@@ -24,7 +24,8 @@ Students open one address on the lab network and get:
 | **Wireshark** | ✅ Analysis (no live capture) | *Packet Analyzer*: **Wireshark 4.6's own dissectors** compiled to WebAssembly ([Wiregasm](https://github.com/good-tools/wiregasm), 20 MB compressed, in a worker). Opens `.pcap`/`.pcapng` captures and shows them as Wireshark does: display filters checked and completed as you type, packet list with Wireshark's colours, protocol tree linked to the bytes, TCP reassembly and expert notes, *Follow stream* (TCP, UDP, HTTP), conversations, endpoints and HTTP objects, and *Save shown packets* as a new capture. Six example captures with questions (ARP and ping, DNS and HTTP, a TCP retransmission, DHCP, an FTP password in clear text, TLS 1.3), made by `tools/make_captures.py`. A browser cannot capture live traffic: that needs Wireshark on the PC. Captures come from files, the examples, or the Network Simulator (in an exam, the examples only when the teacher allows them). |
 | **Operating systems** | ✅ Full | *OS Lab*: a real Linux (Alpine 3.24, 32-bit) running in the browser in the [v86](https://github.com/copy/v86) PC emulator (WebAssembly), with an editor beside the terminal. gcc 15, g++, tcc, Python 3.14 and bash, with flex, bison, nasm, binutils and gdb: `fork`/`exec`/`wait`, zombies and orphans, file system calls, pipes, System V shared memory and message queues, signals, pthreads with mutexes and semaphores, and Python threads and `multiprocessing`; `ps`, `top`, `htop`, `pstree`, `kill`, `ipcs`, `strace` and man pages. The editor's tabs are the files of Linux's home folder, both ways. The first start on a PC boots Linux (about 15 s) and keeps a snapshot in the browser; later starts take under a second. The emulated PC has one CPU (a race condition needs a little work between reading and writing to show), and gcc takes about 7 s per compile (tcc is instant). Linux fetches its files from the lab server as it first reads them: a first visit downloads about 35 MB. |
 | **Linux administration** | ✅ Built for FoCT | *Linux Lab*: a Linux server of the student's own, `station1.example.com`, laid out like Red Hat Enterprise Linux 5/6 (Alpine 3.24 underneath: SysV `init` with runlevels, `/etc/rc.d`, `service`, `chkconfig`, `/etc/sysconfig/network-scripts`, and `rpm` with its database and a CD of packages to install), and a second machine, `client.example.com`, on the same network, both in v86 in the browser. Three terminals (root, a login prompt, the client). The 22 practicals of the Linux Administration course (23BCSI321R), each with a hint, a worked solution and **Check my work**, which looks at the machine itself: the users and their passwords, ACLs, the firewall seen from the client, an FTP upload, a DHCP lease, an autofs mount on the client, `dd` against the quota. Users and groups, password ageing, permissions and ACLs, cron and at, network aliases, iptables, vsftpd, NFS and autofs, DHCP, BIND, Apache, Samba, Postfix, ssh/scp/rsync, sudo, and partitions, RAID 1, LVM and quotas on a blank second disk, plus 13 more worked examples (filters, jobs, backups, kernel modules, inodes, system calls ...). The machine, disks included, is kept in the browser: it is as the student left it, and survives `reboot`. The first start on a PC takes about 35 s, later ones a few seconds (a kept machine or a reboot about 20 s). Not there: X, SELinux enforcement (its commands work on the setting), NIS, printing, `yum`. `tools/make_linuxlab.py` builds it. |
-| **System software (system programming)** | ✅ Built for FoCT | *System Software Lab*: the system software / system programming lab on the OS Lab's Linux, with an editor, the terminal and 19 practicals, each with sample input, a hint, a worked solution and **Check my work**, which builds the student's program in the machine and runs it on inputs they have not seen, then compares what it prints with reference implementations (the layout of the tables is up to the student): a symbol table; Pass I and Pass II of a two-pass assembler for Dhamdhere's hypothetical machine (SYMTAB, LITTAB, POOLTAB, intermediate code, machine code); a two-pass macro processor (MNT, MDT, PNTAB, KPDTAB, APTAB); Beck's SIC assembler in two passes and in one; absolute, relocating and linking loaders; a lexical analyser; a lex and yacc calculator; x86 assembly with NASM; static and shared libraries; make; gdb; C preprocessor macros; a line editor. *Tools* work out the right answer for any input: both assemblers (SIC and SIC/XE with literals, BASE, EQU, ORG and control sections; Beck's COPY examples come out byte for byte as printed), the macro processor, the three loaders and a SIC/XE machine that runs a loaded program step by step with input and output devices. In an exam: tasks only, and files of the exam's own. Not there: 8086 and MASM (a microprocessor lab), device drivers. |
+| **System software (system programming)** | ✅ Built for FoCT | *System Software Lab*: the system software / system programming lab on the OS Lab's Linux, with an editor, the terminal and 19 practicals, each with sample input, a hint, a worked solution and **Check my work**, which builds the student's program in the machine and runs it on inputs they have not seen, then compares what it prints with reference implementations (the layout of the tables is up to the student): a symbol table; Pass I and Pass II of a two-pass assembler for Dhamdhere's hypothetical machine (SYMTAB, LITTAB, POOLTAB, intermediate code, machine code); a two-pass macro processor (MNT, MDT, PNTAB, KPDTAB, APTAB); Beck's SIC assembler in two passes and in one; absolute, relocating and linking loaders; a lexical analyser; a lex and yacc calculator; x86 assembly with NASM; static and shared libraries; make; gdb; C preprocessor macros; a line editor. *Tools* work out the right answer for any input: both assemblers (SIC and SIC/XE with literals, BASE, EQU, ORG and control sections; Beck's COPY examples come out byte for byte as printed), the macro processor, the three loaders and a SIC/XE machine that runs a loaded program step by step with input and output devices. In an exam: tasks only, and files of the exam's own. Not there: device drivers (8086 and MASM: the 8086 Microprocessor Lab). |
+| **8086 microprocessor** | ✅ Built for FoCT | *8086 Microprocessor Lab*: a simulated 8086 that shows what it does, for MASM / TASM programs (an assembler of its own: segments and `.MODEL`, macros, `PROC`, `DUP`, the listing with each line's address and machine code for the lab record, and messages that say what the 8086 cannot do and what to write instead). Run at any speed from one instruction a second to faster than a real 8086 (with the 8086's own clock counts), step, step over, **step back**, breakpoints. The registers and flags light up when they change, the next instruction is explained and the last one taken apart (effective and physical address, memory, ALU, flags), the stack, the variables (byte arrays as bars), a hex dump, the program's screen and keyboard (INT 21H, INT 10H text and mode 13H graphics, INT 16H), every I/O access, DEBUG's commands, and **Inside the 8086**: each instruction animated through the BIU and the EU. A **trainer kit** (hex keypad and display: EB, EW, ER, GO, SS, IB, OB) on the same machine, and the interfacing **boards**: two 8255s with LEDs and switches, a multiplexed 7-segment display, a stepper motor, traffic lights, a DAC with an oscilloscope, an ADC 0809 with knobs, a 4x4 keypad and a 16x2 LCD, plus the 8253 (OUT waveforms, a speaker), the 8259 (IR buttons), the 8279 and the 8251 (a terminal and the TxD waveform). A **DOS machine**: FreeDOS 1.3 in v86 with JWasm as MASM / TASM, LINK and ML, DEBUG, EDIT and EXE2BIN; the tabs are its C: drive, and its programs drive the same boards. 39 practicals (arithmetic, arrays and strings, code conversion, recursion, DOS and BIOS, interfacing), each with a start file, a hint, a worked solution and **Check my work**, which runs the program on data of its own and looks at memory, the screen or the boards. Not there: an 8087, single-stepping inside the DOS machine (v86 has no trap flag: the simulator steps the same program). |
 | **Office suite** | ✅ (heavier) | ONLYOFFICE editors compiled for the browser ([ranuts/document](https://github.com/ranuts/document)): Word/Excel/PowerPoint `.docx/.xlsx/.pptx`, save as PDF. English UI, open fonts metric-compatible with Arial, Times New Roman, Courier New, Calibri and Cambria. Works in Edge, Chrome and Firefox. New files use Calibri, and new documents are A4 with 2.54 cm margins; the original build swapped Calibri for the Chinese font DengXian, which Windows outside China lacks. The original build reported every document opened to 360's servers (which editor, the file type, load times and a browser ID; not the contents or file names) and fetched missing fonts from there; setup switches both off, so Office talks only to the lab server. Needs 4 GB+ RAM on the PC. |
 
 **Student files are never stored on the server.** Every app saves to and opens from the
@@ -37,8 +38,9 @@ then sent to the server for the teacher.
 
 **[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has the labs
 that work without a lab server: C, C++, Java (basic mode), Python, SQL, MongoDB, Lex & Yacc, the
-Compiler Design Tools, the Network Simulator, the Packet Analyzer and the SPICE Simulator. Jupyter,
-Office, draw.io, the circuit simulator, the OS, Linux and System Software Labs, full Java 21 and exam mode are left out: exam mode needs the
+Compiler Design Tools, the Network Simulator, the Packet Analyzer, the SPICE Simulator and the 8086
+Microprocessor Lab (its simulator and trainer kit). Jupyter,
+Office, draw.io, the circuit simulator, the OS, Linux and System Software Labs, the 8086 Lab's DOS machine, full Java 21 and exam mode are left out: exam mode needs the
 lab server, full Java 21 needs a secure (cross-origin isolated) site, and the rest would push the demo
 past GitHub Pages' 1 GB limit. Their cards on the demo's home page say so.
 
@@ -227,7 +229,7 @@ they appear in the lab's examples menu under **From your teacher**, on every PC.
    `.end`, warnings for things the lab does not have. **Try in the lab** opens an example on the
    server PC only; **Add** gives it to everyone (pages already open show it after a reload).
 
-Examples can be added to C, C++, Java, the Python IDE, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, SQL, MongoDB, SPICE,
+Examples can be added to C, C++, Java, the Python IDE, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab, SQL, MongoDB, SPICE,
 the network simulator, the compiler design tools (grammars, operator grammars, regular expressions,
 intermediate code) and Jupyter (notebooks, in an **Examples** folder). The circuit simulator,
 draw.io, the Packet Analyzer and Office keep only their own examples: an AI cannot reliably write
@@ -310,6 +312,8 @@ server PC by itself:
 * **The System Software Lab**: the student starts the exam with files of the exam's own (their practice files are put
   aside, and come back when the exam ends), without hints, checks, worked solutions or tools. Each file arrives as
   `System Software/<name>`.
+* **The 8086 Lab**: the same: files of the exam's own (each tab arrives as `8086 Lab/<name>`), the tasks without
+  hints, checks or worked solutions. Work done in the DOS machine's EDIT is in the tabs too.
 * **The Linux Lab**: each student gets a new machine for the exam, without hints, checks or worked
   solutions. Their written answers (`Linux Lab/answers.txt`), a report of the machine
   (`machine-report.txt`: users and groups, password ageing, network, disks, RAID and LVM, services,
@@ -322,7 +326,7 @@ server PC by itself:
 
 **Several questions:** students write each answer in a tab of its own: **+** above the editor (or
 Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, SQL, MongoDB,
-SPICE, the OS Lab and the System Software Lab. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
+SPICE, the OS Lab, the System Software Lab and the 8086 Lab. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
 `OS Lab/q3.c` ...), and the tabs come back as tabs when a student signs in again. **Run** runs the
 open tab; in C, C++ and Java each tab can have its own `main`. In Jupyter: one notebook with a
 heading cell per question. Putting the file names in the question paper ("save Q2 as q2.c") makes
@@ -353,7 +357,7 @@ marking easier.
     their folder, so nothing they sent is ever replaced. The control page notes it, under the
     student's details.
   * Their lab work goes back into the labs: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE,
-    NetSim, the OS Lab, the Linux Lab and the System Software Lab, each lab only if it has nothing in that browser, so newer work there is never
+    NetSim, the OS Lab, the Linux Lab, the System Software Lab and the 8086 Lab, each lab only if it has nothing in that browser, so newer work there is never
     replaced. The student sees "Welcome back ... Your earlier work is back in: C, Java".
   * Jupyter notebooks and saved or handed-in files stay in that folder; the student does not get
     them back.
@@ -631,6 +635,9 @@ web/apps/linux/            Linux Lab (machine.js: the machine, its snapshots and
                            checks.txt with each practical's hint and check, examples.js with the solutions)
 web/apps/syssoft/          System Software Lab (on the OS Lab's Linux; tools.js: the reference assemblers, macro processor,
                            loaders and SIC/XE machine; checks.js runs a student's program through /sbin/foct-agent)
+web/apps/i8086/            8086 Microprocessor Lab (cpu.js the 8086, asm.js the MASM assembler, disasm.js, machine.js the
+                           BIOS and DOS services, devices.js the chips and boards; views.js, inside.js, boards.js, debug.js
+                           and kit.js on screen; dos.js the DOS machine: it builds the boot floppy and the C: drive itself)
 web/assets/js/tabs.js      file tabs over one editor (SQL, MongoDB, SPICE, OS Lab)
 web/assets/js/pcap.js      writes pcap files (NetSim) and cuts packets out of pcap/pcapng files (Packet Analyzer)
 web/apps/sql/              SQL Lab (SQLite and PostgreSQL workers, sample databases)
@@ -643,7 +650,7 @@ web/apps/circuit/          Falstad CircuitJS        (generated)
 web/apps/notebook/         JupyterLite build        (generated)
 web/apps/drawio/           draw.io                  (generated)
 web/apps/office/           office suite             (generated)
-web/runtimes/              pyodide, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm, oslab, linuxlab (generated)
+web/runtimes/              pyodide, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm, oslab, linuxlab, dos (generated)
 web/vendor/monaco/         code editor              (generated)
 ```
 
@@ -682,7 +689,7 @@ To move the lab to another server, copy the whole folder (after setup) — no in
 
 ## Licences
 
-FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, OS Lab, Linux Lab, System Software Lab, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
+FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, OS Lab, Linux Lab, System Software Lab, 8086 Microprocessor Lab, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
 It is released under the [MIT License](LICENSE). The MIT License covers this code only.
 
 Third-party components keep their licences: Pyodide (MPL-2.0), JupyterLite/JupyterLab

@@ -270,7 +270,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ADMIN = { "Content-Type": "application/json", "X-FoCT-Admin": "1" };
-const GROUPS = [["Programming", ["c", "cpp", "java", "python", "lex"]], ["Systems and networks", ["oslab", "linux", "syssoft", "netsim"]],
+const GROUPS = [["Programming", ["c", "cpp", "java", "python", "lex"]], ["Systems and networks", ["oslab", "linux", "syssoft", "i8086", "netsim"]],
                 ["Databases", ["sql", "mongo"]], ["Electronics", ["spice"]], ["Compiler design", ["cdtools"]], ["Data science", ["jupyter"]]];
 const SQL_DB = { company: "Company (EMP, DEPT, SALGRADE)", university: "University", library: "Library" };
 const SOURCE = { chat: "AI chat", gemini: "Gemini", file: "a file", manual: "the lab manual" };
@@ -529,7 +529,7 @@ $("listModels").onclick = async () => {
 function preview(lab, d) {
   const pre = (t, cls = "") => `<pre class="${cls}">${esc(t)}</pre>`;
   if (lab === "lex") return Object.entries(d.files).map(([n, t]) => `<div class="file">${esc(n)}</div>${pre(t)}`).join("");
-  if (lab === "oslab" || lab === "syssoft") return `<div class="file">${esc(d.name)}</div>${pre(d.text)}`;
+  if (lab === "oslab" || lab === "syssoft" || lab === "i8086") return `<div class="file">${esc(d.name)}</div>${pre(d.text)}`;
   if (lab === "linux") return pre(d.text);
   if (lab === "sql") return `<div class="muted small">Database: ${esc(SQL_DB[d.needs] || "its own tables")} &middot; ${d.engine === "postgres" ? "PostgreSQL" : "SQLite"}</div>${pre(d.sql)}`;
   if (lab === "mongo") return `<div class="muted small">Database: ${esc(d.needs || "its own")}</div>${pre(d.code)}`;
@@ -605,7 +605,7 @@ $("addChosen").onclick = async () => {
 };
 
 // ------------------------------------------------------------ what students see
-const ORDER = ["c", "cpp", "java", "python", "lex", "oslab", "linux", "syssoft", "sql", "mongo", "spice", "netsim", "cdtools", "jupyter", "circuit", "drawio", "packets"];
+const ORDER = ["c", "cpp", "java", "python", "lex", "oslab", "linux", "syssoft", "i8086", "sql", "mongo", "spice", "netsim", "cdtools", "jupyter", "circuit", "drawio", "packets"];
 const WHOLE_WORD = { circuit: "ready-made circuits", drawio: "diagram templates" };
 const openLabs = new Set();
 async function setVis(ops, done) {

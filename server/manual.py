@@ -1373,6 +1373,8 @@ def _data_for(lab, e, code, warnings):
         return {"text": "\n".join(c.rstrip() for c in code)}
     if lab == "syssoft":
         return {"name": "", "text": longest}
+    if lab == "i8086":
+        return {"name": "", "text": longest}
     if lab == "sql":
         sql = "\n".join(code)
         if ORACLE.search(sql):

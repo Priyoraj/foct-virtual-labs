@@ -56,6 +56,7 @@ LABS = {   # the labs examples can be written for (the ids are exam_mode.LABS's)
     "oslab": {"name": "OS Lab", "page": "/apps/oslab/"},
     "linux": {"name": "Linux Lab", "page": "/apps/linux/"},
     "syssoft": {"name": "System Software Lab", "page": "/apps/syssoft/"},
+    "i8086": {"name": "8086 Microprocessor Lab", "page": "/apps/i8086/"},
     "sql": {"name": "SQL", "page": "/apps/sql/"},
     "mongo": {"name": "MongoDB", "page": "/apps/mongo/"},
     "spice": {"name": "SPICE", "page": "/apps/spice/"},
@@ -196,6 +197,25 @@ ABOUT = {
         "A C program reads its input file named on the command line (argv[1]) and prints its tables and results, so the "
         "student can follow it. No internet, no installing packages.",
     ],
+    "i8086": [
+        "A simulated Intel 8086 in the browser, for the microprocessor lab, and a DOS machine (FreeDOS) with MASM "
+        "(JWasm), LINK and DEBUG. Each example is one MASM / TASM program (.ASM) that assembles with MASM 6 or TASM.",
+        "A DOS program: .MODEL SMALL, .STACK 100H, .DATA with the variables, .CODE with MAIN PROC, MOV AX, @DATA / "
+        "MOV DS, AX first and MOV AH, 4CH / INT 21H at the end, END MAIN. 8086 instructions only (no 80186 or later: "
+        "no PUSH of a number, no shift by a number other than 1 or CL, no IMUL with more than one operand). Ports above "
+        "255 are used through DX (MOV DX, port / OUT DX, AL). Hexadecimal numbers end with H and start with a digit "
+        "(0FFH). The services are INT 21H (console, strings, files, time), INT 10H (text, and graphics mode 13H) and "
+        "INT 16H.",
+        "The trainer kit's chips are at these I/O ports: 8255 PPI-1 port A 0FFE0H, B 0FFE2H, C 0FFE4H, control 0FFE6H; "
+        "8255 PPI-2 at 0FFF0H, 0FFF2H, 0FFF4H, 0FFF6H; 8253 counters 0FFC0H, 0FFC2H, 0FFC4H, control 0FFC6H (clock "
+        "1.5 MHz); 8259 0FFC8H (A0 = 0) and 0FFCAH (A0 = 1); 8279 data 0FFD0H, command 0FFD2H; 8251 data 0FFD8H, "
+        "control 0FFDAH. The boards on the 8255s: LEDs on port A and switches on port B; a 4-digit 7-segment display "
+        "(segments on port A, bit 0 = a ... bit 6 = g, 1 = on; digits on PC0-PC3, one at a time); a stepper motor "
+        "(coils A-D on PA0-PA3); traffic lights; a DAC (port A) with an oscilloscope; an ADC 0809 (data on port A, "
+        "channel on PC0-PC2, ALE and START on PC3, EOC on PC7); a 4x4 keypad (rows PC4-PC7, columns PC0-PC3); a 16x2 "
+        "LCD (data on port A, RS PB0, R/W PB1, E PB2). The CPU runs at 5 MHz: a LOOP takes 17 clocks.",
+        "Comment the program line by line, in the style of a lab record.",
+    ],
     "sql": [
         "SQLite 3 (the default) or PostgreSQL 18, running inside the browser.",
         SQL_SAMPLES,
@@ -302,6 +322,8 @@ FORM = {
     "linux": ([], [("commands", "<the commands, one per line, each with a # comment line above it>")]),
     "syssoft": ([("file", "<a short file name: .c, .asm, .obj, .l, .y or .txt, such as pass1.c>")],
                 [("code", "<the whole file>")]),
+    "i8086": ([("file", "<a DOS file name of at most 8 letters ending in .ASM, such as SORT.ASM>")],
+              [("code", "<the whole program>")]),
     "sql": ([("database", "<company, university, library, or none when the script makes its own tables>"),
              ("engine", "<sqlite or postgresql>")], [("sql", "<the SQL script>")]),
     "mongo": ([("database", "<college, shop, library, or none when the script makes its own data>")],
@@ -321,7 +343,7 @@ CD_FORM = {
     "code": ([("tool", "code")], [("statements", "<the assignments, one per line>")]),
 }
 SECTIONS = {   # the section names each lab reads (other lines that look like  --- x ---  stay in the text)
-    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"}, "syssoft": {"code"},
+    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"}, "syssoft": {"code"}, "i8086": {"code"},
     "sql": {"sql"}, "mongo": {"script"}, "spice": {"netlist"}, "netsim": {"network"},
     "cdtools": {"grammar", "regex", "statements", "input"}, "jupyter": {"markdown", "code"},
 }
@@ -765,6 +787,10 @@ def make_data(lab, meta, sections, warnings, tool=None):
         code = _need_text(sec.get("code") or first, "file")
         given = meta.get("file") or next((a for n, a, t in sections if n == "code" and a), None) or meta.get("name") or ""
         return {"name": _ss_name(given, code, meta.get("title", "")), "text": code}
+    if lab == "i8086":
+        code = _need_text(sec.get("code") or first, "program")
+        given = meta.get("file") or next((a for n, a, t in sections if n == "code" and a), None) or meta.get("name") or ""
+        return {"name": _asm_name(given, meta.get("title", "")), "text": code}
     if lab == "sql":
         return {"sql": _need_text(sec.get("sql") or first, "SQL"),
                 "needs": SQL_DATA.get(_one_line(meta.get("database") or meta.get("db"), 30).lower()),
@@ -841,6 +867,20 @@ def _ss_name(name, code, title):
     return f"{_slug(stem or title or 'example', 30)}.{ext}"
 
 
+ASM_SMALL = {"THE", "A", "AN", "OF", "IN", "TO", "AND", "WITH", "FROM", "ON", "FOR", "USING", "WRITE", "PROGRAM", "ALP",
+             "ASSEMBLY", "LANGUAGE", "8086", "MASM", "TWO", "GIVEN", "FIND", "OUT"}
+
+
+def _asm_name(name, title):
+    """An 8086 Lab example's file name: a DOS name (8 letters at most) ending in .ASM, from the name the example
+    gives or the first word of its title that says what it does ("Write an ALP to sort an array" -> SORT.ASM)."""
+    name = re.sub(r"\.ASM$", "", str(name or "").strip().strip("`'\"").upper())
+    if re.fullmatch(r"[A-Z0-9_]{1,8}", name):
+        return f"{name}.ASM"
+    words = [w for w in re.findall(r"[A-Z][A-Z0-9]*", (name or str(title or "")).upper()) if w not in ASM_SMALL]
+    return f"{(words[0] if words else 'EXAMPLE')[:8]}.ASM"
+
+
 def clean_files(files, warnings=None):
     out = {}
     for fname, text in list(files.items())[:6]:
@@ -883,6 +923,8 @@ def clean_data(lab, data):
     if lab == "syssoft":
         code = text("text", "file")
         return {"name": _ss_name(data.get("name"), code, ""), "text": code}
+    if lab == "i8086":
+        return {"name": _asm_name(data.get("name"), ""), "text": text("text", "program")}
     if lab == "sql":
         needs = data.get("needs") if data.get("needs") in ("company", "university", "library") else None
         return {"sql": text("sql", "SQL"), "needs": needs, "engine": "postgres" if data.get("engine") == "postgres" else None}
@@ -926,6 +968,12 @@ def lab_checks(lab, data, warnings):
                 _code_uses("jupyter", c["source"], warnings)
     if lab == "oslab" and data["name"].endswith((".c", ".cpp")) and not re.search(r"\bmain\s*\(", data["text"]):
         warnings.append("It has no main() function.")
+    if lab == "i8086":
+        t = data["text"]
+        if re.search(r"(?im)^\s*(\.model|\w+\s+segment)\b", t) and not re.search(r"(?im)^\s*end\b", t):
+            warnings.append("It has no END line.")
+        if re.search(r"(?im)\b(e[abcd]x|e[sd]i|e[sb]p|movzx|movsx|pusha|popa)\b", t):
+            warnings.append("It uses 80386 registers or instructions: the 8086 has 16-bit registers only.")
     if lab == "netsim" and not data["data"]["links"]:
         warnings.append("Its network has no cables.")
 
@@ -1338,6 +1386,8 @@ class Examples:
                     row["data"]["name"] = _os_name("", row["data"]["text"], re.sub(r"^\d+\.\s*", "", row["title"]))
                 if lab == "syssoft":
                     row["data"]["name"] = _ss_name("", row["data"]["text"], re.sub(r"^\d+\.\s*", "", row["title"]))
+                if lab == "i8086":
+                    row["data"]["name"] = _asm_name("", re.sub(r"^\d+\.\s*", "", row["title"]))
                 data = clean_data(lab, row["data"])
                 lab_checks(lab, data, warnings)
                 if lab in ("c", "cpp", "java", "python", "jupyter"):

@@ -78,7 +78,7 @@
       const l = new URLSearchParams(search || "").get("lang");
       return CODE_LABS.includes(l) ? l : "c";
     }
-    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|linux|syssoft|drawio|office)\//.exec(pathname);
+    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|linux|syssoft|i8086|drawio|office)\//.exec(pathname);
     return m ? (m[1] === "notebook" ? "jupyter" : m[1]) : null;
   }
   const PAGE_LAB = labOf(location.pathname, location.search);
@@ -336,7 +336,8 @@
   // The SQL, MongoDB, SPICE and OS labs keep their files in tabs as well (assets/js/tabs.js): one file per tab. The
   // Linux Lab keeps an exam's work the same way: the answers, a report of the machine and the terminals' text.
   const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE", "foct.oslab.tabs": "OS Lab",
-                   "foct.linux.tabs": "Linux Lab", "foct.syssoft.tabs": "System Software" };
+                   "foct.linux.tabs": "Linux Lab", "foct.syssoft.tabs": "System Software",
+                   "foct.i8086.tabs": "8086 Lab" };
   // Their single script from before they had tabs, until the lab is opened again and moves it into a tab.
   const TEXT = { "foct.sql.draft": ["SQL", "query.sql"], "foct.mongo.draft": ["MongoDB", "script.js"],
                  "foct.spice.draft": ["SPICE", "circuit.cir"] };

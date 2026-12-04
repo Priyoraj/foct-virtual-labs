@@ -25,6 +25,7 @@ FILES = {
     "apps/oslab/examples.js": [("oslab", "EXAMPLES", [], "title", "")],
     "apps/linux/examples.js": [("linux", "EXAMPLES", [], "title", "")],
     "apps/syssoft/examples.js": [("syssoft", "EXAMPLES", [], "title", "")],
+    "apps/i8086/examples.js": [("i8086", "EXAMPLES", [], "title", "")],
     "apps/sql/examples.js": [("sql", "EXAMPLES", [], "key", "")],
     "apps/mongo/examples.js": [("mongo", "FOCT_MONGO_EXAMPLES", [], "title", "")],
     "apps/spice/examples.js": [("spice", "EXAMPLES", [], "key", "")],
