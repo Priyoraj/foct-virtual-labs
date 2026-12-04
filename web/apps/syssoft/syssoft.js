@@ -375,9 +375,8 @@ const doneMarks = () => store.get(DONE_KEY, {}) || {};
 function renderPracticals() {
   const box = $("practicals"), done = doneMarks(), exam = inExam();
   if (!current) {
-    let html = `<p class="intro">Practicals from the system software (system programming) labs of SPPU, Mumbai, GTU, Anna
-      University, KTU, VTU and Delhi University, and the systems labs of the IITs. Open one: <b>Sample input</b> adds its
-      input files to your tabs, <b>Run</b> builds and runs the open file${exam ? "" : ", and <b>Check my work</b> tries your program on inputs you have not seen"}.</p>`;
+    let html = `<p class="intro">The practicals of the system software (system programming) lab. Open one: <b>Sample
+      input</b> adds its input files to your tabs, <b>Run</b> builds and runs the open file${exam ? "" : ", and <b>Check my work</b> tries your program on inputs you have not seen"}.</p>`;
     for (const group of [...new Set(PRACTICALS.map((p) => p.group))]) {
       html += `<div class="group">${escapeHtml(group)}</div><ul class="plist">`;
       for (const p of PRACTICALS.filter((x) => x.group === group)) {

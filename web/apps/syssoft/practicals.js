@@ -1,6 +1,5 @@
-// FoCT Virtual Labs - System Software Lab: the practicals, drawn from the system software / system programming labs
-// of Indian universities (SPPU, Mumbai, GTU, Anna University, KTU, VTU, Delhi University) and the systems labs of the
-// IITs. Each has a task and its sample input files; hints and "Check my work" are in checks.js, the solutions are
+// FoCT Virtual Labs - System Software Lab: the practicals of the system software / system programming lab. Each has a
+// task and its sample input files; hints and "Check my work" are in checks.js, the solutions are
 // examples (examples.js). During an exam the lab server sends both of those empty, so an exam shows the tasks alone.
 //   files: the program(s) the student writes (the check looks for name.c, name.cpp or name.py)
 //   inputs: sample input files, put into the editor's tabs with "Sample input"

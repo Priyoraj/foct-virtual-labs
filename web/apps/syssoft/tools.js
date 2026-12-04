@@ -1,6 +1,6 @@
 // FoCT Virtual Labs - System Software Lab: the reference tools. Each takes the text a student would give their own
 // program and returns what that program should produce, table by table:
-//   assemblePseudo(text)          a two-pass assembler for D. M. Dhamdhere's hypothetical machine (SPPU, MU, GTU)
+//   assemblePseudo(text)          a two-pass assembler for D. M. Dhamdhere's hypothetical machine
 //   macroProcess(text)            a two-pass macro processor: MNT, MDT, PNTAB, KPDTAB, APTAB and the expansion
 //   assembleSic(text, {xe})       a two-pass SIC or SIC/XE assembler (Beck): literals, BASE, EQU, ORG, CSECT,
 //                                 EXTDEF/EXTREF, and the object program (H, D, R, T, M, E records)
