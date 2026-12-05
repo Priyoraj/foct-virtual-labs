@@ -110,6 +110,7 @@ import similarity  # noqa: E402
 import packages  # noqa: E402
 import examples  # noqa: E402
 import manual  # noqa: E402
+import cloud  # noqa: E402
 
 EXAM_FILE = Path(__file__).resolve().parent / "exam-state.json"
 EXAM_CONTROL = Path(__file__).resolve().parent / "exam-control.html"
@@ -127,6 +128,8 @@ MERGE_BASE_MAX = 5 * 1024 ** 2
 # itself, made in main() once the web folder is known (packages/ next to it).
 PACKAGES_PAGE = Path(__file__).resolve().parent / "packages.html"
 PACKAGES = None
+# The IoT Lab's cloud (cloud.py): ThingSpeak-style channels and MQTT, kept in cloud/ next to the web folder.
+CLOUD = None
 # Examples a teacher adds to the labs with an AI's help (examples.py): the page on the server PC, and the list,
 # made in main() (examples/ next to the web folder). Jupyter shows its notebooks in a folder of their own.
 EXAMPLES_PAGE = Path(__file__).resolve().parent / "examples.html"
@@ -268,6 +271,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                  "/__examples/manual/examples": self.examples_manual_examples}.get(path)
         if route:
             return route()
+        if path.startswith("/__cloud/"):
+            return self.cloud_request(path, urllib.parse.urlsplit(self.path).query, False, post=True)
         self.deny()
 
     def deny(self):
@@ -295,6 +300,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.packages_get(path, head)
         if path == "/__examples" or path.startswith("/__examples/"):
             return self.examples_get(path, url.query, head)
+        if path == "/__cloud" or path.startswith("/__cloud/"):
+            return self.cloud_request(path, url.query, head)
         if path in (NB_ROOT, NB_DIR) or path.startswith(NB_FILES):
             if self.send_notebook_examples(path, url.query, head):
                 return
@@ -819,6 +826,91 @@ class Handler(http.server.BaseHTTPRequestHandler):
         print(f"{time.strftime('%H:%M')}  merging submissions (job {job})", flush=True)
         self.reply_json({"job": job})
 
+    # ------------------------------------------------------------ the IoT Lab's cloud
+    def cloud_request(self, path, query, head, post=False):
+        """Channels (ThingSpeak's URLs under /__cloud) and MQTT over HTTP. Every PC may use them; in an exam, only
+        when the exam has the IoT Lab."""
+        if not self.is_loopback():
+            denied = EXAM.gate(self.cookie(ST_COOKIE), path, query, False, self.client_address[0], self.headers.get("User-Agent", ""))
+            if denied:
+                return self.send_simple(denied[0], denied[1], head=head)
+        q = {k: v[-1] for k, v in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
+        body = {}
+        if post:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 256 * 1024:
+                self.close_connection = True
+                return self.reply_json({"error": "too large"}, 413)
+            raw = self.rfile.read(n) if n else b""
+            ctype = self.headers.get("Content-Type", "")
+            try:
+                if "json" in ctype:
+                    body = json.loads(raw or b"{}")
+                elif raw:
+                    body = {k: v[-1] for k, v in urllib.parse.parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True).items()}
+            except ValueError:
+                return self.reply_json({"error": "bad request"}, 400)
+            if not isinstance(body, dict):
+                body = {}
+        args = {**q, **body}
+        jtype = "application/json; charset=utf-8"
+        cors = [("Access-Control-Allow-Origin", "*")]           # real boards' web pages and tools may read it
+        rest = path[len("/__cloud"):].rstrip("/") or "/"
+        m = None
+        try:
+            if rest in ("/update", "/update.json"):
+                fields = {k: v for k, v in args.items() if k.startswith("field")}
+                n = CLOUD.update(args.get("api_key") or args.get("key") or self.headers.get("X-THINGSPEAKAPIKEY", ""), fields, args.get("status"))
+                if rest.endswith(".json"):
+                    return self.send_simple(200, json.dumps({"entry_id": n} if n else 0), jtype, head=head, extra=cors)
+                return self.send_simple(200, str(n), "text/plain; charset=utf-8", head=head, extra=cors)
+            if rest == "/status":
+                hosts = [*self.info.get("lan_ips", []), str(self.info.get("hostname", "")).lower(), "localhost", "127.0.0.1"]
+                return self.send_simple(200, json.dumps(dict(CLOUD.status(), hosts=hosts)), jtype, head=head, extra=cors)
+            if rest == "/channels" and post:
+                return self.reply_json(CLOUD.create(args.get("name"), args.get("fields") if isinstance(args.get("fields"), list) else str(args.get("fields") or "").split(","), args.get("owner", "")))
+            if rest in ("/channels", "/channels.json"):
+                return self.send_simple(200, json.dumps(CLOUD.list_channels()), jtype, head=head, extra=cors)
+            m = re.match(r"^/channels/(\d+)(?:\.json)?$", rest)
+            if m:
+                feed = CLOUD.feeds_of(int(m.group(1)), 1)
+                return self.send_simple(200 if feed else 404, json.dumps(feed["channel"] if feed else -1), jtype, head=head, extra=cors)
+            m = re.match(r"^/channels/(\d+)/(clear|delete)$", rest)
+            if m and post:
+                ok = CLOUD.clear(int(m.group(1)), args.get("api_key", ""), delete=m.group(2) == "delete")
+                return self.reply_json({"ok": ok}, 200 if ok else 403)
+            m = re.match(r"^/channels/(\d+)/feeds(?:\.json)?$", rest)
+            if m:
+                feed = CLOUD.feeds_of(int(m.group(1)), args.get("results", 100))
+                return self.send_simple(200 if feed else 404, json.dumps(feed if feed else -1), jtype, head=head, extra=cors)
+            m = re.match(r"^/channels/(\d+)/fields/(\d)(?:\.json)?$", rest)
+            if m:
+                feed = CLOUD.feeds_of(int(m.group(1)), args.get("results", 100), int(m.group(2)))
+                return self.send_simple(200 if feed else 404, json.dumps(feed if feed else -1), jtype, head=head, extra=cors)
+            m = re.match(r"^/channels/(\d+)/fields/(\d)/last(\.txt|\.json)?$", rest)
+            if m:
+                e = CLOUD.last(int(m.group(1)), int(m.group(2)))
+                if e is None:
+                    return self.send_simple(404, "-1", head=head, extra=cors)
+                if m.group(3) == ".json":
+                    return self.send_simple(200, json.dumps(e), jtype, head=head, extra=cors)
+                return self.send_simple(200, str(e.get(f"field{m.group(2)}", "") or ""), "text/plain; charset=utf-8", head=head, extra=cors)
+            m = re.match(r"^/channels/(\d+)/feeds/last(\.json|\.txt)?$", rest)
+            if m:
+                e = CLOUD.last(int(m.group(1)))
+                return self.send_simple(200 if e is not None else 404, json.dumps(e if e is not None else -1), jtype, head=head, extra=cors)
+            if rest == "/mqtt/publish" and post:
+                seq = CLOUD.publish(str(args.get("topic", "")), args.get("payload", ""), str(args.get("retain", "")).lower() in ("1", "true", "yes"), origin=self.client_address[0])
+                return self.reply_json({"seq": seq})
+            if rest == "/mqtt/poll":
+                topics = [t for t in str(args.get("topics", "#")).split(",") if t]
+                return self.send_simple(200, json.dumps(CLOUD.poll(topics, int(args.get("since", 0) or 0), float(args.get("wait", 20) or 0))), jtype, head=head, extra=cors)
+            if rest == "/mqtt/topics":
+                return self.send_simple(200, json.dumps(CLOUD.topics()), jtype, head=head, extra=cors)
+        except ValueError as e:
+            return self.reply_json({"error": str(e)}, 400)
+        return self.send_simple(404, "Not found", head=head)
+
     # ------------------------------------------------------------ Python packages added while the labs run
     def packages_get(self, path, head):
         if path == "/__packages/peer.json":                 # read by the lab's other servers
@@ -1263,6 +1355,8 @@ def main():
     ap.add_argument("--key", help="private key (PEM) for --cert")
     ap.add_argument("--root", default=str(DEFAULT_WEB), help="folder to serve")
     ap.add_argument("--verbose", action="store_true", help="log every request")
+    ap.add_argument("--mqtt-port", type=int, default=int(os.environ.get("FOCT_MQTT_PORT", 1883)),
+                    help="the IoT Lab's MQTT broker (0: none)")
     args = ap.parse_args()
 
     web_root = Path(args.root).resolve()
@@ -1288,6 +1382,10 @@ def main():
         PACKAGES.me |= {f"https://{n}:{args.https_port}" for n in names}
     global EXAMPLES
     EXAMPLES = examples.Examples(web_root.parent / "examples", PACKAGES, web_root)
+    global CLOUD
+    CLOUD = cloud.Cloud(web_root.parent / "cloud")
+    if args.mqtt_port:
+        CLOUD.start_broker(args.mqtt_port)
 
     try:
         http_srv = LabServer((args.host, args.port), Handler)
@@ -1326,6 +1424,8 @@ def main():
     print(f" Exam mode        :  http://localhost:{args.port}/__exam/control  (on this PC only)")
     print(f" Python packages  :  http://localhost:{args.port}/__packages  (on this PC only)")
     print(f" Examples (AI)    :  http://localhost:{args.port}/__examples  (on this PC only)")
+    print(f" IoT Lab cloud    :  http://<this PC>:{args.port}/__cloud/update?api_key=...  (ThingSpeak-style)"
+          + (f", MQTT on port {CLOUD.broker_port}" if getattr(CLOUD, "broker_port", None) else ""))
     print(line)
     print(" Students only need a browser (Chrome / Edge / Firefox). Their files are")
     print(" saved on their own PC; only exam work is sent here. Press Ctrl+C to stop.")

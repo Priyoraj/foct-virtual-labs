@@ -78,7 +78,7 @@
       const l = new URLSearchParams(search || "").get("lang");
       return CODE_LABS.includes(l) ? l : "c";
     }
-    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|linux|syssoft|i8086|drawio|office)\//.exec(pathname);
+    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|linux|syssoft|i8086|iot|drawio|office)\//.exec(pathname);
     return m ? (m[1] === "notebook" ? "jupyter" : m[1]) : null;
   }
   const PAGE_LAB = labOf(location.pathname, location.search);
@@ -337,7 +337,10 @@
   // Linux Lab keeps an exam's work the same way: the answers, a report of the machine and the terminals' text.
   const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE", "foct.oslab.tabs": "OS Lab",
                    "foct.linux.tabs": "Linux Lab", "foct.syssoft.tabs": "System Software",
-                   "foct.i8086.tabs": "8086 Lab" };
+                   "foct.i8086.tabs": "8086 Lab", "foct.iot.tabs": "IoT Lab" };
+  // The IoT Lab keeps the circuit of each program apart from its tab ({ fileName: { board, parts } }): the circuits of
+  // the exam's files go with them, as "IoT Lab/circuits.json".
+  const IOT_CIRCUITS = "foct.iot.circuits", IOT_CIRCUITS_FILE = "circuits.json";
   // Their single script from before they had tabs, until the lab is opened again and moves it into a tab.
   const TEXT = { "foct.sql.draft": ["SQL", "query.sql"], "foct.mongo.draft": ["MongoDB", "script.js"],
                  "foct.spice.draft": ["SPICE", "circuit.cir"] };
@@ -352,6 +355,17 @@
     };
     for (const [id, dir] of Object.entries(CODE)) tabFiles(`foct.code.${id}`, dir);
     for (const [key, dir] of Object.entries(TABBED)) tabFiles(key, dir);
+    if (out["foct.iot.tabs"]) {
+      const all = ls.get(IOT_CIRCUITS) || {}, mine = {};
+      for (const f of out["foct.iot.tabs"]) {
+        const name = f.path.slice(f.path.indexOf("/") + 1);
+        if (all[name] && name !== IOT_CIRCUITS_FILE) mine[name] = all[name];
+      }
+      if (Object.keys(mine).length) {
+        out["foct.iot.tabs"] = out["foct.iot.tabs"].filter((f) => f.path !== `IoT Lab/${IOT_CIRCUITS_FILE}`);
+        out["foct.iot.tabs"].push({ path: `IoT Lab/${IOT_CIRCUITS_FILE}`, data: JSON.stringify(mine, null, 1) });
+      }
+    }
     for (const [k, [dir, name]] of Object.entries(TEXT)) {
       const v = raw(k);
       if (v != null) out[k] = [{ path: `${dir}/${name}`, data: v }];
@@ -374,7 +388,11 @@
       const i = f.path.indexOf("/"), dir = f.path.slice(0, i), name = f.path.slice(i + 1);
       const id = Object.keys(CODE).find((k) => CODE[k] === dir);
       const key = Object.keys(TABBED).find((k) => TABBED[k] === dir);
-      if (id) {
+      if (key === "foct.iot.tabs" && name === IOT_CIRCUITS_FILE) {
+        if (!has("foct.iot.tabs")) {            // the circuits go back with the files (only into a lab with nothing)
+          try { ls.set(IOT_CIRCUITS, { ...(ls.get(IOT_CIRCUITS) || {}), ...JSON.parse(f.data) }); } catch { /* not circuits */ }
+        }
+      } else if (id) {
         (code[id] = code[id] || []).push({ name, text: f.data, saved: f.data });
       } else if (key) {
         (tabbed[key] = tabbed[key] || []).push({ name, text: f.data, saved: f.data });

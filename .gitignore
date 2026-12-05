@@ -15,6 +15,7 @@
 /web/runtimes/oslab/
 /web/runtimes/linuxlab/
 /web/runtimes/dos/
+/web/runtimes/iot/
 /web/runtimes/javabox/javabox-direct.*
 /web/runtimes/javabox/LICENSE
 /web/vendor/monaco/
@@ -30,6 +31,9 @@
 
 # Exam mode on/off, kept across server restarts
 /server/exam-state.json
+
+# The IoT Lab's cloud: channels, feeds and retained MQTT messages
+/cloud/
 
 # HTTPS certificates made by server/make_cert.py (the CA private key must never leave the server)
 /server/certs/

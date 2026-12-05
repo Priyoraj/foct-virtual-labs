@@ -57,6 +57,7 @@ LABS = {   # the labs examples can be written for (the ids are exam_mode.LABS's)
     "linux": {"name": "Linux Lab", "page": "/apps/linux/"},
     "syssoft": {"name": "System Software Lab", "page": "/apps/syssoft/"},
     "i8086": {"name": "8086 Microprocessor Lab", "page": "/apps/i8086/"},
+    "iot": {"name": "IoT Lab", "page": "/apps/iot/"},
     "sql": {"name": "SQL", "page": "/apps/sql/"},
     "mongo": {"name": "MongoDB", "page": "/apps/mongo/"},
     "spice": {"name": "SPICE", "page": "/apps/spice/"},
@@ -117,6 +118,67 @@ MONGO_SAMPLES = """Sample databases (the lab loads the one an example names, whi
   - library: books {_id, isbn, title, authors: [...], year, genres: [...], publisher, pages,
     copies: {total, available}, summary, ratings: [...]}, members {_id like "M001", name, type, dept},
     loans {_id, book_id, member_id, issued, due, returned (null until returned)}."""
+
+# The IoT Lab's parts an example's circuit may have (web/apps/iot/parts.js, modules.js, chips.js): type -> (what it
+# is, its pins). Parts on I2C, and the RFID reader's SPI pins, sit on the board's bus pins and have no pins here.
+IOT_PARTS = {
+    "led": ("an LED; color=red, green, yellow, blue, white or orange", ["a"]),
+    "rgb": ("an RGB LED, common cathode", ["r", "g", "b"]),
+    "button": ("a push button to GND", ["s"]),
+    "switch": ("a slide switch, HIGH when on", ["s"]),
+    "pot": ("a potentiometer, analog", ["w"]),
+    "ldr": ("a light sensor (LDR), analog, brighter is higher", ["o"]),
+    "lm35": ("an LM35 temperature sensor, analog, 10 mV per degree", ["o"]),
+    "buzzer": ("a buzzer; kind=passive (tone()) or active (sounds when HIGH)", ["s"]),
+    "servo": ("a servo motor", ["s"]),
+    "lcd": ("a 16x2 LCD in 4-bit mode", ["rs", "e", "d4", "d5", "d6", "d7"]),
+    "lcdi2c": ("a 16x2 LCD with an I2C backpack at 0x27", []),
+    "oled": ("an SSD1306 OLED, 128x64, I2C at 0x3C", []),
+    "seg7": ("a 7-segment display, common cathode (a segment lights when HIGH)", ["a", "b", "c", "d", "e", "f", "g", "dp"]),
+    "seg4": ("a 4-digit 7-segment display, common cathode, multiplexed: a digit lights while its D pin is LOW", ["a", "b", "c", "d", "e", "f", "g", "dp", "d1", "d2", "d3", "d4"]),
+    "ultrasonic": ("an HC-SR04 ultrasonic distance sensor", ["trig", "echo"]),
+    "dht": ("a DHT11 or DHT22; model=DHT11 or DHT22", ["d"]),
+    "pir": ("a PIR motion sensor, HIGH on motion", ["o"]),
+    "relay": ("a relay module switching a lamp, on when IN is HIGH", ["in"]),
+    "motor": ("a DC motor on an L298N driver", ["en", "in1", "in2"]),
+    "stepper": ("a 28BYJ-48 stepper on a ULN2003 driver", ["in1", "in2", "in3", "in4"]),
+    "keypad": ("a 4x4 keypad", ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"]),
+    "soil": ("a soil moisture sensor, analog, wetter is lower", ["o"]),
+    "gas": ("an MQ-2 gas sensor, analog AO and a digital DO that goes LOW on gas", ["ao", "do"]),
+    "joystick": ("a joystick, two analog axes and a push switch to GND", ["x", "y", "sw"]),
+    "sensor": ("a digital sensor module, LOW when it senses (touch: HIGH); kind=IR obstacle, flame, sound, tilt or touch", ["o"]),
+    "shift595": ("a 74HC595 shift register with 8 LEDs", ["ds", "sh", "st"]),
+    "esp01": ("an ESP-01 Wi-Fi module with AT commands, for the Uno; its TX to the Uno's RX pin", ["tx", "rx"]),
+    "hc05": ("an HC-05 Bluetooth module (the student types as a phone would)", ["tx", "rx"]),
+    "rtc": ("a DS3231 real-time clock, I2C", []),
+    "mpu6050": ("an MPU6050 accelerometer and gyroscope, I2C at 0x68", []),
+    "bmp180": ("a BMP180 pressure and temperature sensor, I2C", []),
+    "rfid": ("an RC522 RFID reader on SPI, with two cards to tap", ["ss", "rst"]),
+    "ir": ("an IR receiver and a remote (NEC codes)", ["o"]),
+}
+IOT_PART_NAMES = {   # what an answer may call a part
+    "lcd_i2c": "lcdi2c", "i2c_lcd": "lcdi2c", "lcd1602_i2c": "lcdi2c", "hc-sr04": "ultrasonic", "hcsr04": "ultrasonic",
+    "sr04": "ultrasonic", "dht11": "dht", "dht22": "dht", "pushbutton": "button", "push_button": "button",
+    "potentiometer": "pot", "rc522": "rfid", "mfrc522": "rfid", "ds3231": "rtc", "ds1307": "rtc", "ssd1306": "oled",
+    "74hc595": "shift595", "l298n": "motor", "dc_motor": "motor", "28byj-48": "stepper", "uln2003": "stepper",
+    "mq2": "gas", "mq-2": "gas", "esp-01": "esp01", "esp8266": "esp01", "hc-05": "hc05", "bluetooth": "hc05",
+    "ir_receiver": "ir", "irremote": "ir", "mpu-6050": "mpu6050", "bmp-180": "bmp180", "bmp085": "bmp180",
+    "photoresistor": "ldr", "light_sensor": "ldr", "relay_module": "relay", "rgb_led": "rgb", "7segment": "seg7",
+    "seven_segment": "seg7", "pir_sensor": "pir", "buzzer_module": "buzzer", "slide_switch": "switch",
+    "soil_moisture": "soil", "lm-35": "lm35",
+}
+IOT_BOARDS = {"uno": "Arduino Uno", "esp32": "ESP32 DevKit", "pi": "Raspberry Pi 4", "pico": "Raspberry Pi Pico"}
+IOT_PINS = {   # web/apps/iot/boards.js
+    "uno": {f"D{n}" for n in range(14)} | {f"A{n}" for n in range(6)},
+    "esp32": {f"GPIO{n}" for n in (0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35, 36, 39)},
+    "pico": {f"GP{n}" for n in range(29) if n < 23 or n > 24},
+    "pi": {f"GPIO{n}" for n in range(28)} | {f"CH{n}" for n in range(8)},
+}
+IOT_ANALOG_PINS = {"uno": {f"A{n}" for n in range(6)}, "pico": {"GP26", "GP27", "GP28"}, "pi": {f"CH{n}" for n in range(8)},
+                   "esp32": {f"GPIO{n}" for n in (32, 33, 34, 35, 36, 39, 25, 26, 27, 14, 12, 13, 15, 2, 4)}}
+IOT_I2C = {"uno": {"A4", "A5"}, "esp32": {"GPIO21", "GPIO22"}, "pico": {"GP4", "GP5"}, "pi": {"GPIO2", "GPIO3"}}
+IOT_ANALOG = {"pot": {"w"}, "ldr": {"o"}, "lm35": {"o"}, "soil": {"o"}, "gas": {"ao"}, "joystick": {"x", "y"}}
+IOT_OPTIONAL = {"gas": {"ao", "do"}, "joystick": {"sw"}, "seg7": {"dp"}, "seg4": {"dp"}}
 
 ABOUT = {
     "c": [
@@ -215,6 +277,48 @@ ABOUT = {
         "channel on PC0-PC2, ALE and START on PC3, EOC on PC7); a 4x4 keypad (rows PC4-PC7, columns PC0-PC3); a 16x2 "
         "LCD (data on port A, RS PB0, R/W PB1, E PB2). The CPU runs at 5 MHz: a LOOP takes 17 clocks.",
         "Comment the program line by line, in the style of a lab record.",
+    ],
+    "iot": [
+        "An IoT lab with simulated boards inside the browser: the program runs on the board, and the parts of its "
+        "circuit (LEDs, buttons, sensors with sliders the student moves, displays ...) behave as the real ones. Each "
+        "example is ONE program file for one board, and the circuit it needs.",
+        "board: uno, an Arduino Uno (ATmega328P at 16 MHz, 5 V; the sketch is real Arduino C++ compiled for it; pins "
+        "D0-D13 and A0-A5, PWM on D3, D5, D6, D9, D10, D11, I2C on A4/A5, SPI on D13/D11/D12, its own LED on D13, "
+        "interrupts on D2 and D3; analogRead gives 0-1023). Libraries: Servo, Wire, SPI, EEPROM, SoftwareSerial, "
+        "LiquidCrystal, LiquidCrystal_I2C, Adafruit_SSD1306 with Adafruit_GFX, DHT, Keypad, Stepper, RTClib, MFRC522, "
+        "IRremote, Adafruit_MPU6050 or MPU6050, Adafruit_BMP085. The Uno has no Wi-Fi: it reaches the network only "
+        "through an ESP-01 module with AT commands on SoftwareSerial.",
+        "board: esp32, an ESP32 DevKit (Arduino C++, 3.3 V; pins GPIO0-GPIO39 as on the DevKit, GPIO34-39 input only, "
+        "analogRead 0-4095 on the ADC pins such as GPIO32-36 and GPIO39, I2C on GPIO21/GPIO22, SPI on "
+        "GPIO18/GPIO23/GPIO19, its own LED on GPIO2; ledcAttach or analogWrite for PWM). Wi-Fi: WiFi.begin(\"FoCT-IoT-Lab\", "
+        "\"iotlab123\"). Libraries besides the Uno's: WiFi, HTTPClient, WebServer (its pages open in the lab's Web view), "
+        "PubSubClient (MQTT), ThingSpeak, ESP32Servo, Preferences.",
+        "board: pi, a Raspberry Pi 4 running Python 3 (the file is .py): gpiozero (LED, PWMLED, RGBLED, Button, "
+        "MotionSensor, DistanceSensor, Buzzer, Servo, AngularServo, Motor, LEDBoard, TrafficLights, MCP3008 ...), "
+        "RPi.GPIO, smbus2, spidev, adafruit_dht, requests, paho-mqtt, Flask (its pages open in the Web view), RPLCD, "
+        "mpu6050, Adafruit_BMP and mfrc522. Pins are BCM numbers, GPIO2-GPIO27 (I2C on GPIO2/GPIO3, SPI on GPIO10 "
+        "MOSI, GPIO9 MISO and GPIO11 SCLK, with CE0 on GPIO8); the Pi has no analog inputs: analog parts go to an "
+        "MCP3008 on SPI CE0, channels CH0-CH7, read with gpiozero's MCP3008(channel=n).",
+        "board: pico, a Raspberry Pi Pico running MicroPython (the file is .py): machine (Pin, PWM, ADC, I2C, SoftI2C, "
+        "SPI, UART, Timer), time (sleep, sleep_ms, ticks_ms), dht and framebuf; no Wi-Fi and no display drivers, so "
+        "write any LCD or OLED driver in the program itself. Pins GP0-GP22 and GP26-GP28, ADC on GP26-GP28 "
+        "(read_u16 gives 0-65535), I2C(0) on GP4 (SDA) and GP5 (SCL), its own LED on GP25 (Pin(\"LED\") works too).",
+        "The lab's cloud stands in for the internet: http://api.thingspeak.com/update?api_key=<the channel's Write API "
+        "key>&field1=...&field2=... adds to a channel the student makes in the lab's Cloud view (write the key as "
+        "\"YOUR_WRITE_API_KEY\" for the student to replace), and any MQTT broker name (broker.hivemq.com, port 1883) "
+        "means the lab's own broker, whose topics the Cloud view shows and publishes to; use topics like "
+        "foct/<something>/temperature. Nothing else on the internet can be reached.",
+        "The circuit lists the parts, one per line: the part's type, then each of its pins and the board pin it is "
+        "wired to, like  led a=D8  or  dht d=GPIO15 model=DHT22 . The types and their pins: " + "; ".join(
+            f"{t} ({about}{': ' + ', '.join(pins) if pins else ''})" for t, (about, pins) in IOT_PARTS.items()) + ". "
+        "Parts on I2C (lcdi2c at 0x27, oled at 0x3C, rtc, mpu6050 at 0x68, bmp180) need no pins: they are on the "
+        "board's I2C pins. The rfid reader's SCK, MOSI and MISO are on the board's SPI pins; give its ss and rst. "
+        "Analog parts (pot, ldr, lm35, soil, gas ao, joystick x and y) go to analog pins (A0-A5, the ESP32's ADC pins, "
+        "GP26-GP28, or CH0-CH7 on the Pi). A button is wired to GND: read it with INPUT_PULLUP (pressed is LOW), "
+        "gpiozero's Button(pin) or Pin(n, Pin.IN, Pin.PULL_UP).",
+        "Each program runs for ever (loop(), or a while True loop with a short sleep) and prints what it does on the "
+        "Serial Monitor (Serial.begin(9600) on the Uno, 115200 on the ESP32; print() on the Pi and the Pico), so the "
+        "student can follow it. The student types into the Serial Monitor (Serial.read(), Serial.parseInt(), input()).",
     ],
     "sql": [
         "SQLite 3 (the default) or PostgreSQL 18, running inside the browser.",
@@ -324,6 +428,10 @@ FORM = {
                 [("code", "<the whole file>")]),
     "i8086": ([("file", "<a DOS file name of at most 8 letters ending in .ASM, such as SORT.ASM>")],
               [("code", "<the whole program>")]),
+    "iot": ([("board", "<uno, esp32, pi or pico>"),
+             ("file", "<a short file name: .ino for the Uno or the ESP32, .py for the Pi or the Pico, such as RoomMonitor.ino>")],
+            [("circuit", "<the parts, one per line, like  led a=D8  (or none when the board alone is enough)>"),
+             ("code", "<the whole program>")]),
     "sql": ([("database", "<company, university, library, or none when the script makes its own tables>"),
              ("engine", "<sqlite or postgresql>")], [("sql", "<the SQL script>")]),
     "mongo": ([("database", "<college, shop, library, or none when the script makes its own data>")],
@@ -344,6 +452,7 @@ CD_FORM = {
 }
 SECTIONS = {   # the section names each lab reads (other lines that look like  --- x ---  stay in the text)
     "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"}, "syssoft": {"code"}, "i8086": {"code"},
+    "iot": {"circuit", "code"},
     "sql": {"sql"}, "mongo": {"script"}, "spice": {"netlist"}, "netsim": {"network"},
     "cdtools": {"grammar", "regex", "statements", "input"}, "jupyter": {"markdown", "code"},
 }
@@ -360,6 +469,13 @@ WARN_USES = {   # things a lab does not have, and how to spot them in an example
              (r"\bnew\s+Thread\b|\bextends\s+Thread\b|\bimplements\s+Runnable\b", "uses threads, which the Java lab does not run reliably")],
     "python": [(r"^\s*(?:import|from)\s+(tkinter|turtle|threading|multiprocessing|socket|requests|urllib\.request)\b",
                 "imports {0}, which does not work in the browser")],
+    "iot-uno": [(r"#\s*include\s*<(WiFi|HTTPClient|WebServer|PubSubClient|ThingSpeak|ESP32Servo|Preferences)\.h>",
+                 "includes <{0}.h>, which only the ESP32 has (the Uno needs an ESP-01 with AT commands for the network)")],
+    "iot-esp32": [(r"#\s*include\s*<(SoftwareSerial|Servo|avr/\w+)\.h>", "includes <{0}.h>, which the ESP32 does not have (ESP32Servo, Serial2)")],
+    "iot-pi": [(r"^\s*(?:import|from)\s+(machine|utime|network|board|busio|digitalio|neopixel)\b",
+                "imports {0}, which the Raspberry Pi here does not have (gpiozero, RPi.GPIO, smbus2, spidev ...)")],
+    "iot-pico": [(r"^\s*(?:import|from)\s+(gpiozero|RPi|network|urequests|requests|umqtt|ssd1306|board|busio)\b",
+                  "imports {0}, which the Pico here does not have (machine, time, dht, framebuf)")],
     "jupyter": [(r"^\s*(?:import|from)\s+(tkinter|turtle|requests|urllib\.request)\b", "imports {0}, which does not work in the browser"),
                 (r"\bfetch_\w+\s*\(", "downloads a dataset ({0}), which needs the internet"),
                 (r"\binput\s*\(", "uses input(), which Jupyter here allows only in secure mode")],
@@ -395,8 +511,8 @@ def build_prompt(lab, topics, count=3, level="intermediate", notes="", tool=None
     plural = "" if count == 1 else "s"
     lines = [
         f"You are helping a university teacher prepare ready-made examples for the students of a computer lab. "
-        f"The examples will be added to the {name} lab of FoCT Virtual Labs, which runs entirely in the students' "
-        f"web browsers.",
+        f"The examples will be added to the {name}{'' if name.lower().endswith(' lab') else ' lab'} of FoCT Virtual "
+        f"Labs, which runs entirely in the students' web browsers.",
         "",
     ]
     numbered = "Begin each title with the experiment's number, like this: Experiment 3: Bubble sort."
@@ -453,7 +569,7 @@ END_RE = re.compile(r"^\s*[*#>]*\s*={2,}\s*end\b[^\n]*$", re.I)
 SECTION_RE = re.compile(r"^\s*-{3,}\s*([A-Za-z][^\n]*?)\s*-{3,}\s*$")
 META_RE = re.compile(r"^\s*[-*]?\s*[*_`]*\s*([A-Za-z][A-Za-z _-]{0,24}?)\s*[*_`]*\s*:\s*(.*?)\s*$")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})[^`]*$")
-META_KEYS = {"title", "about", "file", "database", "engine", "tool", "plus", "try", "description", "name", "db"}
+META_KEYS = {"title", "about", "file", "database", "engine", "tool", "plus", "try", "description", "name", "db", "board"}
 
 
 def _section(line, lab):
@@ -474,8 +590,13 @@ def _section(line, lab):
         if low in ("yacc", "byacc", "bison", "parser", "yacc file", "yacc program", "yacc parser"):
             return "file", "parser.y"
         return None
-    if fname and SECTIONS[lab] == {"code"}:
+    if fname and (SECTIONS[lab] == {"code"} or lab == "iot"):
         return "code", fname
+    if lab == "iot":
+        low = {"netlist": "circuit", "parts": "circuit", "wiring": "circuit", "connections": "circuit", "components": "circuit",
+               "sketch": "code", "arduino": "code", "c++": "code", "cpp": "code", "micropython": "code"}.get(low, low)
+        if low == "circuit":
+            return "circuit", None
     low = SECTION_ALIASES.get(low, low)
     low = {"mongo": {"code": "script", "js": "script", "javascript": "script", "commands": "script", "mongosh": "script"},
            "sql": {"code": "sql", "script": "sql"}, "spice": {"code": "netlist"},
@@ -791,6 +912,12 @@ def make_data(lab, meta, sections, warnings, tool=None):
         code = _need_text(sec.get("code") or first, "program")
         given = meta.get("file") or next((a for n, a, t in sections if n == "code" and a), None) or meta.get("name") or ""
         return {"name": _asm_name(given, meta.get("title", "")), "text": code}
+    if lab == "iot":
+        code = _need_text(sec.get("code") or next((t for n, a, t in sections if n != "circuit" and t.strip()), ""), "program")
+        given = meta.get("file") or next((a for n, a, t in sections if n == "code" and a), None) or meta.get("name") or ""
+        board = _iot_board(meta.get("board"), given, code)
+        return {"name": _iot_name(given, board, meta.get("title", ""), warnings), "text": code, "board": board,
+                "parts": iot_circuit(sec.get("circuit", ""), board, warnings)}
     if lab == "sql":
         return {"sql": _need_text(sec.get("sql") or first, "SQL"),
                 "needs": SQL_DATA.get(_one_line(meta.get("database") or meta.get("db"), 30).lower()),
@@ -881,6 +1008,138 @@ def _asm_name(name, title):
     return f"{(words[0] if words else 'EXAMPLE')[:8]}.ASM"
 
 
+# ---------------------------------------------------------------- IoT Lab examples: the board, the file and the circuit
+def _iot_board(value, name, code):
+    """uno, esp32, pi or pico: the board an answer names, else the one its file and program are for."""
+    v = re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+    if v:
+        if "pico" in v or "rp2040" in v:
+            return "pico"
+        if "esp32" in v or "esp 32" in v:
+            return "esp32"
+        if re.search(r"\b(uno|nano|mega|atmega\w*)\b", v):      # "Arduino Uno with an ESP-01" is the Uno
+            return "uno"
+        if "esp" in v:
+            return "esp32"
+        if "pi" in v.split() or "raspberry" in v or v in ("rpi", "rpi4", "pi4", "raspi"):
+            return "pi"
+        if "arduino" in v:
+            return "uno"
+    py = str(name or "").lower().endswith(".py") or (not re.search(r"\bvoid\s+(setup|loop)\s*\(", code)
+                                                     and re.search(r"^\s*(import|from)\s+\w+", code, re.M))
+    if py:
+        return "pico" if re.search(r"^\s*(?:import|from)\s+(machine|utime)\b", code, re.M) else "pi"
+    return "esp32" if re.search(r"#\s*include\s*<(WiFi|HTTPClient|WebServer|PubSubClient|ThingSpeak|ESP32Servo)\.h>|\bESP32\b|\bledc\w*\(", code) else "uno"
+
+
+def _iot_name(name, board, title, warnings=None):
+    """The example's file name: its own (with the board's extension), or one made from its title."""
+    ext = ".py" if board in ("pi", "pico") else ".ino"
+    name = re.sub(r"\s+", "_", str(name or "").strip().strip("`'\""))
+    stem, _, given_ext = name.rpartition(".") if "." in name else (name, "", "")
+    if given_ext and "." + given_ext.lower() != ext and warnings is not None and given_ext.lower() in ("ino", "py", "cpp", "c"):
+        warnings.append(f"Its file was {name}; a program for the {IOT_BOARDS[board]} is a {ext} file, so it is {stem}{ext}.")
+    if not re.fullmatch(r"[A-Za-z][\w-]{0,39}", stem or ""):
+        words = [w for w in re.findall(r"[A-Za-z0-9]+", str(title or "")) if w.lower() not in ("experiment", "the", "a", "an", "and", "with", "of", "on", "to", "using")]
+        words = [w for w in words if not w.isdigit()] or ["Example"]
+        stem = "".join(w[:1].upper() + w[1:] for w in words[:4]) if ext == ".ino" else "_".join(w.lower() for w in words[:4])
+        stem = re.sub(r"^[^A-Za-z]+", "", stem)[:40] or "Example"
+    return stem + ext
+
+
+def _iot_pin(value, board):
+    """A pin as the lab names it on this board (D8, A0, GPIO4, GP15, CH0), or None."""
+    v = re.sub(r"\s+", "", str(value or "")).upper().strip("'\"`,;")
+    if not v:
+        return None
+    if board == "uno":
+        if re.fullmatch(r"\d{1,2}", v):
+            n = int(v)
+            v = f"D{n}" if n < 14 else f"A{n - 14}"
+        v = re.sub(r"^(?:PIN|D)?(\d{1,2})$", r"D\1", v)
+    elif board == "esp32":
+        v = re.sub(r"^(?:GPIO|IO|D|G)?(\d{1,2})$", r"GPIO\1", v)
+    elif board == "pico":
+        v = re.sub(r"^(?:GP|GPIO)?(\d{1,2})$", r"GP\1", v)
+    else:
+        v = re.sub(r"^(?:GPIO|BCM|IO)?(\d{1,2})$", r"GPIO\1", v)
+        v = re.sub(r"^(?:CH|CHANNEL|MCP3008CH|ADC)(\d)$", r"CH\1", v)
+    return v if v in IOT_PINS[board] else None
+
+
+def iot_circuit(text, board, warnings):
+    """The parts of an IoT example's circuit, from lines like  led a=D8 color=green  (or a list already read):
+    [{"type", "pins": {pin: board pin}, "props": {setting: value}}]. Parts the lab does not have are left out."""
+    rows = text if isinstance(text, list) else []
+    if isinstance(text, str):
+        for line in text.splitlines():
+            line = re.sub(r"(#|//).*$", "", line).strip().strip("-*•").strip()
+            if not line or line.lower() in ("none", "nothing", "no parts", "-", "n/a"):
+                continue
+            m = re.match(r"([A-Za-z][\w-]*)\s*(.*)$", line)
+            if not m:
+                continue
+            kind, rest = m.group(1), m.group(2)
+            pairs = re.findall(r"([A-Za-z][\w]*)\s*[=:]\s*(\"[^\"]*\"|'[^']*'|[^\s,;]+)", rest)
+            bare = [w for w in re.split(r"[\s,;]+", re.sub(r"([A-Za-z][\w]*)\s*[=:]\s*(\"[^\"]*\"|'[^']*'|[^\s,;]+)", " ", rest)) if w]
+            rows.append({"type": kind, "pins": {}, "props": {}, "_pairs": pairs, "_bare": bare})
+    out, used = [], {}
+    for r in rows[:40]:
+        if not isinstance(r, dict):
+            continue
+        kind = re.sub(r"[\s]+", "_", str(r.get("type") or "").strip().lower())
+        kind = IOT_PART_NAMES.get(kind, IOT_PART_NAMES.get(kind.replace("_", ""), kind))
+        if kind not in IOT_PARTS:
+            warnings.append(f'Its circuit has a part "{r.get("type")}", which the lab does not have; it was left out.')
+            continue
+        pins_of = IOT_PARTS[kind][1]
+        pins, props, bad = {}, {}, set()
+        raw = r.get("_pairs")
+        if raw is None:                       # a list already read (from this page, a file or another server)
+            raw = [*((k, v) for k, v in (r.get("pins") or {}).items()), *((k, v) for k, v in (r.get("props") or {}).items())]
+        if kind == "dht" and re.match(r"(?i)dht22", str(r.get("type"))):
+            props["model"] = "DHT22"
+        if kind == "rtc" and re.match(r"(?i)ds1307", str(r.get("type"))):
+            props["chip"] = "DS1307"
+        for k, v in raw:
+            key, val = str(k).strip().lower(), str(v).strip().strip("'\"")
+            if key in ("pin", "signal", "sig", "out", "data", "input", "io") and len(pins_of) == 1:
+                key = pins_of[0]
+            if key in pins_of:
+                pin = _iot_pin(val, board)
+                if pin:
+                    pins[key] = pin
+                else:
+                    bad.add(key)
+                    warnings.append(f"Its {kind}'s {key} is on {val}, which is not a pin of the {IOT_BOARDS[board]}: "
+                                    "wire it in the lab (the ⚙ on the part).")
+            elif re.fullmatch(r"[a-z]\w{0,15}", key) and len(val) <= 40:
+                props[key] = float(val) if re.fullmatch(r"-?\d+(\.\d+)?", val) else val
+        for w in r.get("_bare") or []:          # led D8: a pin without its name, for the next pin not wired yet
+            free = [p for p in pins_of if p not in pins]
+            pin = _iot_pin(w, board)
+            if pin and free:
+                pins[free[0]] = pin
+        for key, pin in pins.items():
+            if pin in used:
+                warnings.append(f"Its {kind} and its {used[pin]} are both wired to {pin}.")
+            used[pin] = kind
+            analog = key in IOT_ANALOG.get(kind, ())
+            if analog and pin not in IOT_ANALOG_PINS[board]:
+                warnings.append(f"Its {kind}'s {key} is on {pin}, which has no analog input on the {IOT_BOARDS[board]}"
+                                + (" (analog parts go to the MCP3008's CH0-CH7)." if board == "pi" else "."))
+            elif not analog and pin.startswith("CH"):
+                warnings.append(f"Its {kind}'s {key} is on {pin}, an analog channel of the MCP3008: a digital pin goes to a GPIO.")
+        missing = [p for p in pins_of if p not in pins and p not in bad and p not in IOT_OPTIONAL.get(kind, ())]
+        if missing or (kind == "gas" and not pins):
+            warnings.append(f"Its {kind} has no board pin for {', '.join(missing or ['ao', 'do'])}: wire it in the lab (the ⚙ on the part).")
+        out.append({"type": kind, "pins": pins, "props": props})
+    if any(not IOT_PARTS[p["type"]][1] for p in out):         # a part on I2C: the board's SDA and SCL are taken
+        for pin in IOT_I2C[board] & set(used):
+            warnings.append(f"Its {used[pin]} is on {pin}, which is the {IOT_BOARDS[board]}'s I2C pin its I2C parts use.")
+    return out
+
+
 def clean_files(files, warnings=None):
     out = {}
     for fname, text in list(files.items())[:6]:
@@ -925,6 +1184,12 @@ def clean_data(lab, data):
         return {"name": _ss_name(data.get("name"), code, ""), "text": code}
     if lab == "i8086":
         return {"name": _asm_name(data.get("name"), ""), "text": text("text", "program")}
+    if lab == "iot":
+        code = text("text", "program")
+        board = data.get("board") if data.get("board") in IOT_BOARDS else _iot_board("", data.get("name"), code)
+        parts = data.get("parts") if isinstance(data.get("parts"), list) else []
+        return {"name": _iot_name(data.get("name"), board, ""), "text": code, "board": board,
+                "parts": iot_circuit([p for p in parts if isinstance(p, dict)], board, [])}
     if lab == "sql":
         needs = data.get("needs") if data.get("needs") in ("company", "university", "library") else None
         return {"sql": text("sql", "SQL"), "needs": needs, "engine": "postgres" if data.get("engine") == "postgres" else None}
@@ -976,6 +1241,19 @@ def lab_checks(lab, data, warnings):
             warnings.append("It uses 80386 registers or instructions: the 8086 has 16-bit registers only.")
     if lab == "netsim" and not data["data"]["links"]:
         warnings.append("Its network has no cables.")
+    if lab == "iot":
+        t, board = data["text"], data["board"]
+        _code_uses("iot-" + board, t, warnings)
+        if board in ("uno", "esp32"):
+            if not (re.search(r"\bvoid\s+setup\s*\(", t) and re.search(r"\bvoid\s+loop\s*\(", t)):
+                warnings.append("It has no setup() and loop(): an Arduino sketch needs both.")
+        elif re.search(r"\bvoid\s+(setup|loop)\s*\(|#\s*include\s*<", t):
+            warnings.append(f"It looks like an Arduino sketch, but the {IOT_BOARDS[board]} runs Python.")
+        types = {p["type"] for p in data["parts"]}
+        if "esp01" in types and board != "uno":
+            warnings.append("Its circuit has an ESP-01, which is for the Uno: the other boards have their own network.")
+        if board == "uno" and re.search(r"\bWiFi\.begin\b", t) and "esp01" not in types:
+            warnings.append("It uses WiFi on the Uno, which has none: choose the ESP32 for the board.")
 
 
 def read_reply(lab, reply, tool=None):
@@ -1388,6 +1666,9 @@ class Examples:
                     row["data"]["name"] = _ss_name("", row["data"]["text"], re.sub(r"^\d+\.\s*", "", row["title"]))
                 if lab == "i8086":
                     row["data"]["name"] = _asm_name("", re.sub(r"^\d+\.\s*", "", row["title"]))
+                if lab == "iot":
+                    board = _iot_board("", "", row["data"]["text"])
+                    row["data"].update(board=board, name=_iot_name("", board, re.sub(r"^\d+\.\s*", "", row["title"])))
                 data = clean_data(lab, row["data"])
                 lab_checks(lab, data, warnings)
                 if lab in ("c", "cpp", "java", "python", "jupyter"):

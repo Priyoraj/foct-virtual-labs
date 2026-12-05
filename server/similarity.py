@@ -101,6 +101,8 @@ def bucket_for(rel):
         return None
     if top == "Linux Lab":        # the written answers; the machine's report and the terminals' text look alike for all
         return "text" if name == "answers.txt" else None
+    if top == "IoT Lab":          # sketches as C++, Python as Python; the circuits (circuits.json) look alike for all
+        return "cpp" if ext in (".ino", ".h", ".hpp", ".cpp", ".c") else "python" if ext == ".py" else None
     return EXT_BUCKET.get(ext)
 
 

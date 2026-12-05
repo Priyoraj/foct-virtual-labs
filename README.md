@@ -26,6 +26,7 @@ Students open one address on the lab network and get:
 | **Linux administration** | ✅ Built for FoCT | *Linux Lab*: a Linux server of the student's own, `station1.example.com`, laid out like Red Hat Enterprise Linux 5/6 (Alpine 3.24 underneath: SysV `init` with runlevels, `/etc/rc.d`, `service`, `chkconfig`, `/etc/sysconfig/network-scripts`, and `rpm` with its database and a CD of packages to install), and a second machine, `client.example.com`, on the same network, both in v86 in the browser. Three terminals (root, a login prompt, the client). The 22 practicals of the Linux Administration course (23BCSI321R), each with a hint, a worked solution and **Check my work**, which looks at the machine itself: the users and their passwords, ACLs, the firewall seen from the client, an FTP upload, a DHCP lease, an autofs mount on the client, `dd` against the quota. Users and groups, password ageing, permissions and ACLs, cron and at, network aliases, iptables, vsftpd, NFS and autofs, DHCP, BIND, Apache, Samba, Postfix, ssh/scp/rsync, sudo, and partitions, RAID 1, LVM and quotas on a blank second disk, plus 13 more worked examples (filters, jobs, backups, kernel modules, inodes, system calls ...). The machine, disks included, is kept in the browser: it is as the student left it, and survives `reboot`. The first start on a PC takes about 35 s, later ones a few seconds (a kept machine or a reboot about 20 s). Not there: X, SELinux enforcement (its commands work on the setting), NIS, printing, `yum`. `tools/make_linuxlab.py` builds it. |
 | **System software (system programming)** | ✅ Built for FoCT | *System Software Lab*: the system software / system programming lab on the OS Lab's Linux, with an editor, the terminal and 19 practicals, each with sample input, a hint, a worked solution and **Check my work**, which builds the student's program in the machine and runs it on inputs they have not seen, then compares what it prints with reference implementations (the layout of the tables is up to the student): a symbol table; Pass I and Pass II of a two-pass assembler for Dhamdhere's hypothetical machine (SYMTAB, LITTAB, POOLTAB, intermediate code, machine code); a two-pass macro processor (MNT, MDT, PNTAB, KPDTAB, APTAB); Beck's SIC assembler in two passes and in one; absolute, relocating and linking loaders; a lexical analyser; a lex and yacc calculator; x86 assembly with NASM; static and shared libraries; make; gdb; C preprocessor macros; a line editor. *Tools* work out the right answer for any input: both assemblers (SIC and SIC/XE with literals, BASE, EQU, ORG and control sections; Beck's COPY examples come out byte for byte as printed), the macro processor, the three loaders and a SIC/XE machine that runs a loaded program step by step with input and output devices. In an exam: tasks only, and files of the exam's own. Not there: device drivers (8086 and MASM: the 8086 Microprocessor Lab). |
 | **8086 microprocessor** | ✅ Built for FoCT | *8086 Microprocessor Lab*: a simulated 8086 that shows what it does, for MASM / TASM programs (an assembler of its own: segments and `.MODEL`, macros, `PROC`, `DUP`, the listing with each line's address and machine code for the lab record, and messages that say what the 8086 cannot do and what to write instead). Run at any speed from one instruction a second to faster than a real 8086 (with the 8086's own clock counts), step, step over, **step back**, breakpoints. The registers and flags light up when they change, the next instruction is explained and the last one taken apart (effective and physical address, memory, ALU, flags), the stack, the variables (byte arrays as bars), a hex dump, the program's screen and keyboard (INT 21H, INT 10H text and mode 13H graphics, INT 16H), every I/O access, DEBUG's commands, and **Inside the 8086**: each instruction animated through the BIU and the EU. A **trainer kit** (hex keypad and display: EB, EW, ER, GO, SS, IB, OB) on the same machine, and the interfacing **boards**: two 8255s with LEDs and switches, a multiplexed 7-segment display, a stepper motor, traffic lights, a DAC with an oscilloscope, an ADC 0809 with knobs, a 4x4 keypad and a 16x2 LCD, plus the 8253 (OUT waveforms, a speaker), the 8259 (IR buttons), the 8279 and the 8251 (a terminal and the TxD waveform). A **DOS machine**: FreeDOS 1.3 in v86 with JWasm as MASM / TASM, LINK and ML, DEBUG, EDIT and EXE2BIN; the tabs are its C: drive, and its programs drive the same boards. 39 practicals (arithmetic, arrays and strings, code conversion, recursion, DOS and BIOS, interfacing), each with a start file, a hint, a worked solution and **Check my work**, which runs the program on data of its own and looks at memory, the screen or the boards. Not there: an 8087, single-stepping inside the DOS machine (v86 has no trap flag: the simulator steps the same program). |
+| **IoT (Arduino, ESP32, Raspberry Pi)** | ✅ Built for FoCT | *IoT Lab*: programs run on emulated boards wired to parts that respond, all in the browser. An **Arduino Uno** (its ATmega328P cycle by cycle in [avr8js](https://github.com/wokwi/avr8js); sketches compiled by the real avr-gcc 7.3 in WebAssembly with the Arduino core and libraries, so the chip's registers and timers work, and the `.hex` can go to a real Uno), an **ESP32** (Arduino sketches compiled by the lab's Clang with an ESP32 core of the lab's own: Wi-Fi, HTTPClient, WebServer, PubSubClient, ThingSpeak, ESP32Servo, Preferences), a **Raspberry Pi 4** (Python in Pyodide with gpiozero, RPi.GPIO, smbus2, spidev, adafruit_dht, requests, paho-mqtt, Flask, RPLCD and threads) and a **Raspberry Pi Pico** (the real MicroPython 1.29 firmware on [rp2040js](https://github.com/wokwi/rp2040js)). 34 parts, wired by choosing pins: LEDs, RGB LED, buttons, switch, potentiometer, joystick, LDR, LM35, DHT11/DHT22, HC-SR04, PIR, MQ-2, soil, IR obstacle / flame / sound / tilt / touch sensors, buzzer, servo, DC and stepper motors, relay, 4x4 keypad, 7-segment and 4-digit displays, 74HC595, 16x2 LCDs (parallel and I2C), SSD1306 OLED, DS3231/DS1307 RTC, MPU6050, BMP180, RC522 RFID with MIFARE cards, an IR receiver with a remote, an ESP-01 with AT commands, an HC-05 and a second Uno to talk to; the chips answer at register level. Serial Monitor and Plotter, the pins and the I2C bus. **The lab cloud** stands in for the internet: ThingSpeak-style channels with charts, an MQTT broker and a dashboard, on the lab server for the whole lab (real devices on the LAN can use it too) or in the browser without one. 85 experiments and 47 practicals, each with a start file, a hint, a worked solution and **Check my work**, which runs the student's program on the practical's circuit faster than real time, presses its buttons, turns its knobs, taps its cards and reads the pins, the displays and what it prints. In an exam: tasks only, and files of the exam's own with their circuits. The ESP32 and the Pi need Edge or Chrome (WebAssembly JSPI). |
 | **Office suite** | ✅ (heavier) | ONLYOFFICE editors compiled for the browser ([ranuts/document](https://github.com/ranuts/document)): Word/Excel/PowerPoint `.docx/.xlsx/.pptx`, save as PDF. English UI, open fonts metric-compatible with Arial, Times New Roman, Courier New, Calibri and Cambria. Works in Edge, Chrome and Firefox. New files use Calibri, and new documents are A4 with 2.54 cm margins; the original build swapped Calibri for the Chinese font DengXian, which Windows outside China lacks. The original build reported every document opened to 360's servers (which editor, the file type, load times and a browser ID; not the contents or file names) and fetched missing fonts from there; setup switches both off, so Office talks only to the lab server. Needs 4 GB+ RAM on the PC. |
 
 **Student files are never stored on the server.** Every app saves to and opens from the
@@ -38,8 +39,8 @@ then sent to the server for the teacher.
 
 **[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has the labs
 that work without a lab server: C, C++, Java (basic mode), Python, SQL, MongoDB, Lex & Yacc, the
-Compiler Design Tools, the Network Simulator, the Packet Analyzer, the SPICE Simulator and the 8086
-Microprocessor Lab (its simulator and trainer kit). Jupyter,
+Compiler Design Tools, the Network Simulator, the Packet Analyzer, the SPICE Simulator, the 8086
+Microprocessor Lab (its simulator and trainer kit) and the IoT Lab (its cloud then lives in the browser). Jupyter,
 Office, draw.io, the circuit simulator, the OS, Linux and System Software Labs, the 8086 Lab's DOS machine, full Java 21 and exam mode are left out: exam mode needs the
 lab server, full Java 21 needs a secure (cross-origin isolated) site, and the rest would push the demo
 past GitHub Pages' 1 GB limit. Their cards on the demo's home page say so.
@@ -134,7 +135,8 @@ the window prints the addresses for students, e.g.
 Linux/macOS: `./start-server.sh`. Options: `python server/serve.py --port 80 --https --https-port 443`.
 
 **Firewall:** allow Python when Windows asks, or run `server\allow-firewall.bat` as administrator
-(opens TCP 8080/8443 on private/domain networks).
+(opens TCP 8080/8443 on private/domain networks, and 1883 for the IoT Lab's MQTT broker, which real devices on the
+LAN may use; `--mqtt-port 0` leaves the broker off).
 
 **Run at boot (Windows):** Task Scheduler → *Create task* → trigger *At startup* → action
 `start-server.bat` (start in the project folder).
@@ -172,6 +174,8 @@ Every lab runs in Firefox too (tested with Firefox 157), Office included. The di
   server refuses its sign-in and lab files. The server tells browsers apart by the name they
   send, which a determined student can change.
 * With the exam helper, the exam runs in the helper's Edge window anyway.
+* The IoT Lab's **ESP32 and Raspberry Pi** wait inside the program (for `delay()`, Wi-Fi or `time.sleep()`) with
+  WebAssembly JSPI. A browser without it says so for those two boards; the Uno and the Pico need nothing special.
 
 ## Adding Python packages while the labs run
 
@@ -229,7 +233,7 @@ they appear in the lab's examples menu under **From your teacher**, on every PC.
    `.end`, warnings for things the lab does not have. **Try in the lab** opens an example on the
    server PC only; **Add** gives it to everyone (pages already open show it after a reload).
 
-Examples can be added to C, C++, Java, the Python IDE, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab, SQL, MongoDB, SPICE,
+Examples can be added to C, C++, Java, the Python IDE, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab, the IoT Lab (each example with its board and its circuit), SQL, MongoDB, SPICE,
 the network simulator, the compiler design tools (grammars, operator grammars, regular expressions,
 intermediate code) and Jupyter (notebooks, in an **Examples** folder). The circuit simulator,
 draw.io, the Packet Analyzer and Office keep only their own examples: an AI cannot reliably write
@@ -307,13 +311,16 @@ The page shows a bar with their name and a **Submit files** button, and their wo
 server PC by itself:
 
 * **Lab work changed during the exam**: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE,
-  NetSim, the OS Lab, the System Software Lab and Jupyter notebooks. It is sent at most once a minute, and at once when
+  NetSim, the OS Lab, the System Software Lab, the 8086 Lab, the IoT Lab and Jupyter notebooks. It is sent at most once a minute, and at once when
   you collect. Drafts left on the PC from earlier classes are not taken.
 * **The System Software Lab**: the student starts the exam with files of the exam's own (their practice files are put
   aside, and come back when the exam ends), without hints, checks, worked solutions or tools. Each file arrives as
   `System Software/<name>`.
 * **The 8086 Lab**: the same: files of the exam's own (each tab arrives as `8086 Lab/<name>`), the tasks without
   hints, checks or worked solutions. Work done in the DOS machine's EDIT is in the tabs too.
+* **The IoT Lab**: the same: files of the exam's own (each tab arrives as `IoT Lab/<name>`, and the circuits of those
+  files as `IoT Lab/circuits.json`), the practicals' tasks without hints, checks, worked solutions or experiments. The
+  lab cloud is open only to PCs taking an exam that has the IoT Lab.
 * **The Linux Lab**: each student gets a new machine for the exam, without hints, checks or worked
   solutions. Their written answers (`Linux Lab/answers.txt`), a report of the machine
   (`machine-report.txt`: users and groups, password ageing, network, disks, RAID and LVM, services,
@@ -326,7 +333,7 @@ server PC by itself:
 
 **Several questions:** students write each answer in a tab of its own: **+** above the editor (or
 Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, SQL, MongoDB,
-SPICE, the OS Lab, the System Software Lab and the 8086 Lab. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
+SPICE, the OS Lab, the System Software Lab, the 8086 Lab and the IoT Lab. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
 `OS Lab/q3.c` ...), and the tabs come back as tabs when a student signs in again. **Run** runs the
 open tab; in C, C++ and Java each tab can have its own `main`. In Jupyter: one notebook with a
 heading cell per question. Putting the file names in the question paper ("save Q2 as q2.c") makes
@@ -357,7 +364,7 @@ marking easier.
     their folder, so nothing they sent is ever replaced. The control page notes it, under the
     student's details.
   * Their lab work goes back into the labs: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE,
-    NetSim, the OS Lab, the Linux Lab, the System Software Lab and the 8086 Lab, each lab only if it has nothing in that browser, so newer work there is never
+    NetSim, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab and the IoT Lab, each lab only if it has nothing in that browser, so newer work there is never
     replaced. The student sees "Welcome back ... Your earlier work is back in: C, Java".
   * Jupyter notebooks and saved or handed-in files stay in that folder; the student does not get
     them back.
@@ -611,6 +618,8 @@ server/examples.py         examples written with AI: prompts, reading replies, G
 server/examples.html       Examples page (/__examples, server PC only)
 server/manual.py           reading lab manuals (PDF and .docx, standard library only): experiments and their programs
 server/builtin.py          the labs' own examples: their titles, and their files without the ones a teacher hid
+server/cloud.py            the IoT Lab's cloud: ThingSpeak-style channels at /__cloud, MQTT over HTTP and an MQTT broker
+cloud/                     the IoT Lab's channels, feeds and retained MQTT messages   (created when used)
 submissions/               the students' exam work, one folder per exam   (created in exams)
 packages/                  the added Python packages: registry.json and wheels/   (created when one is added)
 tools/setup.py             downloads and patches all third-party runtimes into web/
@@ -638,6 +647,11 @@ web/apps/syssoft/          System Software Lab (on the OS Lab's Linux; tools.js:
 web/apps/i8086/            8086 Microprocessor Lab (cpu.js the 8086, asm.js the MASM assembler, disasm.js, machine.js the
                            BIOS and DOS services, devices.js the chips and boards; views.js, inside.js, boards.js, debug.js
                            and kit.js on screen; dos.js the DOS machine: it builds the boot floppy and the C: drive itself)
+web/apps/iot/              IoT Lab: boards.js the boards' pins and drawings, board.js / virtual.js the board model, uno.js
+                           (avr8js), esp32.js and esp32build.js with esp32/ (the ESP32 core), pi.js with pi/ (gpiozero, RPi.GPIO
+                           and the other modules), pico.js (rp2040js and MicroPython), build.js and libraries/ (the Uno's),
+                           parts.js, modules.js, chips.js and partner.js (the parts), circuit.js, cloud.js, net.js,
+                           cloudview.js and webview.js, practicals.js, checks.js and check.js (Check my work), examples.js
 web/assets/js/tabs.js      file tabs over one editor (SQL, MongoDB, SPICE, OS Lab)
 web/assets/js/pcap.js      writes pcap files (NetSim) and cuts packets out of pcap/pcapng files (Packet Analyzer)
 web/apps/sql/              SQL Lab (SQLite and PostgreSQL workers, sample databases)
@@ -650,7 +664,7 @@ web/apps/circuit/          Falstad CircuitJS        (generated)
 web/apps/notebook/         JupyterLite build        (generated)
 web/apps/drawio/           draw.io                  (generated)
 web/apps/office/           office suite             (generated)
-web/runtimes/              pyodide, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm, oslab, linuxlab, dos (generated)
+web/runtimes/              pyodide, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm, oslab, linuxlab, dos, iot (generated)
 web/vendor/monaco/         code editor              (generated)
 ```
 
@@ -689,7 +703,7 @@ To move the lab to another server, copy the whole folder (after setup) — no in
 
 ## Licences
 
-FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, OS Lab, Linux Lab, System Software Lab, 8086 Microprocessor Lab, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
+FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, OS Lab, Linux Lab, System Software Lab, 8086 Microprocessor Lab, IoT Lab, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
 It is released under the [MIT License](LICENSE). The MIT License covers this code only.
 
 Third-party components keep their licences: Pyodide (MPL-2.0), JupyterLite/JupyterLab
@@ -702,7 +716,9 @@ WebAssembly by Wiregasm (GPL-2.0-or-later; Wireshark is a registered trademark o
 v86 (BSD-2-Clause) with SeaBIOS (LGPL-3.0), Alpine Linux 3.24 and its packages (the Linux kernel, GCC,
 BusyBox, bash, Python, Samba, BIND, Apache httpd, Postfix, vsftpd, ISC DHCP and others, each under its own licence,
 mostly GPL; sources at Alpine's aports),
-xterm.js (MIT),
+xterm.js (MIT), FreeDOS (GPL-2.0 and others) and JWasm (Sybase Open Watcom Public License), avr8js and rp2040js (MIT), GCC and GNU binutils
+for AVR built by avr-gcc-wasm (GPL-3.0-or-later), avr-libc (BSD), the Arduino AVR core and libraries (LGPL-2.1 and
+their own licences), MicroPython (MIT) with the Raspberry Pi Pico SDK and the RP2040 bootrom (BSD-3-Clause),
 ranuts/document and ONLYOFFICE (AGPL-3.0; the modifications are the scripted patches in
 `tools/setup.py`, and the upstream sources are linked from the Help page), Liberation/Carlito/
 Caladea fonts (SIL OFL 1.1). These components are not stored in this repository: `tools/setup.py`

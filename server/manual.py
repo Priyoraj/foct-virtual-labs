@@ -1375,6 +1375,12 @@ def _data_for(lab, e, code, warnings):
         return {"name": "", "text": longest}
     if lab == "i8086":
         return {"name": "", "text": longest}
+    if lab == "iot":
+        sketches = [c for c in code if re.search(r"\bvoid\s+(setup|loop)\s*\(", c)]
+        prog = max(sketches, key=len) if sketches else longest
+        warnings.append("The manual's circuit is not read: the example opens on the board alone (add its parts in the lab), "
+                        "or use the prompt to have the circuit written as well.")
+        return {"name": "", "text": prog, "board": "", "parts": []}
     if lab == "sql":
         sql = "\n".join(code)
         if ORACLE.search(sql):

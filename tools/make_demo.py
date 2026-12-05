@@ -28,10 +28,10 @@ LIMIT = 1_000_000_000          # GitHub Pages publishes sites of up to 1 GB
 MARKER = ".foct-demo"          # marks a demo build folder, so --out never deletes anything else
 
 SETUP_STEPS = ["monaco", "clang", "teavm", "pyodide", "pywheels", "sql", "mongo", "lexyacc", "viz",
-               "wiregasm", "spice"]
+               "wiregasm", "spice", "iot"]
 NEEDED = ["vendor/monaco", "runtimes/clang", "runtimes/teavm", "runtimes/pyodide", "runtimes/pywheels",
           "runtimes/sql", "runtimes/mongo", "runtimes/lexyacc", "runtimes/viz", "runtimes/wiregasm",
-          "runtimes/spice"]
+          "runtimes/spice", "runtimes/iot"]
 LEFT_OUT = {"apps/notebook", "apps/drawio", "apps/office", "apps/circuit", "apps/oslab", "apps/linux", "apps/syssoft", "runtimes/javabox",
             "runtimes/oslab", "runtimes/linuxlab", "foct-lab-ca.crt"}
 TEXT = {".html", ".js", ".mjs", ".css", ".json"}

@@ -38,7 +38,7 @@ STUDENT_MAX = 300 * 1024 * 1024        # everything one student sends in one exa
 EARLIER = "Earlier work until"
 RESTORE_MAX = 1024 * 1024
 DRAFT_DIRS = ("C", "C++", "Java", "Python", "Lex & Yacc", "SQL", "MongoDB", "SPICE", "Network", "OS Lab", "Linux Lab", "System Software",
-              "8086 Lab")
+              "8086 Lab", "IoT Lab")
 GRACE = 120                            # seconds after the exam ends during which late uploads still count
 STALE = 45                             # seconds without a check-in before a signed-in PC loses the labs
 EVENTS_KEPT = 300                      # per student; the counters keep counting
@@ -52,19 +52,20 @@ ENROL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._ \-]{1,39}")
 LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter", "lex": "Lex & Yacc",
         "cdtools": "Compiler tools", "sql": "SQL", "mongo": "MongoDB", "spice": "SPICE", "circuit": "Circuit simulator",
         "netsim": "Network simulator", "packets": "Packet analyzer", "oslab": "OS Lab", "linux": "Linux Lab",
-        "syssoft": "System Software Lab", "i8086": "8086 Lab", "drawio": "Diagrams", "office": "Office"}
+        "syssoft": "System Software Lab", "i8086": "8086 Lab", "iot": "IoT Lab", "drawio": "Diagrams", "office": "Office"}
 CODE_LABS = {"c", "cpp", "java", "python", "lex"}
 NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     ("/apps/code/", CODE_LABS), ("/apps/notebook/", {"jupyter"}), ("/apps/sql/", {"sql"}), ("/apps/mongo/", {"mongo"}),
     ("/apps/cdtools/", {"cdtools"}), ("/apps/spice/", {"spice"}), ("/apps/circuit/", {"circuit"}),
     ("/apps/netsim/", {"netsim"}), ("/apps/packets/", {"packets"}), ("/apps/oslab/", {"oslab"}),
     ("/apps/linux/", {"linux"}), ("/apps/syssoft/", {"syssoft"}), ("/apps/i8086/", {"i8086"}), ("/apps/drawio/", {"drawio"}), ("/apps/office/", {"office"}),
-    ("/vendor/monaco/", CODE_LABS | {"sql", "mongo", "spice", "oslab", "syssoft", "i8086"}),
+    ("/apps/iot/", {"iot"}), ("/runtimes/iot/", {"iot"}), ("/__cloud", {"iot"}),
+    ("/vendor/monaco/", CODE_LABS | {"sql", "mongo", "spice", "oslab", "syssoft", "i8086", "iot"}),
     ("/runtimes/oslab/", {"oslab", "linux", "syssoft", "i8086"}), ("/runtimes/dos/", {"i8086"}),
     ("/runtimes/linuxlab/", {"linux"}),
-    ("/runtimes/clang/", {"c", "cpp", "lex"}), ("/runtimes/lexyacc/", {"lex"}),
+    ("/runtimes/clang/", {"c", "cpp", "lex", "iot"}), ("/runtimes/lexyacc/", {"lex"}),
     ("/runtimes/teavm/", {"java"}), ("/runtimes/javabox/", {"java"}),
-    ("/runtimes/pyodide/", {"python", "jupyter"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
+    ("/runtimes/pyodide/", {"python", "jupyter", "iot"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
     ("/runtimes/sql/", {"sql"}), ("/runtimes/mongo/", {"mongo"}), ("/runtimes/viz/", {"cdtools"}),
     ("/runtimes/spice/", {"spice"}), ("/runtimes/wiregasm/", {"packets"}),
 ]
@@ -107,6 +108,7 @@ EXAMPLE_STUBS = {
     "apps/linux/examples.js": "export const EXAMPLES = [];\n",
     "apps/syssoft/examples.js": "export const EXAMPLES = [];\n",
     "apps/i8086/examples.js": "export const EXAMPLES = [];\n",
+    "apps/iot/examples.js": "export const EXAMPLES = [];\n",
     "apps/sql/examples.js": "export const EXAMPLES = {};\n",
     "apps/mongo/examples.js": "self.FOCT_MONGO_EXAMPLES = [];\n",
     "apps/spice/examples.js": "export const EXAMPLES = {};\n",
@@ -117,11 +119,12 @@ EXAMPLE_STUBS = {
     "apps/drawio/templates/index.xml": "<templates></templates>\n",
 }
 # Sent empty during an exam only (not when a teacher hides a lab's examples): the hints and checks of the Linux, System
-# Software and 8086 Labs, and the System Software Lab's tools (they work out a practical's tables)
+# Software, 8086 and IoT Labs, and the System Software Lab's tools (they work out a practical's tables)
 EXAM_STUBS = {"apps/linux/checks.txt": "# During an exam there are no hints or checks.\n",
               "apps/syssoft/checks.js": "export const CHECKS = {};\n",
               "apps/syssoft/tools.js": "export const NONE = true;\n",
-              "apps/i8086/checks.js": "export const CHECKS = {};\n"}
+              "apps/i8086/checks.js": "export const CHECKS = {};\n",
+              "apps/iot/checks.js": "export const CHECKS = {};\n"}
 EXAMPLE_DIRS = ("apps/packets/samples/", "apps/circuit/circuitjs116/circuits/", "apps/drawio/templates/")
 NO_EXAMPLES = "Examples are not available during the exam."
 EVENT_KINDS = {"left", "fullscreen", "devtools", "tamper", "bigins", "screen2", "blocked"}

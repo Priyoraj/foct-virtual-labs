@@ -985,7 +985,9 @@ def setup_jupyterlite():
 
 
 COMPRESSIBLE = {".js", ".mjs", ".css", ".html", ".json", ".wasm", ".svg", ".tar", ".txt",
-                ".map", ".xml", ".bin", ".data", ".ttf", ".otf", ".py", ".md", ".ipynb"}
+                ".map", ".xml", ".bin", ".data", ".ttf", ".otf", ".py", ".md", ".ipynb",
+                ".a", ".o",      # the IoT Lab's C library and Arduino core for the linker
+                ".uf2"}          # and its Pico's MicroPython firmware
 
 
 def precompress():
@@ -1077,6 +1079,181 @@ def setup_dos8086():
         "LICENSE-*.TXT files here. The packages, with their source code, are at:\n" + "\n".join(sources) + "\n", encoding="utf-8")
     mark_done(dest, version)
 
+# The IoT Lab: avr8js (MIT), an ATmega328P emulator, runs the Arduino Uno in the browser, and avr-gcc 7.3 with GNU
+# binutils compiled to WebAssembly (GPL-3.0-or-later; @horang-corp/avr-gcc-wasm, with the Arduino AVR core and its
+# libraries precompiled) builds the sketches there. Both are pinned by the npm registry's SHA-512.
+AVR8JS_VERSION = "0.21.1"
+AVR8JS_SHA512 = "lS1vPaB0gB2GXoPrHFQOUG/5CRORjvnmjbs8SiPZdJpt4HkV0+v6HnNeXxo/X9lPqumqphls2Qyql8zsw9rBaw=="
+AVRGCC_WASM_VERSION = "0.2.0"
+AVRGCC_WASM_SHA512 = "N7evT4c8E/9sIKVk0VbC8V+i9UTubHgY5Frxh6LB+OR8BytXmU1cE20poIY0ndj7FwqUPzy1SQfBOAWUDNyU4A=="
+# Its Raspberry Pi Pico: rp2040js (MIT) emulates the RP2040, which runs MicroPython's own firmware (MIT) with the chip's
+# B1 bootrom (Raspberry Pi, BSD-3-Clause; rp2040js keeps it as demo/bootrom.ts). Each is pinned by its checksum.
+RP2040JS_VERSION = "1.4.3"
+RP2040JS_SHA512 = "XCRBHPuwO45o+iJHsGToxqMucDgKVXKIJSjB4dGpeZHgz3oG5H5m+EFsWyq1AHyFjRSq/aREgQROZoM12dH9yA=="
+PICO_BOOTROM_URL = f"https://raw.githubusercontent.com/wokwi/rp2040js/v{RP2040JS_VERSION}/demo/bootrom.ts"
+PICO_BOOTROM_SHA256 = "99f8a1f813ce3aa9415884de3fb6c5b962d3c6fa0394b05413ad3c7b3c39ec62"
+MICROPYTHON_VERSION = "1.29.0"
+MICROPYTHON_URL = "https://micropython.org/resources/firmware/RPI_PICO-20260824-v1.29.0.uf2"
+MICROPYTHON_SHA256 = "e1160e602e277d85920adb5fe741435edccba9ba6ecadc85fdab75252eeff4e9"
+
+
+def sha256_checked(path, sha):
+    """A downloaded file, checked against its SHA-256 (removed if it does not match)."""
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+        path.unlink()
+        raise RuntimeError(f"{path.name}: checksum mismatch; run setup again")
+    return path
+
+
+def npm_checked(name, version, sha512):
+    """An npm package's tarball, checked against the registry's SHA-512."""
+    arc = npm_tarball(name, version)
+    got = base64.b64encode(hashlib.sha512(arc.read_bytes()).digest()).decode()
+    if got != sha512:
+        arc.unlink()
+        raise RuntimeError(f"{arc.name}: checksum mismatch; run setup again")
+    return arc
+
+
+def elf_symbols(data):
+    """Names of the global and weak symbols an ELF32 (little-endian) object file defines."""
+    import struct
+    if data[:6] != b"\x7fELF\x01\x01":
+        raise RuntimeError("not a 32-bit little-endian ELF object")
+    shoff, = struct.unpack_from("<I", data, 32)
+    shentsize, shnum = struct.unpack_from("<HH", data, 46)
+    secs = [struct.unpack_from("<10I", data, shoff + i * shentsize) for i in range(shnum)]
+    names = []
+    for _, typ, _, _, offset, size, link, _, _, _ in secs:
+        if typ != 2:                                    # SHT_SYMTAB
+            continue
+        strtab = secs[link][4]
+        for k in range(size // 16):
+            st_name, _, _, info, _, shndx = struct.unpack_from("<IIIBBH", data, offset + k * 16)
+            if info >> 4 in (1, 2) and shndx != 0:      # global or weak, and defined (common too)
+                names.append(data[strtab + st_name:data.index(b"\0", strtab + st_name)].decode())
+    return names
+
+
+def write_archive(members, out):
+    """A GNU ar archive with a symbol index, like ar + ranlib make: the linker takes from it only the objects a
+    sketch needs (as the Arduino IDE links core.a), so an unused library brings in no interrupt handlers of its own."""
+    def header(name, size):
+        return f"{name:<16}{0:<12}{0:<6}{0:<6}{644:<8}{size:<10}`\n".encode()
+    def pad(b):
+        return b + (b"\n" if len(b) % 2 else b"")
+    longnames, refs = b"", []
+    for name, _ in members:
+        refs.append(f"/{len(longnames)}")
+        longnames += name.encode() + b"/\n"
+    symbols = [(i, s) for i, (_, data) in enumerate(members) for s in elf_symbols(data)]
+    index_size = 4 + 4 * len(symbols) + sum(len(s) + 1 for _, s in symbols)
+    pos = 8 + 60 + len(pad(b"\0" * index_size)) + 60 + len(pad(longnames))
+    offsets = []
+    for _, data in members:
+        offsets.append(pos)
+        pos += 60 + len(pad(data))
+    index = len(symbols).to_bytes(4, "big") + b"".join(offsets[i].to_bytes(4, "big") for i, _ in symbols)
+    index += b"".join(s.encode() + b"\0" for _, s in symbols)
+    blob = b"!<arch>\n" + header("/", len(index)) + pad(index) + header("//", len(longnames)) + pad(longnames)
+    for ref, (_, data) in zip(refs, members):
+        blob += header(ref, len(data)) + pad(data)
+    out.write_bytes(blob)
+    return len(symbols)
+
+
+def setup_iot():
+    """The IoT Lab's Arduino Uno: avr8js runs it, and avr-gcc (WebAssembly) compiles the sketches in the browser.
+    Its Raspberry Pi Pico: rp2040js runs MicroPython's firmware on an emulated RP2040."""
+    dest = WEB / "runtimes" / "iot"
+    version = f"avr8js-{AVR8JS_VERSION}+avr-gcc-wasm-{AVRGCC_WASM_VERSION}+rp2040js-{RP2040JS_VERSION}+micropython-{MICROPYTHON_VERSION}+2"
+    if is_done(dest, version):
+        return log("  already installed")
+    fresh_dir(dest)
+    # avr8js: its ES modules, with ".js" added to their imports so that a browser can load them as they are
+    with tarfile.open(npm_checked("avr8js", AVR8JS_VERSION, AVR8JS_SHA512), "r:gz") as tf:
+        safe_extract_tar(tf, dest / "avr8js", strip="package/dist/esm/", only=["index.js", "types.js", "cpu/", "peripherals/"])
+        safe_extract_tar(tf, dest / "avr8js", strip="package/", only=["LICENSE", "README.md"])
+    for js in (dest / "avr8js").rglob("*.js"):
+        text = js.read_text(encoding="utf-8")
+        js.write_text(re.sub(r"""(\bfrom\s+['"])(\.{1,2}/[^'"]+?)(?<!\.js)(['"])""", r"\1\2.js\3", text), encoding="utf-8")
+    for d in (dest / "avr8js").rglob("*.d.ts"):
+        d.unlink()
+    # avr-gcc: the four programs, the C library and the precompiled Arduino core and libraries
+    gcc = dest / "avrgcc"
+    arc = npm_checked("@horang-corp/avr-gcc-wasm", AVRGCC_WASM_VERSION, AVRGCC_WASM_SHA512)
+    with tarfile.open(arc, "r:gz") as tf:
+        safe_extract_tar(tf, gcc / "tools", strip="package/tools/",
+                         only=[f"{t}.{x}" for t in ("cc1plus", "avr-as", "avr-ld", "avr-objcopy") for x in ("mjs", "wasm")])
+        safe_extract_tar(tf, gcc / "lib", strip="package/assets/libs/")
+        safe_extract_tar(tf, gcc / "lib", strip="package/assets/ldscripts/", only=["avr5.xn"])
+        safe_extract_tar(tf, gcc, strip="package/", only=["THIRD_PARTY_NOTICES.md", "README.md"])
+        # The headers, in one file. avr-libc's headers for the other 311 AVR chips (27 MB) are left out.
+        files, blob = [], bytearray()
+        objects = []
+        for m in sorted(tf.getmembers(), key=lambda m: m.name):
+            if not m.isfile():
+                continue
+            if m.name.startswith("package/assets/fs/"):
+                path = m.name[len("package/assets/fs"):]
+                base = path.rsplit("/", 1)[-1]
+                if path.startswith("/sysroot/avr/include/avr/io") and base not in ("io.h", "iom328p.h"):
+                    continue
+                data = tf.extractfile(m).read()
+                files.append([path, len(blob), len(data)])
+                blob += data
+            elif m.name.startswith("package/assets/objects/") and m.name.endswith(".o"):
+                objects.append((m.name.rsplit("/", 1)[-1], tf.extractfile(m).read()))
+    (gcc / "headers.bin").write_bytes(bytes(blob))
+    (gcc / "headers.json").write_text(json.dumps({"files": files}, separators=(",", ":")), encoding="utf-8")
+    nsym = write_archive(objects, gcc / "lib" / "libarduino.a")
+    log(f"  {len(files)} headers ({len(blob) >> 10} KB), {len(objects)} objects in libarduino.a ({nsym} symbols)")
+    (gcc / "SOURCES.txt").write_text(
+        "The compiler here is GCC 7.3.0 (cc1plus) and GNU binutils 2.42 (as, ld, objcopy) built for WebAssembly by the\n"
+        f"npm package @horang-corp/avr-gcc-wasm {AVRGCC_WASM_VERSION}, under the GNU GPL version 3 or later. Their source code:\n"
+        "  https://ftp.gnu.org/gnu/gcc/gcc-7.3.0/\n"
+        "  https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.xz\n"
+        "  the build scripts and patches: https://github.com/horang-corp/avr-gcc-wasm\n"
+        "lib/ holds avr-libc's C library (BSD-style licence, https://github.com/avrdudes/avr-libc) and libgcc (GPL with\n"
+        "the GCC Runtime Library Exception). lib/libarduino.a holds the package's objects of the Arduino AVR core and of\n"
+        "the libraries listed in THIRD_PARTY_NOTICES.md, unchanged (setup put them in one archive with a symbol index);\n"
+        "their source is at https://github.com/arduino/ArduinoCore-avr and at each library's own project.\n", encoding="utf-8")
+    (gcc / "manifest.json").write_text(json.dumps({
+        "version": AVRGCC_WASM_VERSION, "gcc": "7.3.0", "binutils": "2.42", "mcu": "atmega328p",
+        "sizes": {f"tools/{p.name}": p.stat().st_size for p in (gcc / "tools").iterdir() if p.suffix == ".wasm"},
+    }, indent=1), encoding="utf-8")
+    # The Pico: rp2040js's ES modules (not its GDB server), the bootrom as a binary, MicroPython's UF2 as it comes
+    rp = dest / "rp2040js"
+    with tarfile.open(npm_checked("rp2040js", RP2040JS_VERSION, RP2040JS_SHA512), "r:gz") as tf:
+        safe_extract_tar(tf, rp, strip="package/dist/esm/")
+        safe_extract_tar(tf, rp, strip="package/", only=["LICENSE", "README.md"])
+    for f in sorted(rp.rglob("*"), reverse=True):
+        rel = f.relative_to(rp)
+        if f.is_file() and (f.name.endswith((".d.ts", ".map")) or f.name == "index.js" or rel.parts[0] == "gdb"):
+            f.unlink()
+        elif f.is_dir() and not any(f.iterdir()):
+            f.rmdir()
+    pico = dest / "pico"
+    pico.mkdir(parents=True, exist_ok=True)
+    ts = sha256_checked(download(PICO_BOOTROM_URL, f"rp2040js-{RP2040JS_VERSION}-bootrom.ts"), PICO_BOOTROM_SHA256)
+    text = ts.read_text(encoding="utf-8")
+    body = text[text.index("new Uint32Array([") + len("new Uint32Array(["):text.rindex("]);")]
+    words = [int(w, 16) for w in re.findall(r"0x[0-9a-fA-F]+", body)]
+    if len(words) != 4096:
+        raise RuntimeError(f"{ts.name}: {len(words)} words, not the 16 KB bootrom")
+    (pico / "bootrom.bin").write_bytes(b"".join(w.to_bytes(4, "little") for w in words))
+    shutil.copyfile(sha256_checked(download(MICROPYTHON_URL), MICROPYTHON_SHA256), pico / "micropython.uf2")
+    (pico / "SOURCES.txt").write_text(
+        f"micropython.uf2 is MicroPython v{MICROPYTHON_VERSION} for the Raspberry Pi Pico, unchanged, from\n"
+        "https://micropython.org/download/RPI_PICO/ (MIT licence; its source: https://github.com/micropython/micropython,\n"
+        f"tag v{MICROPYTHON_VERSION}, with the Raspberry Pi Pico SDK, BSD-3-Clause, and TinyUSB, MIT).\n"
+        "bootrom.bin is the RP2040's B1 bootrom (Raspberry Pi Ltd, BSD-3-Clause; source: https://github.com/raspberrypi/pico-bootrom,\n"
+        f"revision 00a4a19114195e20fb817bdfbca1165e157eef37), converted to binary from rp2040js {RP2040JS_VERSION}'s demo/bootrom.ts.\n"
+        f"../rp2040js is rp2040js {RP2040JS_VERSION} (MIT, https://github.com/wokwi/rp2040js), its ES modules unchanged.\n", encoding="utf-8")
+    log(f"  rp2040js {RP2040JS_VERSION}, the RP2040 bootrom, MicroPython {MICROPYTHON_VERSION} ({(pico / 'micropython.uf2').stat().st_size >> 10} KB)")
+    mark_done(dest, version)
+
+
 STEPS = {
     "monaco": ("Code editor (Monaco)", setup_monaco),
     "clang": ("C / C++ compiler (Clang -> WebAssembly)", setup_clang),
@@ -1093,6 +1270,7 @@ STEPS = {
     "oslab": ("OS Lab: Linux (Alpine) in the browser with the v86 emulator", setup_oslab),
     "linuxlab": ("Linux Lab: a Red Hat style Linux server in the browser (needs oslab)", setup_linuxlab),
     "dos8086": ("8086 Lab's DOS machine: FreeDOS, JWasm (MASM), DEBUG and EDIT (needs oslab)", setup_dos8086),
+    "iot": ("IoT Lab: the Arduino Uno (avr8js, avr-gcc in WebAssembly) and the Pico (rp2040js, MicroPython)", setup_iot),
     "spice": ("SPICE circuit simulator (ngspice)", setup_spice),
     "circuit": ("Circuit simulator (Falstad CircuitJS)", setup_circuit),
     "drawio": ("Diagrams (draw.io)", setup_drawio),

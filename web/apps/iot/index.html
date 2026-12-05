@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IoT Lab &middot; FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/foct.css">
+<link rel="stylesheet" href="iot.css">
+<script type="module" src="/assets/js/foct.js"></script>
+</head>
+<body>
+<header class="foct-bar">
+  <a class="foct-home" href="/" title="Back to FoCT Virtual Labs">
+    <img src="/assets/brand/adtu-seal.png" alt="ADtU seal">
+    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
+  </a>
+  <span class="foct-crumb">/</span>
+  <span class="foct-app-title">IoT Lab</span>
+  <div class="tb">
+    <button class="btn btn-ghost" id="btnNew" title="A new file in its own tab (Alt+N)">New</button>
+    <button class="btn btn-ghost" id="btnOpen" title="Open .ino, .py and .h files from this computer (Ctrl+O)">Open</button>
+    <button class="btn btn-ghost" id="btnSave" title="Save the open file to this computer (Ctrl+S)">Save</button>
+    <div class="menu-wrap">
+      <button class="btn btn-ghost" id="btnMenu" aria-haspopup="true" aria-expanded="false">More &#9662;</button>
+      <div class="menu" id="menu" hidden>
+        <button data-cmd="hex">Download the program (.hex, for a real Uno)</button>
+        <button data-cmd="libs">Libraries you can use&hellip;</button>
+        <button data-cmd="theme">Switch light / dark</button>
+      </div>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <span class="chip ok" id="chip"><span class="dot"></span><span id="chipText">Ready</span></span>
+</header>
+<main class="lab" id="lab">
+  <section class="side" id="side">
+    <div class="side-h"><div class="seg" role="tablist" aria-label="Experiments or practicals"><button type="button" data-side="ex" class="on" role="tab">Experiments</button><button type="button" data-side="pr" role="tab">Practicals</button></div>
+      <input type="search" id="find" placeholder="Find&hellip;" aria-label="Find an experiment"></div>
+    <div class="exlist" id="exlist"></div>
+    <div class="exlist plist" id="plist" hidden></div>
+  </section>
+  <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="code" id="code">
+    <div class="filetabs" id="tabs" role="tablist" aria-label="Files"></div>
+    <div id="editor" class="editor"></div>
+    <div class="buildbar" id="buildbar">Write a program, then press Run (F5).</div>
+    <div class="hsplit" id="hsplit" role="separator" aria-orientation="horizontal" tabindex="0" title="Drag to resize"></div>
+    <section class="dock" id="dock">
+      <div class="tabbar" role="tablist" aria-label="Views">
+        <button data-view="serial" class="on" title="What the program prints, and a line to send it">Serial Monitor</button>
+        <button data-view="plot" title="Numbers the program prints, drawn as graphs">Serial Plotter</button>
+        <button data-view="cloud" title="The lab cloud: channels (like ThingSpeak), MQTT messages and a dashboard">Cloud</button>
+        <button data-view="web" title="The board's own web page, when its program runs a web server">Web page</button>
+        <button data-view="pins" title="Every pin of the board: mode, level, PWM, voltage">Pins</button>
+        <button data-view="i2c" title="The traffic on the board's I2C bus">I2C bus</button>
+        <button data-view="output" title="The compiler's messages">Build output</button>
+      </div>
+      <div class="view" id="vSerial">
+        <div class="mon-bar">
+          <label><input type="checkbox" id="autoscroll" checked> Autoscroll</label>
+          <label><input type="checkbox" id="stamps"> Show time</label>
+          <span class="spacer"></span>
+          <select id="baud" title="The monitor's baud rate: it must be the one the sketch gives Serial.begin()">
+            <option>300</option><option>1200</option><option>2400</option><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option>
+          </select>
+          <button class="btn btn-sm" id="monClear" title="Clear the monitor">Clear</button>
+        </div>
+        <div class="baudwarn" id="baudwarn" hidden></div>
+        <pre class="monitor" id="monitor" aria-live="off"></pre>
+        <form class="mon-send" id="monSend">
+          <input id="monInput" autocomplete="off" placeholder="Type here and press Enter to send it to the board">
+          <select id="eol" title="What goes at the end of what you send"><option value="">No line ending</option><option value="\n" selected>Newline</option><option value="\r">Carriage return</option><option value="\r\n">Both NL &amp; CR</option></select>
+          <button class="btn btn-sm" type="submit">Send</button>
+        </form>
+      </div>
+      <div class="view" id="vPlot" hidden><canvas id="plot"></canvas><div class="legend" id="legend"></div></div>
+      <div class="view" id="vCloud" hidden></div>
+      <div class="view" id="vWeb" hidden></div>
+      <div class="view" id="vPins" hidden></div>
+      <div class="view" id="vI2c" hidden></div>
+      <div class="view" id="vOutput" hidden><pre class="out" id="out"></pre></div>
+    </section>
+  </section>
+  <div class="vsplit" id="vsplit2" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="stage" id="stage">
+    <div class="runbar">
+      <button class="btn btn-run btn-sm" id="btnRun" title="Build and run (F5)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg><span>Run</span></button>
+      <button class="btn btn-sm" id="btnReset" title="Press the board's RESET button: the program starts again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/></svg>Reset</button>
+      <select id="boardSel" class="boardsel" aria-label="The board this program runs on"></select>
+      <button class="btn btn-sm" id="btnSound" title="Sound of the buzzers on or off" aria-pressed="true">&#128266; Sound</button>
+      <div class="menu-wrap">
+        <button class="btn btn-sm" id="btnAdd" aria-haspopup="true">+ Add a part &#9662;</button>
+        <div class="menu" id="addMenu" hidden></div>
+      </div>
+      <span class="spacer"></span>
+      <span class="readout" id="readout" title="Time on the board, and how fast this PC runs it compared to a real one">Not running</span>
+    </div>
+    <div class="exinfo" id="exinfo" hidden></div>
+    <div class="circuit" id="circuit"></div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="status">Loading&hellip;</span>
+  <span class="spacer"></span>
+  <span id="cursor">Ln 1, Col 1</span>
+</footer>
+<script src="/vendor/monaco/vs/loader.js"></script>
+<script type="module" src="lab.js"></script>
+</body>
+</html>
