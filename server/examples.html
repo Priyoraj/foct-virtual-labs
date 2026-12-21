@@ -74,6 +74,8 @@
   table.labs td { vertical-align: middle; }
   table.labs tr.lab-row td:first-child { font-weight: 700; }
   table.labs tr.closed-lab td:not(:last-child) { opacity: .55; }
+  table.labs tr.grp th { padding-top: 16px; color: var(--navy); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+  @media (prefers-color-scheme: dark) { table.labs tr.grp th { color: var(--muted); } }
   .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: .88rem; white-space: nowrap; }
   .switch input { appearance: none; width: 38px; height: 22px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
   .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
@@ -270,8 +272,6 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ADMIN = { "Content-Type": "application/json", "X-FoCT-Admin": "1" };
-const GROUPS = [["Programming", ["c", "cpp", "java", "python", "lex"]], ["Systems and networks", ["oslab", "linux", "syssoft", "i8086", "netsim"]],
-                ["Databases", ["sql", "mongo"]], ["Electronics and IoT", ["spice", "iot"]], ["Compiler design", ["cdtools"]], ["Data science", ["jupyter"]]];
 const IOT_BOARDS = { uno: "Arduino Uno", esp32: "ESP32", pi: "Raspberry Pi", pico: "Raspberry Pi Pico" };
 const SQL_DB = { company: "Company (EMP, DEPT, SALGRADE)", university: "University", library: "Library" };
 const SOURCE = { chat: "AI chat", gemini: "Gemini", file: "a file", manual: "the lab manual" };
@@ -297,6 +297,16 @@ function when(t) {
   return new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 const labName = (lab) => view?.policy_labs?.[lab]?.name || view?.labs?.[lab]?.name || lab;
+// The labs given, in the home page's groups and order (exam_mode.CATEGORIES); any other lab comes last
+function categorised(labs) {
+  const left = new Set(labs), out = [];
+  for (const [name, ids] of view.categories || []) {
+    const these = ids.filter((l) => left.delete(l));
+    if (these.length) out.push([name, these]);
+  }
+  if (left.size) out.push(["Other labs", [...left]]);
+  return out;
+}
 
 // ------------------------------------------------------------ what to ask for
 function request() {
@@ -309,7 +319,7 @@ function request() {
 }
 function fillLabs() {
   const sel = $("lab");
-  sel.innerHTML = GROUPS.map(([g, labs]) => `<optgroup label="${esc(g)}">${labs.map((l) => `<option value="${l}">${esc(labName(l))}</option>`).join("")}</optgroup>`).join("");
+  sel.innerHTML = categorised(Object.keys(view.labs)).map(([g, labs]) => `<optgroup label="${esc(g)}">${labs.map((l) => `<option value="${l}">${esc(labName(l))}</option>`).join("")}</optgroup>`).join("");
   $("tool").innerHTML = Object.entries(view.tools).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
   try {
     const last = JSON.parse(localStorage.getItem("foct.examples.form") || "{}");
@@ -610,7 +620,6 @@ $("addChosen").onclick = async () => {
 };
 
 // ------------------------------------------------------------ what students see
-const ORDER = ["c", "cpp", "java", "python", "lex", "oslab", "linux", "syssoft", "i8086", "iot", "sql", "mongo", "spice", "netsim", "cdtools", "jupyter", "circuit", "drawio", "packets"];
 const WHOLE_WORD = { circuit: "ready-made circuits", drawio: "diagram templates" };
 const openLabs = new Set();
 async function setVis(ops, done) {
@@ -628,8 +637,9 @@ function renderControl() {
   $("hideAll").hidden = off;
   $("showAll").hidden = !off;
   const plabs = view.policy_labs, rows = [];
-  for (const lab of ORDER) {
-    if (!plabs[lab]) continue;
+  const list = categorised(Object.keys(plabs)).flatMap(([group, labs]) => labs.map((lab, i) => [i ? "" : group, lab]));
+  for (const [group, lab] of list) {
+    if (group) rows.push(`<tr class="grp"><th colspan="5">${esc(group)}</th></tr>`);
     const built = view.builtin[lab], whole = built && !Array.isArray(built);
     const hidB = new Set((p.hidden[lab] || []).filter((k) => k.startsWith("b:")).map((k) => k.slice(2)));
     const mine = view.examples.filter((e) => e.lab === lab);

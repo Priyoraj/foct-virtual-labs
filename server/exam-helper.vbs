@@ -11,8 +11,10 @@
 '     keeps working (if the PC restarts, the internet is back at once);
 '   - tells the lab server every few seconds what it sees (USB drives, a second screen, programs
 '     it had to close). The lab server lets this PC take part in the exam only while it runs;
-'   - if the lab has several servers and this one stops answering, moves the exam to the next one
-'     (the student signs in there again; what was sent before stays on the first server).
+'   - if the lab has several servers and this one stops answering, moves the exam to the next one.
+'     In a lab cluster the exam window stays and the student carries on without signing in again;
+'     otherwise the student signs in there again, and what was sent before stays on the first server.
+'     When the teacher hands a server's PCs to the others, it goes where that server sends it.
 ' It needs no administrator rights, and everything it changes it puts back: when the teacher ends
 ' the exam, or at the next sign-in if the PC restarts first. To put the PC back by hand, run it
 ' with /restore.
@@ -27,7 +29,7 @@ Option Explicit
 
 Const SERVER = "__FOCT_SERVER__"
 Const SERVER_LIST = "__FOCT_SERVERS__"
-Const VERSION = "3"
+Const VERSION = "4"
 Const APPNAME = "FoCT exam helper"
 Const BEAT_MS = 3000
 Const MOVE_AFTER_S = 30                                   ' seconds without an answer before moving to another server
@@ -74,7 +76,7 @@ Dim token, kiosk, title, killList, optTaskmgr, optAdmin, optInternet, myPid, ele
 Dim tmOff, devOff, usbBlocked, netOff, netBlocking, routesOk, problem, killedNow, relaunched, screens, lastScreens, ready, beats
 ' labServer: the lab server this PC takes the exam on now; labServers: every one known, this first.
 ' cameFrom: the server it moved away from; routeIf/routeGw: the way to the lab's other subnets.
-Dim labServer, labServers, cameFrom, moves, routeIf, routeGw
+Dim labServer, labServers, cameFrom, moves, routeIf, routeGw, reopenAt
 labServer = SERVER
 labServers = ""
 AddServers SERVER
@@ -202,8 +204,7 @@ Function Connect(skipCurrent)
 End Function
 
 Function MoveServer()
-  ' The lab server stopped answering: carry on with another one that runs the exam. The exam window
-  ' opens there with that server's key; the student signs in again.
+  ' The lab server stopped answering: carry on with another one that runs the exam (KeepOrReopen).
   Dim old, r
   MoveServer = False
   old = labServer
@@ -215,11 +216,45 @@ Function MoveServer()
   Log "lab server " & old & " stopped answering: moving to " & labServer
   ReadSettings r
   If netBlocking Then KeepLabRoutes
-  CloseBrowser
-  WScript.Sleep 1500
-  StartBrowser
+  KeepOrReopen r
   MoveServer = True
 End Function
+
+Function SwitchServer(url)
+  ' The lab server hands its PCs to the others (the teacher is about to switch it off): go to the one it named.
+  Dim old, r
+  SwitchServer = False
+  old = labServer
+  cameFrom = old
+  r = Hello(url)
+  If r = "" Then Exit Function
+  If Not JBool(r, "ok") Then Exit Function
+  labServer = url
+  AddServers url
+  moves = moves + 1
+  Log "lab server " & old & " hands its PCs to the others: moving to " & labServer
+  ReadSettings r
+  If netBlocking Then KeepLabRoutes
+  KeepOrReopen r
+  SwitchServer = True
+End Function
+
+Sub KeepOrReopen(r)
+  ' In a lab cluster the exam page carries on with the new server by itself, without a new sign-in: the exam
+  ' window stays, and opens again there only if that server has not seen the page 45 seconds later. Without a
+  ' cluster the window opens there with that server's key, and the student signs in again.
+  If JBool(r, "cluster") Then
+    If JBool(r, "page") Then
+      reopenAt = Empty
+    Else
+      reopenAt = DateAdd("s", 45, Now)
+    End If
+  Else
+    CloseBrowser
+    WScript.Sleep 1500
+    StartBrowser
+  End If
+End Sub
 
 Sub AddServers(text)
   ' adds lab server addresses (separated by spaces or commas) to the known ones, in order
@@ -314,6 +349,19 @@ Sub RunExam()
       Else
         killList = "," & Replace(LCase(JStr(resp, "kill")), " ", "") & ","
         LearnServers JStr(resp, "servers")
+        If JStr(resp, "move") <> "" And LCase(JStr(resp, "move")) <> LCase(labServer) Then
+          If SwitchServer(JStr(resp, "move")) Then lastContact = Now
+        ElseIf Not IsEmpty(reopenAt) Then
+          If JBool(resp, "page") Then
+            reopenAt = Empty
+          ElseIf DateDiff("s", reopenAt, Now) >= 0 Then
+            reopenAt = Empty
+            Log "the exam page has not reached " & labServer & ": opening the exam window there"
+            CloseBrowser
+            WScript.Sleep 1500
+            StartBrowser
+          End If
+        End If
       End If
       If JBool(resp, "end") Then
         Log "the exam has ended"

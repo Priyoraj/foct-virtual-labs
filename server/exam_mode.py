@@ -17,6 +17,7 @@ the teacher's; EXAMPLE_STUBS below), and the teacher's options add more safeguar
 Only the Python standard library is used.
 """
 import csv
+import hashlib
 import io
 import ipaddress
 import json
@@ -28,7 +29,7 @@ import threading
 import time
 import zipfile
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote, urlencode
 
 UPLOAD_MAX = 50 * 1024 * 1024          # one file
 STUDENT_MAX = 300 * 1024 * 1024        # everything one student sends in one exam
@@ -49,10 +50,21 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"
 NAME_RE = re.compile(r"[\w .'\-]{2,80}")
 ENROL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._ \-]{1,39}")
 
-LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter", "lex": "Lex & Yacc",
-        "cdtools": "Compiler tools", "sql": "SQL", "mongo": "MongoDB", "spice": "SPICE", "circuit": "Circuit simulator",
-        "netsim": "Network simulator", "packets": "Packet analyzer", "oslab": "OS Lab", "linux": "Linux Lab",
-        "syssoft": "System Software Lab", "i8086": "8086 Lab", "iot": "IoT Lab", "drawio": "Diagrams", "office": "Office"}
+LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter",
+        "sql": "SQL", "mongo": "MongoDB",
+        "oslab": "OS Lab", "linux": "Linux Lab",
+        "syssoft": "System Software Lab", "lex": "Lex & Yacc", "cdtools": "Compiler tools",
+        "netsim": "Network simulator", "packets": "Packet analyzer",
+        "spice": "SPICE", "circuit": "Circuit simulator", "i8086": "8086 Lab", "iot": "IoT Lab",
+        "office": "Office", "drawio": "Diagrams"}
+# The home page's groups of labs (web/index.html), in its order: the exam and examples pages show the labs in them
+CATEGORIES = [("Programming", ["c", "cpp", "java", "python", "jupyter"]),
+              ("Databases", ["sql", "mongo"]),
+              ("Operating systems and Linux", ["oslab", "linux"]),
+              ("System software and compiler design", ["syssoft", "lex", "cdtools"]),
+              ("Computer networks", ["netsim", "packets"]),
+              ("Electronics, microprocessors and IoT", ["spice", "circuit", "i8086", "iot"]),
+              ("Office and diagrams", ["office", "drawio"])]
 CODE_LABS = {"c", "cpp", "java", "python", "lex"}
 NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     ("/apps/code/", CODE_LABS), ("/apps/notebook/", {"jupyter"}), ("/apps/sql/", {"sql"}), ("/apps/mongo/", {"mongo"}),
@@ -72,6 +84,13 @@ NEEDS = [   # URL prefix -> the labs that use it (first match wins)
 AGENT_STALE = 20                       # seconds without a beat before a PC's exam helper counts as stopped
 SAVE_EVERY = 0.5                       # the state is written to disk at most this often, in the background
                                        # (500 exam helpers check in about 170 times a second)
+# Several lab servers (cluster.py): what changed goes to the others every PUSH_EVERY seconds, and every SYNC_EVERY
+# seconds each server compares everything with each other one (what a lost message missed, and the files).
+PUSH_EVERY = 1.0
+SYNC_EVERY = 15
+REMOTE_AGENT_STALE = 60                # an exam helper checking in with another lab server counts for this long
+# What the servers share about the exam itself (the newest change wins); the submissions folder is each server's own
+SHARED_STATE = ("on", "title", "since", "ended", "id", "register", "labs", "code", "allow", "ends_at", "opts", "message")
 # Programs the exam helper closes (and keeps closed) on the student's PC. The teacher can change the list.
 HELPER_KILL = ("notepad.exe, notepad++.exe, wordpad.exe, write.exe, code.exe, devenv.exe, sublime_text.exe, atom.exe, "
                "pycharm64.exe, idea64.exe, eclipse.exe, netbeans64.exe, codeblocks.exe, devcpp.exe, winword.exe, "
@@ -132,7 +151,8 @@ EVENT_NAMES = {"left": "Left the exam window", "fullscreen": "Left full screen",
                "tamper": "Exam protection changed", "bigins": "Large insertion in an editor", "screen2": "Second screen",
                "blocked": "Blocked", "stale": "Stopped checking in", "lock": "Locked", "unlock": "Unlocked",
                "timeup": "Time up", "usb": "USB drive connected", "kiosk": "Exam browser closed",
-               "closed": "Programs closed by the exam helper", "helper": "Exam helper", "again": "Signed in again"}
+               "closed": "Programs closed by the exam helper", "helper": "Exam helper", "again": "Signed in again",
+               "moved": "Moved to another lab server"}
 
 
 def safe_name(text, fallback="file", limit=100):
@@ -251,7 +271,8 @@ class ExamMode:
         self.lock = threading.Condition()
         self.state = {"on": False, "title": "", "since": None, "ended": None, "id": None, "folder": None,
                       "register": True, "collect": 0, "labs": None, "code": None, "allow": "", "ends_at": None,
-                      "timeup": False, "opts": dict(OPTS), "message": None}
+                      "timeup": False, "opts": dict(OPTS), "message": None,
+                      "rev": [0, ""]}            # when the teacher last changed the exam, and on which lab server
         self.students = {}        # token -> record
         self.agents = {}          # exam helper token -> {ip, pc, user, kiosk, beat, status ...}
         self._ip_agent = {}       # PC address -> its exam helper's token (a PC has one helper at a time)
@@ -273,6 +294,13 @@ class ExamMode:
         for t, a in sorted(self.agents.items(), key=lambda kv: kv[1].get("beat", 0)):
             self._ip_agent[a.get("ip")] = t
         self._ranges = self._safe_ranges(self.state["allow"])
+        # several lab servers (attach): what was last sent to the others, and the exam helpers that check in with them
+        self.cluster = None
+        self.me = ""
+        self._out_state = False
+        self._pushed_v, self._pushed_seen, self._pushed_agents = {}, {}, {}
+        self._remote_agents = {}               # server id -> {PC address -> its exam helper, as that server has it}
+        self._sync_wake = threading.Event()
         threading.Thread(target=self._save_loop, name="exam-state-writer", daemon=True).start()
 
     # ------------------------------------------------------------ helpers (call with the lock held)
@@ -343,24 +371,51 @@ class ExamMode:
         rec = self.students.get(token or "")
         return rec if rec and self._accepting() else None
 
-    def _log(self, rec, kind, detail="", secs=0):
+    def _log(self, rec, kind, detail="", secs=0, eid=None):
         ev = rec.setdefault("events", [])
-        ev.append({"t": time.time(), "kind": kind, "detail": str(detail)[:200], "secs": round(secs or 0, 1)})
+        ev.append({"t": time.time(), "kind": kind, "detail": str(detail)[:200], "secs": round(secs or 0, 1),
+                   "id": eid or secrets.token_hex(5)})            # the same incident on several servers is one
         del ev[:-EVENTS_KEPT]
+        self._touch(rec)
+
+    @staticmethod
+    def _touch(rec):
+        """The record changed in more than its last check-in: the other lab servers get it with the next message."""
+        rec["v"] = rec.get("v", 0) + 1
+
+    def _set_lock(self, rec, lock):
+        rec["locked"] = lock
+        rec["lock_t"] = time.time()
+        self._touch(rec)
 
     def _lock(self, rec, kind, reason, auto):
         if rec.get("locked"):
             return
-        rec["locked"] = {"kind": kind, "reason": reason, "at": time.time(), "auto": bool(auto)}
+        self._set_lock(rec, {"kind": kind, "reason": reason, "at": time.time(), "auto": bool(auto)})
         self._log(rec, "lock", reason)
+
+    @staticmethod
+    def _counts(rec):
+        """The student's incident counts on every lab server together: this server's own, and the others' as they
+        last sent them (each server only ever adds to its own)."""
+        total = dict(rec.get("counts") or {})
+        for counts in (rec.get("cc") or {}).values():
+            for k, v in counts.items():
+                total[k] = total.get(k, 0) + v
+        return total
+
+    def _bump(self):
+        """The teacher changed the exam: it goes to the other lab servers, and this change is now the newest."""
+        self.state["rev"] = [time.time(), self.me]
+        self._out_state = True
 
     def _tick(self):
         s = self.state
         if s["on"] and s["ends_at"] and not s["timeup"] and time.time() >= s["ends_at"]:
             s["timeup"] = True
             s["collect"] += 1                       # every PC sends its final work
-            for rec in self.students.values():
-                self._log(rec, "timeup", "the time limit ran out")
+            for rec in self.students.values():      # (one id, so the servers that all noticed it count it once)
+                self._log(rec, "timeup", "the time limit ran out", eid=f"timeup-{s['ends_at']}")
             self._save()
 
     # ------------------------------------------------------------ teacher
@@ -400,6 +455,7 @@ class ExamMode:
                 self.students = {}
                 self.agents = {}
                 self._ip_agent = {}
+                self._remote_agents = {}
                 s["folder"] = self._new_folder(title) if s["register"] else None
                 s["code"] = f"{secrets.randbelow(9000) + 1000}" if code else None
             elif on:                                   # changes during the exam
@@ -424,6 +480,7 @@ class ExamMode:
             if on:
                 s["labs"], s["allow"], s["opts"] = labs, str(allow or "").strip()[:500], o
                 self._ranges = ranges
+            self._bump()
             self._save(now=True)                       # starting, changing and ending an exam are written at once
             return dict(s)
 
@@ -437,6 +494,7 @@ class ExamMode:
             s["ends_at"] = base + int(minutes) * 60
             if s["timeup"] and s["ends_at"] > now:
                 s["timeup"] = False
+            self._bump()
             self._save()
             return dict(s)
 
@@ -444,6 +502,7 @@ class ExamMode:
         text = str(text or "").strip()[:500]
         with self.lock:
             self.state["message"] = {"id": secrets.token_hex(4), "text": text, "at": time.time()} if text else None
+            self._bump()
             self._save()
             return self.state["message"]
 
@@ -454,8 +513,8 @@ class ExamMode:
                     if lock:
                         self._lock(rec, "teacher", "Paused by your teacher", auto=False)
                     elif rec.get("locked"):
-                        rec["locked"] = None
-                        rec["left_mark"] = rec.get("counts", {}).get("left", 0)
+                        rec["left_mark"] = self._counts(rec).get("left", 0)
+                        self._set_lock(rec, None)
                         self._log(rec, "unlock", "let back in by the teacher")
                     self._save()
                     return True
@@ -468,6 +527,7 @@ class ExamMode:
                 return {"asked": 0, "answered": 0}
             self.state["collect"] += 1
             n = self.state["collect"]
+            self._bump()
             self._save()
             if not self.state["on"]:
                 return {"asked": 0, "answered": 0}
@@ -502,7 +562,7 @@ class ExamMode:
             same = [(t, r) for t, r in self.students.items() if re.sub(r"[\s/._-]", "", r["enrolment"]) == key]
             for t, r in same:
                 if r["ip"] == ip:                       # signing in again on the same PC
-                    r.update(name=name, seen=time.time())
+                    r.update(name=name, seen=time.time(), id_t=time.time(), at=self.me)
                     kept, restore = self._set_aside(r)
                     self._log(r, "again", f'earlier work kept in "{kept}"' if kept else "")
                     self._note_move(r, ip)
@@ -514,14 +574,20 @@ class ExamMode:
             while folder in used:
                 folder, n = f"{base} ({n})", n + 1
             token = secrets.token_urlsafe(18)
-            now = time.time()
-            rec = {"name": name, "enrolment": enrolment, "folder": folder, "ip": ip, "first": now, "seen": now,
-                   "saved": None, "files": {}, "done": 0, "locked": None, "events": [], "counts": {}}
+            rec = self._new_record(name, enrolment, folder, ip)
             self.students[token] = rec
             (self.exam_dir() / folder).mkdir(parents=True, exist_ok=True)
             self._note_move(rec, ip)
             self._save()
             return token, rec, []
+
+    def _new_record(self, name, enrolment, folder, ip, first=None):
+        now = time.time()
+        return {"name": name, "enrolment": enrolment, "folder": folder, "ip": ip, "first": first or now, "seen": now,
+                "saved": None, "files": {}, "done": 0, "locked": None, "events": [], "counts": {},
+                # several lab servers: when each file arrived, files moved away (and when), the other servers'
+                # incident counts, when the name last changed, and the server the PC works with now
+                "file_t": {}, "gone": {}, "cc": {}, "id_t": now, "at": self.me, "v": 1}
 
     def _note_move(self, rec, ip):
         """The PC came here because its lab server stopped answering: note it with the student (lock held)."""
@@ -542,14 +608,20 @@ class ExamMode:
             name, n = f"{EARLIER} {stamp}", 2
             while (home / name).exists():
                 name, n = f"{EARLIER} {stamp} ({n})", n + 1
+            now = time.time()
+            file_t, gone = rec.setdefault("file_t", {}), rec.setdefault("gone", {})
             for rel in moving:
                 size = rec["files"].pop(rel)
+                gone[rel] = now                             # the other lab servers move their copies too
+                file_t.pop(rel, None)
                 try:
                     (home / name / rel).parent.mkdir(parents=True, exist_ok=True)
                     os.replace(home / rel, home / name / rel)
                 except OSError:
                     continue                                # gone already: nothing to keep
                 rec["files"][f"{name}/{rel}"] = size
+                file_t[f"{name}/{rel}"] = now
+            self._touch(rec)
             for rel in moving:                              # folders left empty
                 d = (home / rel).parent
                 while d != home:
@@ -558,8 +630,13 @@ class ExamMode:
                     except OSError:
                         break
                     d = d.parent
-        # The latest version of each lab draft, wherever it is now: files moved later come later in
-        # rec["files"], so they win. (Signing in twice in a row still finds the work.)
+        return name, self._latest_drafts(rec)
+
+    def _latest_drafts(self, rec):
+        """The latest version of each lab draft the student sent, for the page to put back (lock held)."""
+        home = self.exam_dir() / rec["folder"]
+        # Wherever it is now: files moved later come later in rec["files"], so they win. (Signing in twice in a
+        # row still finds the work.)
         latest = {}
         for rel, size in rec["files"].items():
             path = rel.split("/", 1)[1] if rel.startswith(EARLIER) and "/" in rel else rel
@@ -571,7 +648,7 @@ class ExamMode:
                 restore.append({"path": path, "data": (home / rel).read_text(encoding="utf-8")})
             except (OSError, UnicodeDecodeError):
                 pass
-        return name, restore
+        return restore
 
     def seen(self, token, ip):
         with self.lock:
@@ -580,6 +657,7 @@ class ExamMode:
                 return None
             rec["seen"] = time.time()
             rec["ip_now"] = ip
+            rec["at"] = self.me
             rec.pop("stale_logged", None)
             return {"name": rec["name"], "enrolment": rec["enrolment"], "folder": rec["folder"],
                     "saved": rec["saved"], "locked": rec.get("locked")}
@@ -607,8 +685,9 @@ class ExamMode:
             o = self.state["opts"]
             if kind in ("devtools", "tamper") and o["tamper_lock"]:
                 self._lock(rec, kind, EVENT_NAMES[kind] + (f" ({detail})" if detail else ""), auto=o["unlock"] == "auto")
-            if kind == "left" and o["leave"] == "lock" and counts["left"] - rec.get("left_mark", 0) >= o["leave_limit"]:
-                self._lock(rec, "left", f"Left the exam window {counts['left']} times", auto=False)
+            left = self._counts(rec).get("left", 0)          # on every lab server the student used
+            if kind == "left" and o["leave"] == "lock" and left - rec.get("left_mark", 0) >= o["leave_limit"]:
+                self._lock(rec, "left", f"Left the exam window {left} times", auto=False)
             rec["seen"] = time.time()
             self._save()
             after = rec.get("locked")
@@ -619,7 +698,7 @@ class ExamMode:
         with self.lock:
             rec = self.students.get(token or "")
             if rec and rec.get("locked") and rec["locked"].get("auto"):
-                rec["locked"] = None
+                self._set_lock(rec, None)
                 self._log(rec, "unlock", "back to normal")
                 self._save()
             return rec.get("locked") if rec else None
@@ -664,11 +743,18 @@ class ExamMode:
 
     # ------------------------------------------------------------ exam helper (exam-helper.vbs on the PC)
     def _agent_for(self, ip):
-        """The running exam helper of this PC (lock held), or None."""
+        """The running exam helper of this PC (lock held), or None: the one that checks in here, or with another lab
+        server of the exam (a PC whose page moved here before its helper did)."""
         ag = self.agents.get(self._ip_agent.get(ip, ""))
-        if ag and not ag.get("gone") and time.time() - ag["beat"] < AGENT_STALE:
+        now = time.time()
+        if ag and not ag.get("gone") and now - ag["beat"] < AGENT_STALE:
             return ag
-        return None
+        best = None
+        for agents in self._remote_agents.values():
+            a = agents.get(ip)
+            if a and not a.get("gone") and now - a.get("beat", 0) < REMOTE_AGENT_STALE and (not best or a["beat"] > best["beat"]):
+                best = a
+        return best
 
     def _students_on(self, ip):
         return [r for r in self.students.values() if (r.get("ip_now") or r["ip"]) == ip]
@@ -695,6 +781,9 @@ class ExamMode:
                 raise PermissionError("This PC is not one of the exam PCs. Ask your teacher.")
             pc = re.sub(r"[^\w .\-]", "", str(info.get("pc") or ""))[:40]
             old = next((a for a in self.agents.values() if a["ip"] == ip and a.get("pc") == pc), None)
+            if not old:                                # a helper that moved here from another lab server of the exam
+                old = next((a for agents in self._remote_agents.values() for a in agents.values()
+                            if a.get("ip") == ip and a.get("pc") == pc and a.get("kiosk")), None)
             kiosk = old["kiosk"] if old else secrets.token_urlsafe(12)     # the exam browser keeps working after a restart
             for t in [t for t, a in self.agents.items() if a["ip"] == ip]:
                 del self.agents[t]
@@ -750,7 +839,7 @@ class ExamMode:
                 if st["usb"] and s["opts"]["helper_usb"] == "pause":
                     self._lock(rec, "usb", f"A USB drive ({st['usb']}) is connected; remove it to continue", auto=True)
                 elif not st["usb"] and lk and lk.get("kind") == "usb":
-                    rec["locked"] = None
+                    self._set_lock(rec, None)
                     self._log(rec, "unlock", "USB drive removed")
             if students or st != old:
                 self._save()
@@ -840,8 +929,12 @@ class ExamMode:
                 pass
             raise
         with self.lock:
+            now = time.time()
             rec["files"][rel] = length
-            rec["saved"] = rec["seen"] = time.time()
+            rec.setdefault("file_t", {})[rel] = now
+            rec.setdefault("gone", {}).pop(rel, None)
+            rec["saved"] = rec["seen"] = now
+            rec["at"] = self.me
             self._save()
         return rel
 
@@ -849,14 +942,16 @@ class ExamMode:
         with self.lock:
             rec = self.students.get(token or "")
             if rec:
-                rec["done"] = max(rec.get("done", 0), int(n))
+                if int(n) > rec.get("done", 0):
+                    rec["done"] = int(n)
+                    self._touch(rec)                        # a teacher waiting on another lab server sees it too
                 rec["seen"] = time.time()
                 self.lock.notify_all()
 
     # ------------------------------------------------------------ reports
-    @staticmethod
-    def alerts(rec):
-        c = rec.get("counts", {})
+    @classmethod
+    def alerts(cls, rec):
+        c = cls._counts(rec)
         out = []
         for kind, label in (("devtools", "Developer tools"), ("tamper", "Protection changed"), ("stale", "Stopped checking in"),
                             ("usb", "USB drive"), ("screen2", "Second screen"), ("bigins", "Large insertion"),
@@ -879,6 +974,8 @@ class ExamMode:
                 k = re.sub(r"[\s/._-]", "", r["enrolment"])
                 counts[k] = counts.get(k, 0) + 1
             rows = []
+            cl = self.cluster if self.cluster and self.cluster.active() else None
+            where = lambda sid: "" if not cl else ("this server" if sid in ("", self.me) else (cl.url_of(sid) or "another server"))  # noqa: E731
             for r in sorted(self.students.values(), key=lambda r: (r["enrolment"], r["first"])):
                 rows.append({"name": r["name"], "enrolment": r["enrolment"], "folder": r["folder"],
                              "pc": r.get("ip_now") or r["ip"], "first": r["first"], "seen": r["seen"],
@@ -887,14 +984,17 @@ class ExamMode:
                              "online": now - r["seen"] < 30,
                              "twice": counts[re.sub(r"[\s/._-]", "", r["enrolment"])] > 1,
                              "locked": r.get("locked"), "alerts": self.alerts(r),
-                             "helper": self._helper_row(r.get("ip_now") or r["ip"]),
-                             "events": [dict(e, name=EVENT_NAMES.get(e["kind"], e["kind"])) for e in r.get("events", [])[-12:]]})
+                             "helper": self._helper_row(r.get("ip_now") or r["ip"]), "server": where(r.get("at", "")),
+                             "events": [dict(e, name=EVENT_NAMES.get(e["kind"], e["kind"]))
+                                        for e in sorted(r.get("events", []), key=lambda e: e["t"])[-12:]]})
             folder = str(self.exam_dir().resolve()) if self.state["folder"] else None
             signed = {r.get("ip_now") or r["ip"] for r in self.students.values()}
-            pcs = [dict(self._helper_row(a["ip"]) or {}, ip=a["ip"]) for a in self.agents.values()
+            helpers = {a["ip"]: a for agents in self._remote_agents.values() for a in agents.values()}
+            helpers.update({a["ip"]: a for a in self.agents.values()})
+            pcs = [dict(self._helper_row(a["ip"]) or {}, ip=a["ip"]) for a in helpers.values()
                    if a["ip"] not in signed and not a.get("gone") and now - a["beat"] < AGENT_STALE]
-            return {"exam": dict(self.state), "folder": folder, "students": rows, "labs": LABS, "now": now,
-                    "helper_pcs": pcs, "helper_kill": HELPER_KILL}
+            return {"exam": dict(self.state), "folder": folder, "students": rows, "labs": LABS, "categories": CATEGORIES, "now": now,
+                    "helper_pcs": pcs, "helper_kill": HELPER_KILL, "cluster": bool(cl)}
 
     def _helper_row(self, ip):
         """What the exam helper reports for this PC, for the control page (lock held)."""
@@ -959,3 +1059,523 @@ class ExamMode:
         size = out.tell()
         out.seek(0)
         return out, size, f"{top}.zip"
+
+    # ------------------------------------------------------------ several lab servers (cluster.py)
+    # Each server keeps the whole exam: the exam itself (the teacher's newest change wins), every student who signed
+    # in anywhere and every file they sent. What changes is sent to the other servers once a second, a student's
+    # sign-in and each file at once (to at least one other server, before the student's page hears "sent"), and every
+    # SYNC_EVERY seconds each server compares everything with each other one and fetches what it misses.
+    def attach(self, cluster):
+        """Share this server's exams with the lab's other servers (serve.py calls it at start)."""
+        self.cluster = cluster
+        self.me = cluster.id
+        with self.lock:
+            for t, r in self.students.items():      # what was here before this start: the comparisons bring it
+                self._pushed_v[t] = r.get("v", 0)
+                self._pushed_seen[t] = r.get("seen")
+        cluster.exam_fn = self.summary
+        cluster.listeners.append(lambda url, up: up and self._sync_wake.set())
+        threading.Thread(target=self._push_loop, name="exam-cluster-push", daemon=True).start()
+        threading.Thread(target=self._sync_loop, name="exam-cluster-sync", daemon=True).start()
+
+    def _clustered(self):
+        return bool(self.cluster and self.cluster.active())
+
+    def summary(self):
+        """For the other servers and the cluster page: the exam this server runs."""
+        with self.lock:
+            s = self.state
+            now = time.time()
+            here = sum(1 for r in self.students.values() if now - r["seen"] < 30 and r.get("at") == self.me)
+            return {"id": s["id"], "on": bool(s["on"]), "title": s["title"], "rev": s.get("rev"),
+                    "students": len(self.students), "here": here}
+
+    def _export_state(self):
+        s = self.state
+        return dict({k: s[k] for k in SHARED_STATE}, collect=s["collect"], rev=s.get("rev") or [0, ""])
+
+    def merge_state(self, r):
+        """Another lab server's exam. The newest change of the teacher's wins (a new exam replaces the old one here
+        too); "collect now" counts only go up. Returns True when something changed here."""
+        if not isinstance(r, dict) or "id" not in r:
+            return False
+        with self.lock:
+            s = self.state
+            took = False
+            if _rev(r.get("rev")) > _rev(s.get("rev")):
+                if r["id"] != s["id"]:                 # a new exam (or none): this server's old one is over
+                    self.students, self.agents, self._ip_agent, self._remote_agents = {}, {}, {}, {}
+                    self._pushed_v, self._pushed_seen = {}, {}
+                    s.update(timeup=False, collect=0, folder=None)
+                for k in SHARED_STATE:
+                    if k in r:
+                        s[k] = r[k]
+                s["title"] = str(s["title"] or "")[:120]
+                s["opts"] = {**OPTS, **(s["opts"] if isinstance(s["opts"], dict) else {})}
+                s["labs"] = [x for x in s["labs"] if x in LABS] or None if isinstance(s["labs"], list) else None
+                s["allow"] = str(s["allow"] or "")[:500]
+                s["rev"] = list(_rev(r.get("rev")))
+                if s["id"] and s["register"] and not s["folder"]:
+                    s["folder"] = self._new_folder(s["title"])
+                self._ranges = self._safe_ranges(s["allow"])
+                if s["timeup"] and (not s["ends_at"] or time.time() < s["ends_at"]):
+                    s["timeup"] = False                 # the teacher added time
+                took = True
+            if r.get("id") == s["id"] and int(r.get("collect") or 0) > s["collect"]:
+                s["collect"] = int(r["collect"])
+                took = True
+            if took:
+                self.lock.notify_all()
+                self._save(now=True)
+            return took
+
+    def _export_rec(self, r):
+        out = {k: r.get(k) for k in ("name", "enrolment", "folder", "ip", "first", "saved", "done", "locked", "lock_t",
+                                     "left_mark", "id_t", "seen", "ip_now", "at")}
+        out["events"] = r.get("events") or []
+        out["files"] = {rel: [size, (r.get("file_t") or {}).get(rel, 0)] for rel, size in r["files"].items()}
+        out["gone"] = dict(r.get("gone") or {})
+        out["cc"] = {**(r.get("cc") or {}), self.me: dict(r.get("counts") or {})}
+        return out
+
+    def _rec_hash(self, r):
+        """Two servers with the same hash have the same record (apart from check-ins and files, compared apart)."""
+        x = self._export_rec(r)
+        for k in ("seen", "ip_now", "at", "saved", "files"):
+            x.pop(k, None)
+        x["events"] = sorted(str(e.get("id", "")) for e in x["events"])
+        return hashlib.sha1(json.dumps(x, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    def merge_records(self, exam_id, recs, sender=""):
+        """Students as another lab server has them, merged into this server's. Returns how many it took."""
+        if not isinstance(recs, dict):
+            return 0
+        with self.lock:
+            if not exam_id or exam_id != self.state["id"]:
+                return 0
+            n = 0
+            for token, x in list(recs.items())[:5000]:
+                if not isinstance(x, dict) or not isinstance(token, str) or not re.fullmatch(r"[\w-]{8,64}", token):
+                    continue
+                try:
+                    self._merge_rec(token, x, sender)
+                    n += 1
+                except (KeyError, TypeError, ValueError, AttributeError, OSError):
+                    continue
+            if n:
+                self.lock.notify_all()
+                self._save()
+            return n
+
+    def _merge_rec(self, token, x, sender):
+        """(lock held) Nothing here counts as a change of this server's own, so nothing is sent back."""
+        r = self.students.get(token)
+        if not r:
+            folder = safe_name(x["folder"], fallback="student", limit=120)
+            r = self._new_record(str(x["name"])[:80], str(x["enrolment"])[:40], folder, str(x["ip"])[:45],
+                                 first=float(x["first"]))
+            r.update(seen=0, v=0, id_t=float(x.get("id_t") or 0), at=str(x.get("at") or sender)[:16])
+            self.students[token] = r
+            self._pushed_v[token], self._pushed_seen[token] = 0, 0
+            try:
+                (self.exam_dir() / folder).mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+        if float(x.get("id_t") or 0) > float(r.get("id_t") or 0):
+            r.update(name=str(x["name"])[:80], enrolment=str(x["enrolment"])[:40], ip=str(x["ip"])[:45],
+                     id_t=float(x["id_t"]))
+        if float(x.get("seen") or 0) > float(r.get("seen") or 0):
+            r["seen"] = float(x["seen"])
+            r["ip_now"] = str(x.get("ip_now") or r.get("ip_now") or r["ip"])[:45]
+            r["at"] = str(x.get("at") or sender)[:16]
+            r.pop("stale_logged", None)
+            self._pushed_seen[token] = r["seen"]
+        if x.get("saved") and float(x["saved"]) > float(r.get("saved") or 0):
+            r["saved"] = float(x["saved"])
+        if int(x.get("done") or 0) > int(r.get("done") or 0):
+            r["done"] = int(x["done"])
+        if float(x.get("lock_t") or 0) > float(r.get("lock_t") or 0):
+            r["locked"] = x["locked"] if isinstance(x.get("locked"), dict) else None
+            r["lock_t"] = float(x["lock_t"])
+            r["left_mark"] = int(x.get("left_mark") or 0)
+        have = {e.get("id") for e in r.get("events") or []}
+        new = [{"t": float(e.get("t") or 0), "kind": str(e.get("kind") or "")[:20], "detail": str(e.get("detail") or "")[:200],
+                "secs": float(e.get("secs") or 0), "id": str(e["id"])[:40]}
+               for e in (x.get("events") or []) if isinstance(e, dict) and e.get("id") and e["id"] not in have]
+        if new:
+            ev = (r.get("events") or []) + new
+            ev.sort(key=lambda e: e.get("t", 0))
+            r["events"] = ev[-EVENTS_KEPT:]
+        cc = r.setdefault("cc", {})
+        for sid, counts in (x.get("cc") or {}).items():
+            if sid == self.me or not isinstance(counts, dict) or not re.fullmatch(r"[0-9a-f]{8}", str(sid)):
+                continue
+            mine = cc.setdefault(sid, {})
+            for k, v in counts.items():
+                if isinstance(v, (int, float)) and v > mine.get(k, 0):
+                    mine[str(k)[:40]] = v
+        # Files moved into "Earlier work until ..." on another server (the student signed in again on a PC there):
+        # this server moves its copies the same way. Newer copies of files are fetched by the comparisons.
+        gone, file_t = r.setdefault("gone", {}), r.setdefault("file_t", {})
+        theirs = x.get("files") or {}
+        for rel, t in (x.get("gone") or {}).items():
+            rel2 = safe_relpath(rel)
+            if not rel2 or float(t) <= gone.get(rel2, 0):
+                continue
+            gone[rel2] = float(t)
+            if rel2 not in r["files"] or file_t.get(rel2, 0) > float(t):
+                continue
+            home = self.exam_dir() / r["folder"]
+            moved = next((e for e in theirs if e.startswith(EARLIER) and e.split("/", 1)[-1] == rel2 and e not in r["files"]), None)
+            try:
+                if moved and safe_relpath(moved) == moved:
+                    (home / moved).parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(home / rel2, home / moved)
+                    r["files"][moved] = r["files"][rel2]
+                    file_t[moved] = float(theirs[moved][1])
+                else:
+                    (home / rel2).unlink()
+            except OSError:
+                pass
+            r["files"].pop(rel2, None)
+            file_t.pop(rel2, None)
+
+    def merge_seen(self, exam_id, seen, sender):
+        """Check-ins on another server: [time, the PC's address] for each student whose PC works with it."""
+        with self.lock:
+            if not exam_id or exam_id != self.state["id"] or not isinstance(seen, dict):
+                return
+            for token, v in seen.items():
+                r = self.students.get(token)
+                try:
+                    if r and float(v[0]) > float(r.get("seen") or 0):
+                        r.update(seen=float(v[0]), ip_now=str(v[1])[:45], at=str(sender)[:16])
+                        r.pop("stale_logged", None)
+                        self._pushed_seen[token] = r["seen"]
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self.lock.notify_all()
+
+    def merge_agents(self, exam_id, agents, sender):
+        """The exam helpers that check in with another server (so a page that moved here before its PC's helper did
+        is not held back, and the control page shows every PC)."""
+        with self.lock:
+            if not exam_id or exam_id != self.state["id"] or not isinstance(agents, dict):
+                return
+            out = {}
+            for ip, a in list(agents.items())[:5000]:
+                if not isinstance(a, dict):
+                    continue
+                st = a.get("status") if isinstance(a.get("status"), dict) else {}
+                out[str(ip)[:45]] = {"ip": str(ip)[:45], "pc": str(a.get("pc") or "")[:40], "kiosk": str(a.get("kiosk") or "")[:40],
+                                     "beat": float(a.get("beat") or 0), "gone": a.get("gone"), "from": str(a.get("from") or "")[:80],
+                                     "status": st, "remote": sender}
+            self._remote_agents[sender] = out
+
+    def apply_peer(self, msg, sender):
+        """A message from another lab server (POST /__cluster/peer/exam)."""
+        if not isinstance(msg, dict):
+            return
+        if msg.get("state"):
+            self.merge_state(msg["state"])
+        exam = msg.get("exam")
+        if msg.get("records"):
+            self.merge_records(exam, msg["records"], sender)
+        if msg.get("seen"):
+            self.merge_seen(exam, msg["seen"], sender)
+        if "agents" in msg:
+            self.merge_agents(exam, msg["agents"], sender)
+
+    def _outgoing(self, agents_too):
+        """(lock taken) What changed here since the last message to the other servers."""
+        with self.lock:
+            s = self.state
+            msg = {"exam": s["id"]}
+            if self._out_state:
+                msg["state"] = self._export_state()
+                self._out_state = False
+            recs, seen = {}, {}
+            for t, r in self.students.items():
+                v = r.get("v", 0)
+                if self._pushed_v.get(t) != v:
+                    recs[t] = self._export_rec(r)
+                    self._pushed_v[t], self._pushed_seen[t] = v, r["seen"]
+                elif self._pushed_seen.get(t) != r["seen"] and r.get("at") == self.me:
+                    seen[t] = [r["seen"], r.get("ip_now") or r["ip"]]
+                    self._pushed_seen[t] = r["seen"]
+            if recs:
+                msg["records"] = recs
+            if seen:
+                msg["seen"] = seen
+            agents = {a["ip"]: {k: a.get(k) for k in ("pc", "kiosk", "beat", "gone", "from", "status")}
+                      for a in self.agents.values() if not a.get("gone")}
+            sig = hashlib.sha1(json.dumps({ip: {k: v for k, v in a.items() if k != "beat"} for ip, a in agents.items()},
+                                          sort_keys=True, default=str).encode()).hexdigest()
+            if agents_too or sig != self._pushed_agents.get("sig"):
+                msg["agents"] = agents
+                self._pushed_agents["sig"] = sig
+            return msg if len(msg) > 1 else None
+
+    def _push_loop(self):
+        last_agents = 0.0
+        while True:
+            time.sleep(PUSH_EVERY)
+            try:
+                if not self._clustered() or not self.cluster.up():
+                    continue
+                msg = self._outgoing(time.time() - last_agents > 10)
+                if msg:
+                    if "agents" in msg:
+                        last_agents = time.time()
+                    self.cluster.broadcast("/__cluster/peer/exam", msg)
+            except Exception:  # noqa: BLE001 - never let it stop
+                pass
+
+    def _sync_loop(self):
+        while True:
+            self._sync_wake.wait(SYNC_EVERY)
+            self._sync_wake.clear()
+            if not self._clustered():
+                continue
+            for url in self.cluster.up():
+                try:
+                    self.sync_with(url)
+                except Exception:  # noqa: BLE001 - the next round tries again
+                    pass
+
+    def sync_now(self, timeout=20):
+        """Compare with every server that is up and fetch what this one misses (before a download, say)."""
+        if not self._clustered():
+            return
+        end = time.time() + timeout
+        for url in self.cluster.up():
+            if time.time() > end:
+                break
+            try:
+                self.sync_with(url)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def digest(self):
+        """For another server's comparison (GET /__cluster/peer/exam/digest)."""
+        with self.lock:
+            return {"server": self.me, "state": self._export_state(),
+                    "records": {t: {"h": self._rec_hash(r), "f": {rel: (r.get("file_t") or {}).get(rel, 0) for rel in r["files"]}}
+                                for t, r in self.students.items()}}
+
+    def records_for(self, exam_id, tokens):
+        with self.lock:
+            if exam_id != self.state["id"]:
+                return {}
+            return {t: self._export_rec(self.students[t]) for t in tokens[:500] if t in self.students}
+
+    def sync_with(self, url):
+        c = self.cluster
+        d = c.get_json(url, "/__cluster/peer/exam/digest", timeout=10)
+        self.merge_state(d.get("state") or {})
+        with self.lock:
+            exam = self.state["id"]
+            if not exam or (d.get("state") or {}).get("id") != exam:
+                return
+            mine = {t: self._rec_hash(r) for t, r in self.students.items()}
+        sender = str(d.get("server") or "")[:16]
+        theirs = d.get("records") or {}
+        want = [t for t, x in theirs.items() if isinstance(x, dict) and mine.get(t) != x.get("h")]
+        for i in range(0, len(want), 100):
+            got = c.post_json(url, "/__cluster/peer/exam/records", {"exam": exam, "tokens": want[i:i + 100]}, timeout=20)
+            self.merge_records(exam, got.get("records") or {}, sender)
+        for t, x in theirs.items():
+            for rel, ft in ((x or {}).get("f") or {}).items():
+                if self._wants_file(t, rel, ft):
+                    self._pull_file(url, exam, t, rel)
+
+    def _wants_file(self, token, rel, t):
+        try:
+            t = float(t)
+        except (TypeError, ValueError):
+            return False
+        with self.lock:
+            r = self.students.get(token)
+            if not r or safe_relpath(rel) != rel:
+                return False
+            return t > (r.get("file_t") or {}).get(rel, 0) and t > (r.get("gone") or {}).get(rel, 0)
+
+    def _pull_file(self, url, exam, token, rel):
+        st, body, headers = self.cluster.request(url, "GET", "/__cluster/peer/exam/file?" + urlencode({"exam": exam, "t": token, "rel": rel}),
+                                                 timeout=60)
+        if st == 200:
+            self.put_file(exam, token, rel, float(headers.get("X-FoCT-Time") or 0), body)
+
+    def file_for(self, exam_id, token, rel):
+        """(path, time it arrived) of a student's file, for another server, or None."""
+        with self.lock:
+            r = self.students.get(token)
+            if exam_id != self.state["id"] or not r or rel not in r["files"]:
+                return None
+            return self.exam_dir() / r["folder"] / rel, (r.get("file_t") or {}).get(rel, 0)
+
+    def put_file(self, exam_id, token, rel, t, data, ident=None):
+        """A student's file from another server: kept unless this server has the same file from later. ident (the
+        student, sent with each file) makes the record when this server has not heard of the student yet."""
+        rel2 = safe_relpath(rel)
+        if not rel2 or rel2 != rel or len(data) > UPLOAD_MAX:
+            raise ValueError("bad file")
+        with self.lock:
+            if not exam_id or exam_id != self.state["id"] or not self.state["folder"]:
+                raise PermissionError("another exam")
+            r = self.students.get(token)
+            if not r and isinstance(ident, dict) and re.fullmatch(r"[\w-]{8,64}", str(token)):
+                self._merge_rec(token, dict(ident, events=[], files={}, gone={}, cc={}), "")
+                r = self.students[token]
+            if not r:
+                raise PermissionError("unknown student")
+            if t <= (r.get("file_t") or {}).get(rel, 0) or t <= (r.get("gone") or {}).get(rel, 0):
+                return False
+            target = self.exam_dir() / r["folder"] / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".upload-")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            with self.lock:                             # a newer copy may have come meanwhile
+                if t <= (r.get("file_t") or {}).get(rel, 0):
+                    os.unlink(tmp)
+                    return False
+                os.replace(tmp, target)
+                try:
+                    os.utime(target, (t, t))
+                except OSError:
+                    pass
+                r["files"][rel] = len(data)
+                r.setdefault("file_t", {})[rel] = t
+                r["saved"] = max(float(r.get("saved") or 0), t)
+                self._save()
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        return True
+
+    def _ident(self, r):
+        return {k: r.get(k) for k in ("name", "enrolment", "folder", "ip", "first", "id_t")}
+
+    def replicate_file(self, token, rel):
+        """After a student's upload: the file goes to the other servers, and the student's page hears "sent" once
+        at least one of them has it too (when one is up). Returns how many took it."""
+        if not self._clustered():
+            return 0
+        with self.lock:
+            r = self.students.get(token or "")
+            exam = self.state["id"]
+            if not r or rel not in r["files"]:
+                return 0
+            path, t, ident = self.exam_dir() / r["folder"] / rel, (r.get("file_t") or {}).get(rel, 0), self._ident(r)
+        try:
+            data = path.read_bytes()
+        except OSError:
+            return 0
+        headers = {"X-FoCT-Exam": exam, "X-FoCT-Student": token, "X-FoCT-Path": quote(rel), "X-FoCT-Time": repr(t),
+                   "X-FoCT-Ident": quote(json.dumps(ident))}
+        return self.cluster.post_all("/__cluster/peer/exam/file", data, headers, need=1, timeout=min(30.0, 3 + len(data) / 5e6))
+
+    def replicate_record(self, token):
+        """After a sign-in: the other servers know the student at once (with the exam, should one not have it yet)."""
+        if not self._clustered():
+            return 0
+        with self.lock:
+            r = self.students.get(token or "")
+            if not r:
+                return 0
+            msg = {"exam": self.state["id"], "state": self._export_state(), "records": {token: self._export_rec(r)}}
+            self._pushed_v[token] = r.get("v", 0)
+        return self.cluster.post_all("/__cluster/peer/exam", json.dumps(msg, separators=(",", ":")).encode(),
+                                     {"Content-Type": "application/json"}, need=1, timeout=2.5)
+
+    def sign_for(self, token, rec):
+        """The page keeps this with its sign-in: any server of the cluster can check it, even before it has heard of
+        the student (the sign-in reached it later, say)."""
+        if not self._clustered():
+            return ""
+        return self.cluster.token_sig(self.state["id"], token, rec["enrolment"], rec["folder"])
+
+    def resume(self, exam_id, token, name, enrolment, folder, sig, ip, came_from="", restore=False):
+        """A page that signed in with another server of this exam carries on with this one (its server stopped
+        answering, or handed its PCs away): no new sign-in. Returns (record, drafts to put back)."""
+        with self.lock:
+            s = self.state
+            if not (s["id"] and exam_id == s["id"] and s["register"] and s["folder"] and self._accepting()):
+                raise PermissionError("This exam is not running on this lab server.")
+            rec = self.students.get(token or "")
+            if not rec:
+                if not (self.cluster and self.cluster.check_token_sig(sig, exam_id, token, enrolment, folder)):
+                    raise PermissionError("Sign in to the exam again.")
+                name, enrolment = clean_student(name, enrolment)
+                rec = self._new_record(name, enrolment, safe_name(folder, fallback="student", limit=120), ip)
+                self.students[token] = rec
+            if rec.get("at") != self.me or came_from:
+                what = re.sub(r"[^\w.:/\-]", "", str(came_from or ""))[:80]
+                self._log(rec, "moved", f"now works with this lab server{f' ({what} stopped answering)' if what else ''}")
+            rec.update(seen=time.time(), ip_now=ip, at=self.me)
+            rec.pop("stale_logged", None)
+            self._touch(rec)
+            self._save()
+            drafts = self._latest_drafts(rec) if restore else []
+            folder_path = self.exam_dir() / rec["folder"]
+        folder_path.mkdir(parents=True, exist_ok=True)
+        return rec, drafts
+
+    def _last_on(self, ip):
+        best = (None, None)
+        for t, r in self.students.items():
+            if (r.get("ip_now") or r["ip"]) == ip and (best[1] is None or r["seen"] > best[1]["seen"]):
+                best = (t, r)
+        return best
+
+    def known_for(self, ip):
+        """The student who last worked on this PC in this exam, for a page that has no sign-in of its own (a new
+        browser window, or another server's address): it offers to carry on as them."""
+        with self.lock:
+            s = self.state
+            if not (s["on"] and s["register"] and not s["timeup"]):
+                return None
+            _, r = self._last_on(ip)
+            if not r or time.time() - r["seen"] > 6 * 3600:
+                return None
+            return {"name": r["name"], "enrolment": r["enrolment"]}
+
+    def resume_ip(self, exam_id, ip, kiosk=""):
+        """Carry on as the student who last worked on this PC (the page asked "Continue as ...?"). With the exam
+        helper only in the helper's browser. Returns (token, record, drafts to put back)."""
+        with self.lock:
+            s = self.state
+            if not (s["id"] and exam_id == s["id"] and s["on"] and s["register"] and s["folder"] and not s["timeup"]):
+                raise PermissionError("This exam is not accepting sign-ins.")
+            if s["opts"].get("helper"):
+                ag = self._agent_for(ip)
+                if not ag or str(kiosk or "") != ag.get("kiosk"):
+                    raise PermissionError("Start the exam in the browser that the exam helper opened.")
+            token, rec = self._last_on(ip)
+            if not rec:
+                raise PermissionError("Sign in to the exam.")
+            self._log(rec, "moved", "carried on in a new browser window without signing in again")
+            rec.update(seen=time.time(), ip_now=ip, at=self.me)
+            rec.pop("stale_logged", None)
+            self._save()
+            return token, rec, self._latest_drafts(rec)
+
+    def page_here(self, ip):
+        """True when this PC's exam page works with this server now (the exam helper need not open it again)."""
+        with self.lock:
+            now = time.time()
+            return any((r.get("ip_now") or r["ip"]) == ip and r.get("at") == self.me and now - r["seen"] < 20
+                       for r in self.students.values())
+
+
+def _rev(x):
+    """A change's (time, server) for comparing, from what a server sent."""
+    try:
+        return float(x[0]), str(x[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return 0.0, ""

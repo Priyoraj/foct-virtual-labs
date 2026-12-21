@@ -67,6 +67,12 @@ class Cloud:
         self.retained = {}
         self.topic_stats = {}                # topic -> [count, last payload, t]
         self.listeners = []                  # fn(seq, topic, payload, retain) for the TCP broker
+        # several lab servers (attach): channels deleted (and when), when each retained message was set, the
+        # messages that came from the other servers (each is delivered once)
+        self.cluster = None
+        self.deleted, self.retained_t = {}, {}
+        self._gids, self._gid_order = set(), deque()
+        self._sync_wake = threading.Event()
         try:
             for c in json.loads((self.root / "channels.json").read_text(encoding="utf-8")):
                 self.channels[int(c["id"])] = c
@@ -92,6 +98,16 @@ class Cloud:
             return [self.public(c) for c in sorted(self.channels.values(), key=lambda c: c["id"])]
 
     def create(self, name, fields, owner=""):
+        """A new channel. With several lab servers the first one that is up numbers it (_ask_leader)."""
+        r = self._ask_leader({"op": "create", "name": name, "fields": fields, "owner": owner})
+        if r and isinstance(r.get("channel"), dict):
+            self._put_channel(r["channel"])
+            return dict(r["channel"])
+        c = self._create(name, fields, owner)
+        self._tell({"kind": "channel", "channel": c})
+        return c
+
+    def _create(self, name, fields, owner=""):
         name = re.sub(r"[\x00-\x1f]", "", str(name or "")).strip()[:60] or "My channel"
         fields = [re.sub(r"[\x00-\x1f]", "", str(f or "")).strip()[:40] for f in (fields or [])][:FIELDS]
         with self.lock:
@@ -126,21 +142,39 @@ class Cloud:
         return next((c for c in self.channels.values() if key and c["write_key"] == key), None)
 
     def update(self, key, values, status=None):
-        """A device writes: the new entry's id, or 0 (ThingSpeak's answer) for a wrong key, no fields or too soon."""
+        """A device writes: the new entry's id, or 0 (ThingSpeak's answer) for a wrong key, no fields or too soon.
+        With several lab servers the first one that is up numbers the entry, and every server keeps it."""
+        values = {k: v for k, v in (values or {}).items() if str(k).startswith("field")}
+        r = self._ask_leader({"op": "update", "key": key, "values": values, "status": status})
+        if r is not None and "n" in r:
+            if r.get("n") and isinstance(r.get("entry"), dict):
+                self._put_entry(int(r["cid"]), r["entry"], r.get("channel"))
+            return int(r["n"] or 0)
+        n, cid, e = self._update(key, values, status)
+        if n:
+            self._tell({"kind": "entry", "cid": cid, "entry": e, "channel": self._record(cid)})
+        return n
+
+    def _record(self, cid):
+        with self.lock:
+            c = self.channels.get(cid)
+            return dict(c) if c else None
+
+    def _update(self, key, values, status=None):
         with self.lock:
             c = self.by_key(key)
             if not c:
-                return 0
+                return 0, None, None
             entry = {}
             for i in range(1, FIELDS + 1):
                 v = values.get(f"field{i}")
                 if v is not None and str(v) != "":
                     entry[f"field{i}"] = str(v)[:255]
             if not entry and not status:
-                return 0
+                return 0, None, None
             t = time.time()
             if t - self.last_update.get(c["id"], 0) < MIN_GAP:
-                return 0
+                return 0, None, None
             self.last_update[c["id"]] = t
             c["last_entry_id"] += 1
             c["updated_at"] = now_iso(t)
@@ -148,13 +182,16 @@ class Cloud:
             if status:
                 e["status"] = str(status)[:255]
             self._feed(c["id"]).append(e)
-            try:
-                with open(self.root / "feeds" / f"{c['id']}.jsonl", "a", encoding="utf-8") as f:
-                    f.write(json.dumps(e) + "\n")
-            except OSError:
-                pass
+            self._append_line(c["id"], e)
             self._save_channels()
-            return c["last_entry_id"]
+            return c["last_entry_id"], c["id"], e
+
+    def _append_line(self, cid, e):
+        try:
+            with open(self.root / "feeds" / f"{cid}.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(e) + "\n")
+        except OSError:
+            pass
 
     def feeds_of(self, cid, results=100, field=None):
         with self.lock:
@@ -183,10 +220,23 @@ class Cloud:
             return feed[-1] if feed else {}
 
     def clear(self, cid, key, delete=False):
+        r = self._ask_leader({"op": "clear", "cid": cid, "key": key, "delete": bool(delete)})
+        if r is not None and "ok" in r:
+            if r["ok"]:
+                self._clear(cid, None, delete, check=False)
+            return bool(r["ok"])
+        ok = self._clear(cid, key, delete)
+        if ok:
+            self._tell({"kind": "clear", "cid": cid, "delete": bool(delete)})
+        return ok
+
+    def _clear(self, cid, key, delete=False, check=True):
         with self.lock:
             c = self.channels.get(cid)
-            if not c or str(key or "").strip().upper() != c["write_key"]:
+            if not c or (check and str(key or "").strip().upper() != c["write_key"]):
                 return False
+            if delete:
+                self.deleted[cid] = time.time()
             self.feeds[cid] = deque(maxlen=FEED_KEEP)
             try:
                 (self.root / "feeds" / f"{cid}.jsonl").unlink()
@@ -201,25 +251,39 @@ class Cloud:
 
     # ------------------------------------------------------------------ MQTT
     def publish(self, topic, payload, retain=False, origin=""):
+        """A message from a page, a device or a broker client: delivered here, and to every other lab server."""
+        payload = str(payload)[:PAYLOAD_MAX]
+        seq = self._publish(topic, payload, retain, origin)
+        if self._clustered():
+            self._tell({"kind": "mqtt", "topic": topic, "payload": payload, "retain": bool(retain),
+                        "gid": f"{self.cluster.id}:{seq}:{secrets.token_hex(3)}", "t": time.time()})
+        return seq
+
+    def _publish(self, topic, payload, retain=False, origin="", gid=None, t=None):
         if not topic_ok(topic):
             raise ValueError("A topic is up to 200 characters, with no + or #.")
         payload = str(payload)[:PAYLOAD_MAX]
         with self.cond:
+            if gid:                                       # from another lab server: each message once
+                if gid in self._gids:
+                    return 0
+                self._gids.add(gid)
+                self._gid_order.append(gid)
+                while len(self._gid_order) > LOG_KEEP * 2:
+                    self._gids.discard(self._gid_order.popleft())
             self.seq += 1
             seq = self.seq
-            t = time.time()
-            self.log.append((seq, topic, payload, bool(retain), t, str(origin)[:40]))
+            now = time.time()
+            self.log.append((seq, topic, payload, bool(retain), now, str(origin)[:40]))
             st = self.topic_stats.setdefault(topic, [0, "", 0])
-            st[0] += 1; st[1] = payload[:200]; st[2] = t
-            if retain:
+            st[0] += 1; st[1] = payload[:200]; st[2] = now
+            if retain and (t or now) >= self.retained_t.get(topic, 0):
+                self.retained_t[topic] = t or now
                 if payload == "":
                     self.retained.pop(topic, None)
                 else:
                     self.retained[topic] = payload
-                try:
-                    (self.root / "retained.json").write_text(json.dumps(self.retained), encoding="utf-8")
-                except OSError:
-                    pass
+                self._save_retained()
             self.cond.notify_all()
             listeners = list(self.listeners)
         for fn in listeners:
@@ -257,6 +321,188 @@ class Cloud:
         with self.lock:
             return {"ok": True, "channels": len(self.channels), "topics": len(self.topic_stats), "seq": self.seq,
                     "broker": getattr(self, "broker_port", None), "min_gap": MIN_GAP}
+
+    def _save_retained(self):
+        try:
+            (self.root / "retained.json").write_text(json.dumps(self.retained), encoding="utf-8")
+        except OSError:
+            pass
+
+    # ------------------------------------------------------------------ several lab servers (cluster.py)
+    # Every server keeps all the channels, their entries and the retained messages. The first server that is up
+    # (by id) numbers new channels and entries: the others ask it, and it tells every server; when it does not
+    # answer, the server that was asked does it itself. MQTT messages go from the server that got them to all the
+    # others. Every 30 seconds each server compares channels and retained messages with each other one.
+    def attach(self, cluster):
+        self.cluster = cluster
+        cluster.listeners.append(lambda url, up: up and self._sync_wake.set())
+        threading.Thread(target=self._sync_loop, name="cloud-cluster", daemon=True).start()
+
+    def _clustered(self):
+        return self.cluster is not None and self.cluster.active()
+
+    def _ask_leader(self, op):
+        """The leading server's answer to op, or None when this server is the leader or the leader does not answer."""
+        if not self._clustered():
+            return None
+        url = self.cluster.leader()
+        if not url:
+            return None
+        try:
+            return self.cluster.post_json(url, "/__cluster/peer/cloud/op", op, timeout=3)
+        except (OSError, ValueError):
+            return None
+
+    def _tell(self, msg):
+        if self._clustered():
+            self.cluster.broadcast("/__cluster/peer/cloud", msg)
+
+    def leader_op(self, op):
+        """Another server asks this one (the leader) to make a channel, write an entry or clear a channel."""
+        k = op.get("op")
+        if k == "create":
+            c = self._create(op.get("name"), op.get("fields") if isinstance(op.get("fields"), list) else [], op.get("owner", ""))
+            self._tell({"kind": "channel", "channel": c})
+            return {"channel": c}
+        if k == "update":
+            values = {str(a): b for a, b in (op.get("values") or {}).items() if str(a).startswith("field")}
+            n, cid, e = self._update(op.get("key"), values, op.get("status"))
+            if n:
+                self._tell({"kind": "entry", "cid": cid, "entry": e, "channel": self._record(cid)})
+            return {"n": n, "cid": cid, "entry": e, "channel": self._record(cid) if cid else None}
+        if k == "clear":
+            ok = self._clear(int(op.get("cid") or 0), op.get("key"), bool(op.get("delete")))
+            if ok:
+                self._tell({"kind": "clear", "cid": int(op["cid"]), "delete": bool(op.get("delete"))})
+            return {"ok": ok}
+        raise ValueError("unknown operation")
+
+    def apply_peer(self, msg, sender=""):
+        """A message from another lab server (POST /__cluster/peer/cloud)."""
+        kind = msg.get("kind")
+        if kind == "channel":
+            self._put_channel(msg.get("channel"))
+        elif kind == "entry":
+            self._put_entry(int(msg["cid"]), msg.get("entry"), msg.get("channel"))
+        elif kind == "clear":
+            self._clear(int(msg["cid"]), None, bool(msg.get("delete")), check=False)
+        elif kind == "mqtt":
+            try:
+                self._publish(str(msg["topic"]), msg.get("payload", ""), bool(msg.get("retain")), "server:" + str(sender)[:16],
+                              gid=str(msg.get("gid") or "")[:60] or None, t=float(msg.get("t") or 0) or None)
+            except ValueError:
+                pass
+        elif kind == "sync":
+            return self.peer_state(msg.get("have") or {})
+        return {"ok": True}
+
+    def peer_state(self, have=None):
+        """Every channel (with its keys), the entries after the ones the asking server has, and the retained messages."""
+        have = have or {}
+        with self.lock:
+            chans = [dict(c) for c in self.channels.values()]
+            entries = {}
+            for c in chans:
+                try:
+                    h = int(have.get(str(c["id"]), 0) or 0)
+                except (TypeError, ValueError):
+                    h = 0
+                if c.get("last_entry_id", 0) > h:
+                    entries[str(c["id"])] = [e for e in self._feed(c["id"]) if e.get("entry_id", 0) > h][-5000:]
+            return {"channels": chans, "entries": entries, "deleted": {str(k): v for k, v in self.deleted.items()},
+                    "retained": {t: [p, self.retained_t.get(t, 0)] for t, p in self.retained.items()}}
+
+    def _put_channel(self, c):
+        if not isinstance(c, dict):
+            return
+        try:
+            cid = int(c["id"])
+            if not (isinstance(c.get("write_key"), str) and isinstance(c.get("read_key"), str)):
+                return
+        except (KeyError, TypeError, ValueError):
+            return
+        with self.lock:
+            if cid in self.deleted:
+                return
+            mine = self.channels.get(cid)
+            rec = {k: v for k, v in c.items() if k in ("id", "name", "owner", "created_at", "updated_at", "last_entry_id",
+                                                        "write_key", "read_key") or re.fullmatch(r"field[1-8]", str(k))}
+            rec["id"] = cid
+            if mine:
+                rec["last_entry_id"] = max(int(mine.get("last_entry_id") or 0), int(rec.get("last_entry_id") or 0))
+                if str(mine.get("updated_at", "")) > str(rec.get("updated_at", "")):
+                    rec["updated_at"] = mine["updated_at"]
+            if rec != mine:
+                self.channels[cid] = rec
+                self._save_channels()
+
+    def _put_entry(self, cid, e, channel=None):
+        if not isinstance(e, dict) or "entry_id" not in e:
+            return
+        if channel and cid not in self.channels:
+            self._put_channel(channel)
+        with self.lock:
+            c = self.channels.get(cid)
+            if not c:
+                return
+            feed = self._feed(cid)
+            eid = int(e["entry_id"])
+            if feed and eid <= int(feed[-1].get("entry_id", 0)):
+                return                                    # had it (or an entry numbered the same: kept the first)
+            entry = {"created_at": str(e.get("created_at", ""))[:30], "entry_id": eid,
+                     **{k: str(v)[:255] for k, v in e.items() if re.fullmatch(r"field[1-8]|status", str(k)) and v is not None}}
+            feed.append(entry)
+            self._append_line(cid, entry)
+            c["last_entry_id"] = max(int(c.get("last_entry_id") or 0), eid)
+            if entry["created_at"] > str(c.get("updated_at", "")):
+                c["updated_at"] = entry["created_at"]
+            self._save_channels()
+
+    def _merge_state(self, st):
+        for cid, t in (st.get("deleted") or {}).items():
+            try:
+                cid = int(cid)
+            except ValueError:
+                continue
+            if cid in self.channels:
+                self._clear(cid, None, True, check=False)
+            with self.lock:
+                self.deleted[cid] = max(float(t or 0), self.deleted.get(cid, 0))
+        for c in st.get("channels") or []:
+            self._put_channel(c)
+        for cid, es in (st.get("entries") or {}).items():
+            for e in es or []:
+                self._put_entry(int(cid), e)
+        changed = False
+        with self.lock:
+            for topic, v in (st.get("retained") or {}).items():
+                try:
+                    p, t = str(v[0])[:PAYLOAD_MAX], float(v[1] or 0)
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if topic_ok(topic) and t > self.retained_t.get(topic, 0):
+                    self.retained_t[topic] = t
+                    if p:
+                        self.retained[topic] = p
+                    else:
+                        self.retained.pop(topic, None)
+                    changed = True
+            if changed:
+                self._save_retained()
+
+    def _sync_loop(self):
+        while True:
+            self._sync_wake.wait(30)
+            self._sync_wake.clear()
+            if not self._clustered():
+                continue
+            for url in self.cluster.up():
+                try:
+                    with self.lock:
+                        have = {str(cid): c.get("last_entry_id", 0) for cid, c in self.channels.items()}
+                    self._merge_state(self.cluster.post_json(url, "/__cluster/peer/cloud", {"kind": "sync", "have": have}, timeout=15))
+                except Exception:  # noqa: BLE001 - the next round tries again
+                    pass
 
     # ------------------------------------------------------------------ the MQTT broker on TCP (MQTT 3.1.1)
     def start_broker(self, port=1883, say=print):

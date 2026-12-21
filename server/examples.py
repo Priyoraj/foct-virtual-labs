@@ -30,6 +30,7 @@ import urllib.request
 from pathlib import Path
 
 import builtin              # the labs' own examples: their titles, and their files without the hidden ones
+from exam_mode import CATEGORIES   # the home page's groups of labs
 import manual               # reading a lab manual (PDF or Word): its experiments and their programs
 import packages             # the lab's other servers (listed on the Python packages page) and how to reach them
 
@@ -1473,7 +1474,7 @@ class Examples:
                 "cd_tabs": CD_TABS, "levels": {k: v.split(":")[0] for k, v in LEVELS.items()}, "per_prompt": PER_PROMPT,
                 "examples": rows, "gemini": self.gemini_view(), "servers": servers, "peers": peers,
                 "manuals": self.manuals(), "policy": self.policy_view(), "policy_labs": POLICY_LABS,
-                "builtin": self.builtin.titles() if self.builtin else {}, "now": time.time()}
+                "categories": CATEGORIES, "builtin": self.builtin.titles() if self.builtin else {}, "now": time.time()}
 
     def add(self, lab, items, source="chat"):
         """Adds examples the page checked with the teacher; one with the title of an earlier one replaces it."""

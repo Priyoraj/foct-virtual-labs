@@ -28,6 +28,7 @@
   .big span { font-size: .8rem; color: var(--muted); font-weight: 600; }
   .big.soon b { color: var(--red); }
   .muted { color: var(--muted); font-size: .92rem; }
+  .small { font-size: .8rem; }
   h2 { font-size: 1.05rem; margin: 0 0 6px; }
   h3 { font-size: .95rem; margin: 18px 0 6px; }
   label.f { display: block; font-weight: 600; margin: 14px 0 6px; }
@@ -37,8 +38,12 @@
   textarea { min-height: 60px; resize: vertical; }
   .check { display: flex; gap: 9px; align-items: flex-start; margin: 8px 0; }
   .check input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--red); flex: none; }
-  .labs { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 4px 14px; }
+  .labs .grp { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0 14px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .labs .grp:last-child { border-bottom: 0; }
+  .labs .grp > b { font-size: .86rem; color: var(--muted); padding-top: 3px; }
+  .labs .grp > div { display: flex; flex-wrap: wrap; gap: 0 22px; }
   .labs .check { margin: 3px 0; }
+  @media (max-width: 720px) { .labs .grp { grid-template-columns: minmax(0, 1fr); } }
   .row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
   .links button { background: none; color: var(--muted); font-weight: 600; padding: 0 6px; text-decoration: underline; }
   button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 10px; border: 0; cursor: pointer; color: #fff; }
@@ -73,6 +78,7 @@
     <h1>Exam mode<small>FoCT Virtual Labs &middot; this page works only on the server PC</small></h1>
     <a href="/__examples" style="margin-left:auto;color:var(--muted);font-weight:600;font-size:.9rem">Examples &rarr;</a>
     <a href="/__packages" style="color:var(--muted);font-weight:600;font-size:.9rem">Python packages &rarr;</a>
+    <a href="/__cluster" style="color:var(--muted);font-weight:600;font-size:.9rem">Lab servers &rarr;</a>
   </header>
 
   <div class="card" id="card">
@@ -133,7 +139,7 @@
           <select id="helper_usb"><option value="pause">pause the exam on that PC until it is removed</option><option value="note">only note it here</option></select></div>
         <label class="f" for="helper_kill">Programs to close and keep closed <span class="links"><button type="button" id="killDefault">default list</button></span></label>
         <textarea id="helper_kill" spellcheck="false"></textarea>
-        <label class="f" for="helper_servers">The lab&rsquo;s other servers <span class="muted">(optional; start this exam on them too, with the same title and options. If this server stops, the helper moves its PC to the next one. Set this before downloading the helper.)</span></label>
+        <label class="f" for="helper_servers">The lab&rsquo;s other servers <span class="muted">(optional; start this exam on them too, with the same title and options. If this server stops, the helper moves its PC to the next one. Set this before downloading the helper. In a <a href="/__cluster">lab cluster</a> the helper knows the cluster&rsquo;s servers already, and the exam runs on all of them by itself.)</span></label>
         <input type="text" id="helper_servers" placeholder="e.g. 192.168.1.11:8080, 192.168.1.12:8080" spellcheck="false">
       </div>
     </details>
@@ -193,10 +199,16 @@ let skew = 0;
 
 document.querySelectorAll("#card input, #card select").forEach((el) => el.addEventListener("input", () => { dirty = true; }));
 
-function buildLabs(labs) {
+function buildLabs(labs, categories) {
   if ($("labs").childElementCount) return;
-  $("labs").innerHTML = Object.entries(labs).map(([id, name]) =>
-    `<label class="check"><input type="checkbox" value="${id}" checked><span>${esc(name)}</span></label>`).join("");
+  const left = new Set(Object.keys(labs)), groups = [];   // the home page's groups, in its order; any other lab last
+  for (const [name, ids] of categories || []) {
+    const these = ids.filter((id) => left.delete(id));
+    if (these.length) groups.push([name, these]);
+  }
+  if (left.size) groups.push(["Other labs", [...left]]);
+  const box = (id) => `<label class="check"><input type="checkbox" value="${id}" checked><span>${esc(labs[id])}</span></label>`;
+  $("labs").innerHTML = groups.map(([name, ids]) => `<div class="grp"><b>${esc(name)}</b><div>${ids.map(box).join("")}</div></div>`).join("");
   $("labs").querySelectorAll("input").forEach((el) => el.addEventListener("input", () => { dirty = true; }));
 }
 $("allLabs").onclick = () => { $("labs").querySelectorAll("input").forEach((el) => { el.checked = true; }); dirty = true; };
@@ -257,7 +269,7 @@ function show(data) {
   const e = data.exam;
   exam = e;
   skew = data.now * 1000 - Date.now();
-  buildLabs(data.labs);
+  buildLabs(data.labs, data.categories);
   $("card").classList.toggle("on", !!e.on);
   $("stateText").textContent = e.on ? (e.timeup ? "Exam mode is ON · time is up" : "Exam mode is ON") : "Exam mode is off";
   $("since").textContent = e.on ? `Started at ${time(e.since)}${e.title ? " · " + e.title : ""}${e.register ? " · students sign in" : ""}`
@@ -280,7 +292,10 @@ function show(data) {
   $("subs").hidden = !hasSubs;
   if (!hasSubs) return;
   $("subsTitle").textContent = `${e.on ? "Students" : "Last exam"}: ${e.title || "Exam"} (${data.students.length} signed in)`;
-  $("where").innerHTML = `Saved on this PC in <code>${esc(data.folder)}</code>`;
+  $("where").innerHTML = `Saved on this PC in <code>${esc(data.folder)}</code>` +
+    (data.cluster ? ' and on the lab&rsquo;s other servers (<a href="/__cluster">lab cluster</a>): each has all of it' : "");
+  const where = (s) => !data.cluster || !s.server ? "" :
+    `<br><span class="muted small">${s.server === "this server" ? "on this server" : `on ${esc(s.server.replace(/^https?:\/\//, ""))}`}</span>`;
   const rows = data.students.map((s, i) => {
     const st = s.locked ? `<span class="pill bad" title="${esc(s.locked.reason)}">locked</span>`
              : e.on ? (s.online ? '<span class="pill ok">online</span>' : '<span class="pill off">offline</span>') : "";
@@ -288,7 +303,7 @@ function show(data) {
                                       : `<button class="sm plain" data-lock="${esc(s.folder)}">Lock</button>`;
     const evs = open.has(s.folder) ? `<div class="ev">${s.events.slice().reverse().map((x) => `${time(x.t)} ${esc(x.name)}${x.detail ? ": " + esc(x.detail) : ""}`).join("<br>") || "nothing noted"}</div>` : "";
     return `<tr class="${s.locked ? "locked" : ""}">
-      <td class="n">${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.enrolment)}</td><td>${esc(s.pc)}</td>
+      <td class="n">${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.enrolment)}</td><td>${esc(s.pc)}${where(s)}</td>
       <td>${time(s.first)}</td><td>${s.saved ? time(s.saved) : '<span class="muted">nothing yet</span>'}</td>
       <td>${s.files ? `${s.files} (${s.kb} KB)` : ""}</td>
       <td class="alerts">${s.locked ? `<b>${esc(s.locked.reason)}</b><br>` : ""}${s.alerts.map(esc).join("<br>")}

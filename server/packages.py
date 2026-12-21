@@ -206,6 +206,7 @@ class Packages:
         self.job = {"running": False, "log": [], "ok": None}
         self.peer_status = {}                       # server -> {"ok", "when", "got" | "error"}
         self.me = set()                             # this server's own addresses (serve.py fills them in)
+        self.servers_fn = self.set_servers_fn = None  # the lab cluster's list of the other servers (serve.py, cluster.py)
         self._wake = threading.Event()
         self._last_ping = -PING_GAP
         self._ping_later = False
@@ -653,7 +654,7 @@ class Packages:
                              "origin": e.get("origin", ""), "ready": ready})
             rows.sort(key=lambda r: r["project"].lower())
             job = dict(self.job, log=list(self.job.get("log", [])))
-            servers = list(self.reg["servers"])
+            servers = list(self.servers_fn()) if self.servers_fn else list(self.reg["servers"])
             peers = {s: dict(v) for s, v in self.peer_status.items() if s in servers}
         base = sorted({e.get("name") for e in self.base_index().values()}, key=str.lower)
         return {"packages": rows, "servers": servers, "peers": peers, "job": job, "base": base,
@@ -662,9 +663,12 @@ class Packages:
 
     # ------------------------------------------------------------ several lab servers
     def set_servers(self, servers):
-        with self.lock:
-            self.reg["servers"] = [s for s in servers if s not in self.me]
-            self._save()
+        if self.set_servers_fn:                # the lab cluster keeps the list (cluster.py)
+            self.set_servers_fn(servers)
+        else:
+            with self.lock:
+                self.reg["servers"] = [s for s in servers if s not in self.me]
+                self._save()
         self._wake.set()
 
     def wake(self):
@@ -703,7 +707,8 @@ class Packages:
         threading.Thread(target=later, name="packages-ping", daemon=True).start()
 
     def others(self):
-        return [s for s in self.reg["servers"] if s not in self.me]
+        servers = self.servers_fn() if self.servers_fn else self.reg["servers"]
+        return [s for s in servers if s not in self.me]
 
     def tell_peers(self):
         def tell():
@@ -789,7 +794,7 @@ class Packages:
             self._wake.wait(SYNC_EVERY)
             self._wake.clear()
             try:
-                if self.reg["servers"]:
+                if self.others():
                     self.sync()
                 self.reconcile()
                 self._cleanup()

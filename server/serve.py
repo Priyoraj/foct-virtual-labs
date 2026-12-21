@@ -105,12 +105,13 @@ GENERATION = RuntimeGeneration()
 # sends their work here. Exam mode is switched on the server PC at /__exam/control and survives
 # a server restart (server/exam-state.json). Submissions: submissions/<exam>/<student>/ (exam_mode.py).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from exam_mode import ExamMode, server_list  # noqa: E402
+from exam_mode import ExamMode, server_list, UPLOAD_MAX  # noqa: E402
 import similarity  # noqa: E402
 import packages  # noqa: E402
 import examples  # noqa: E402
 import manual  # noqa: E402
 import cloud  # noqa: E402
+import cluster  # noqa: E402
 
 EXAM_FILE = Path(__file__).resolve().parent / "exam-state.json"
 EXAM_CONTROL = Path(__file__).resolve().parent / "exam-control.html"
@@ -119,9 +120,11 @@ EXAM_HELPER = Path(__file__).resolve().parent / "exam-helper.vbs"
 # FoCT's changes to the third-party parts (the GPL and AGPL source offer), served by the lab itself.
 SETUP_SCRIPT = ROOT / "tools" / "setup.py"
 SUBMISSIONS = ROOT / "submissions"
-# Merging the zips of several lab servers and the similarity check (similarity.py): uploads and
-# results of each run in submissions/.merge/<job>/, the merged exam in submissions/<title> (merged)/.
-MERGE = similarity.Jobs(SUBMISSIONS / ".merge", SUBMISSIONS)
+# Exam mode (exam_mode.py) and merging the zips of several lab servers with the similarity check (similarity.py):
+# uploads and results of each run in submissions/.merge/<job>/, the merged exam in submissions/<title> (merged)/.
+# Both are made in main(), where --data may put this server's own data elsewhere (several servers on one PC).
+EXAM = None
+MERGE = None
 MERGE_ZIP_MAX = 4 * 1024 ** 3
 MERGE_BASE_MAX = 5 * 1024 ** 2
 # Python packages a teacher adds while the labs run (packages.py): the page on the server PC, and the list
@@ -134,11 +137,20 @@ CLOUD = None
 # made in main() (examples/ next to the web folder). Jupyter shows its notebooks in a folder of their own.
 EXAMPLES_PAGE = Path(__file__).resolve().parent / "examples.html"
 EXAMPLES = None
+# Several lab servers working as one (cluster.py): the page on the server PC, and the cluster, made in main().
+CLUSTER_PAGE = Path(__file__).resolve().parent / "cluster.html"
+CLUSTER_FILE = Path(__file__).resolve().parent / "cluster.json"
+CLUSTER = None
+HOME_COOKIE = "foct_home"   # the lab server this browser was sent to (a full or a closing server sends it there again)
+ARRIVE_MAX = 64 * 1024 * 1024   # a page's work carried to another lab server (cluster.js)
+# What the lab's other servers fetch from this one (not PCs using it, so they do not count as PCs)
+PEER_PATHS = {"/__packages/peer.json", "/__packages/ping", "/__examples/peer.json", "/__examples/ping"}
 NB_ROOT = "/apps/notebook/api/contents/all.json"
 NB_DIR = f"/apps/notebook/api/contents/{examples.NOTEBOOK_DIR}/all.json"
 NB_FILES = f"/apps/notebook/files/{examples.NOTEBOOK_DIR}/"
-EXAM_TAG = b'<script src="/assets/js/exam.js"></script>'
-EXAM_TAG_VERSION = "x1"   # change with EXAM_TAG so browsers replace pages they cached with the old tag
+# cluster.js first: exam.js sends its requests through it (several lab servers, cluster.py)
+EXAM_TAG = b'<script src="/assets/js/cluster.js"></script><script src="/assets/js/exam.js"></script>'
+EXAM_TAG_VERSION = "x2"   # change with EXAM_TAG so browsers replace pages they cached with the old tag
 HEAD_RE = re.compile(rb"<head(?:\s[^>]*)?>", re.I)
 HTML_RE = re.compile(rb"<html(?:\s[^>]*)?>", re.I)
 DOCTYPE_RE = re.compile(rb"\s*<!doctype[^>]*>", re.I)
@@ -186,7 +198,6 @@ def file_meta(target, want_br, want_gzip):
     return st, None, target, st.st_size
 
 
-EXAM = ExamMode(EXAM_FILE, SUBMISSIONS)
 ST_COOKIE = "foct_st"     # the signed-in student's token, so the server knows which PC may use the labs
 
 
@@ -213,12 +224,32 @@ class Stats:
         self.requests = 0
         self.bytes = 0
         self.clients = {}
+        self.window = []                       # [second, bytes sent] for the last 10 seconds
 
-    def add(self, ip, nbytes):
+    def add(self, ip, nbytes, pc=True):
+        """pc=False: a request from another lab server, which is not a PC using this one."""
         with self.lock:
+            now = time.time()
             self.requests += 1
             self.bytes += nbytes
-            self.clients[ip] = time.time()
+            if pc:
+                self.clients[ip] = now
+            sec = int(now)
+            if self.window and self.window[-1][0] == sec:
+                self.window[-1][1] += nbytes
+            else:
+                self.window.append([sec, nbytes])
+                while self.window and self.window[0][0] < sec - 10:
+                    self.window.pop(0)
+
+    def load(self):
+        """For the lab's other servers: the PCs using this one now (the server PC itself does not count) and the
+        megabytes a second it sent over the last 10 seconds."""
+        with self.lock:
+            now = time.time()
+            pcs = sum(1 for ip, t in self.clients.items() if now - t < cluster.ACTIVE_S and not ip.startswith("127.") and ip != "::1")
+            sent = sum(b for s, b in self.window if s >= now - 10)
+            return {"pcs": pcs, "mbps": round(sent / 10 / 1e6, 1)}
 
     def snapshot(self):
         with self.lock:
@@ -242,6 +273,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     info = {}
 
     # ------------------------------------------------------------ routing
+    peer_req = False                  # the request comes from another lab server (cluster.py), not from a PC
+
     def do_GET(self):
         self.handle_request(head=False)
 
@@ -250,9 +283,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
+        self.peer_req = path in PEER_PATHS
+        if path.startswith("/__cluster/"):
+            return self.cluster_post(path)
         route = {"/__exam": self.exam_post, "/__exam/collect": self.exam_collect,
                  "/__exam/time": self.exam_time, "/__exam/message": self.exam_message,
                  "/__exam/lock": self.exam_lock, "/__exam/register": self.exam_register,
+                 "/__exam/resume": self.exam_resume, "/__exam/resume-ip": self.exam_resume_ip,
                  "/__exam/upload": self.exam_upload, "/__exam/done": self.exam_done,
                  "/__exam/event": self.exam_event, "/__exam/ok": self.exam_ok,
                  "/__exam/agent/hello": self.agent_hello, "/__exam/agent/beat": self.agent_beat,
@@ -284,6 +321,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def handle_request(self, head):
         url = urllib.parse.urlsplit(self.path)
         path = urllib.parse.unquote(url.path)
+        self.peer_req = path in PEER_PATHS or path.startswith(("/__packages/wheel/", "/__cluster/peer/"))
         if path == "/__status":
             body = json.dumps(dict(self.info, **STATS.snapshot(), version=VERSION,
                                    secure=isinstance(self.connection, ssl.SSLSocket)), indent=1)
@@ -305,12 +343,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path in (NB_ROOT, NB_DIR) or path.startswith(NB_FILES):
             if self.send_notebook_examples(path, url.query, head):
                 return
+        if path == "/__cluster" or path.startswith("/__cluster/"):
+            return self.cluster_get(path, url.query, head)
         if path == "/__exam":
             token = self.headers.get("X-FoCT-Token")
-            you = EXAM.seen(token, self.client_address[0])
-            agent = EXAM.client_agent(self.client_address[0], self.headers.get("X-FoCT-Kiosk", ""), self.is_loopback())
-            body = json.dumps(dict(EXAM.public(), client=self.client_address[0], now=time.time(), you=you, agent=agent,
-                                   examples=EXAMPLES.policy_view()))
+            ip = self.client_address[0]
+            you = EXAM.seen(token, ip)
+            agent = EXAM.client_agent(ip, self.headers.get("X-FoCT-Kiosk", ""), self.is_loopback())
+            more = {}
+            pages = CLUSTER.for_pages() if CLUSTER else None
+            if pages:                                   # the lab's other servers, for when this one stops answering
+                more["cluster"] = pages
+            if not you and not self.is_loopback():      # a page without a sign-in on a PC where a student works
+                known = EXAM.known_for(ip)
+                if known:
+                    more["known"] = known
+            body = json.dumps(dict(EXAM.public(), client=ip, now=time.time(), you=you, agent=agent,
+                                   examples=EXAMPLES.policy_view(), **more))
             cookie = [("Set-Cookie", student_cookie(token))] if you and self.cookie(ST_COOKIE) != token else []
             return self.send_simple(200, body, "application/json; charset=utf-8", head=head, extra=cookie)
         if path.startswith("/__exam/"):
@@ -345,7 +394,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send_simple(404, "Not found", head=head, page=True)
         if not self.is_loopback():                    # the server PC itself is never held back
             page = MIME.get(target.suffix.lower(), "").startswith("text/html") and self.wants_page()
-            denied = EXAM.gate(self.cookie(ST_COOKIE), path, url.query, page, self.client_address[0],
+            if page and not head:
+                elsewhere = self.balance(path, url.query)
+                if elsewhere:
+                    return self.send_elsewhere(*elsewhere)
+            denied = EXAM.gate(self.student_token(), path, url.query, page, self.client_address[0],
                                self.headers.get("User-Agent", ""))
             if denied:
                 if page:
@@ -384,7 +437,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         if not head:
             self.wfile.write(page)
-        STATS.add(self.client_address[0], len(page))
+        self.count(len(page))
 
     def resolve(self, path):
         norm = posixpath.normpath(path)
@@ -399,6 +452,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return target if target.exists() else None
 
     # ------------------------------------------------------------ sending
+    def count(self, nbytes):
+        STATS.add(self.client_address[0], nbytes, pc=not self.peer_req)
+
+    def student_token(self):
+        """The signed-in student's token (the cookie the server set at sign-in, or the page's own header)."""
+        return self.cookie(ST_COOKIE) or self.headers.get("X-FoCT-Token")
+
     def common_headers(self, path):
         self.send_header("X-Content-Type-Options", "nosniff")
         if not path.startswith(NOT_ISOLATED):
@@ -435,7 +495,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.common_headers(path)
             self.send_header("Content-Length", "0")
             self.end_headers()
-            STATS.add(self.client_address[0], 0)
+            self.count(0)
             return
 
         self.send_response(200)
@@ -469,7 +529,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         sent += len(chunk)
             except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, socket.timeout):
                 self.close_connection = True
-        STATS.add(self.client_address[0], sent)
+        self.count(sent)
 
     def caching_headers(self, path, ctype):
         """Pages and FoCT's own files are revalidated on every visit (a cheap 304), so edits show
@@ -618,6 +678,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 others = server_list(typed)
             except ValueError as e:
                 return self.send_simple(400, str(e), head=head, page=True)
+        if CLUSTER and CLUSTER.active():                # the lab cluster's servers come without typing them
+            others = list(dict.fromkeys(others + PACKAGES.others()))
         servers = " ".join([me] + [s for s in others if s.lower() != me.lower()])
         text = text.replace("__FOCT_SERVERS__", servers).replace("__FOCT_SERVER__", me)
         text = text.replace("\r\n", "\n").replace("\n", "\r\n")
@@ -631,12 +693,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         if not head:
             self.wfile.write(body)
-        STATS.add(self.client_address[0], len(body))
+        self.count(len(body))
+
+    def helper_extra(self, settings):
+        """What a helper also hears in a cluster: the lab's servers, whether this PC's exam page already works with
+        this server (then the helper keeps the exam window it has), and where to go when this server hands its PCs
+        to the others."""
+        if not CLUSTER or not CLUSTER.active():
+            return settings
+        ip = self.client_address[0]
+        servers = " ".join(dict.fromkeys(str(settings.get("servers") or "").split() + PACKAGES.others()))
+        out = dict(settings, servers=servers, cluster=True, page=EXAM.page_here(ip))
+        if CLUSTER.draining():
+            target = CLUSTER.pick()
+            if target:
+                out["move"] = target
+        return out
 
     def agent_hello(self):
         try:
             data = self.read_json()
-            self.reply_json(dict(EXAM.agent_hello(self.client_address[0], data), ok=True))
+            self.reply_json(self.helper_extra(dict(EXAM.agent_hello(self.client_address[0], data), ok=True)))
         except PermissionError as e:
             self.reply_json({"ok": False, "error": str(e)})
         except (ValueError, TypeError):
@@ -647,7 +724,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def agent_beat(self):
         try:
             data = self.read_json(8192)
-            self.reply_json(EXAM.agent_beat(str(data.get("token", "")), data.get("status") or {}))
+            self.reply_json(self.helper_extra(EXAM.agent_beat(str(data.get("token", "")), data.get("status") or {})))
         except (ValueError, TypeError, AttributeError):
             self.refuse(400, "bad request")
 
@@ -681,21 +758,55 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (ValueError, TypeError) as e:
             return self.refuse(400, str(e) if str(e) and " " in str(e) else "Please check your name and enrolment number.")
         print(f"{time.strftime('%H:%M')}  signed in: {rec['name']} ({rec['enrolment']}) from {self.client_address[0]}", flush=True)
+        EXAM.replicate_record(token)                # the lab's other servers know the student before the page goes on
         body = json.dumps({"token": token, "name": rec["name"], "enrolment": rec["enrolment"], "folder": rec["folder"],
-                           "restore": restore})
+                           "restore": restore, "sig": EXAM.sign_for(token, rec)})
+        self.send_simple(200, body, "application/json; charset=utf-8", extra=[("Set-Cookie", student_cookie(token))])
+
+    def exam_resume(self):
+        """A signed-in page of another lab server of this exam carries on with this one (no new sign-in)."""
+        try:
+            data = self.read_json(8192)
+            token = str(self.headers.get("X-FoCT-Token") or data.get("token") or "")
+            rec, restore = EXAM.resume(data.get("exam"), token, data.get("name"), data.get("enrolment"), data.get("folder"),
+                                       data.get("sig"), self.client_address[0], str(data.get("from") or ""), bool(data.get("restore")))
+        except PermissionError as e:
+            return self.refuse(409, str(e))
+        except (ValueError, TypeError) as e:
+            return self.refuse(400, str(e) or "bad request")
+        print(f"{time.strftime('%H:%M')}  carries on here: {rec['name']} ({rec['enrolment']}) from {self.client_address[0]}", flush=True)
+        EXAM.replicate_record(token)
+        body = json.dumps({"ok": True, "name": rec["name"], "enrolment": rec["enrolment"], "folder": rec["folder"],
+                           "restore": restore, "sig": EXAM.sign_for(token, rec)})
+        self.send_simple(200, body, "application/json; charset=utf-8", extra=[("Set-Cookie", student_cookie(token))])
+
+    def exam_resume_ip(self):
+        """A page without a sign-in carries on as the student who last worked on this PC ("Continue as ...")."""
+        try:
+            data = self.read_json()
+            token, rec, restore = EXAM.resume_ip(data.get("exam"), self.client_address[0], data.get("kiosk", ""))
+        except PermissionError as e:
+            return self.refuse(409, str(e))
+        except (ValueError, TypeError):
+            return self.refuse(400, "bad request")
+        print(f"{time.strftime('%H:%M')}  carries on in a new window: {rec['name']} ({rec['enrolment']}) on {self.client_address[0]}", flush=True)
+        EXAM.replicate_record(token)
+        body = json.dumps({"token": token, "name": rec["name"], "enrolment": rec["enrolment"], "folder": rec["folder"],
+                           "restore": restore, "sig": EXAM.sign_for(token, rec)})
         self.send_simple(200, body, "application/json; charset=utf-8", extra=[("Set-Cookie", student_cookie(token))])
 
     def exam_upload(self):
+        token = self.headers.get("X-FoCT-Token")
         try:
             length = int(self.headers.get("Content-Length") or -1)
-            rel = EXAM.upload(self.headers.get("X-FoCT-Token"), urllib.parse.unquote(self.headers.get("X-FoCT-Path", "")),
-                              length, self.rfile)
+            rel = EXAM.upload(token, urllib.parse.unquote(self.headers.get("X-FoCT-Path", "")), length, self.rfile)
         except PermissionError as e:
             return self.refuse(403, str(e))
         except (ValueError, OSError) as e:
             return self.refuse(400, str(e) or "Upload failed.")
-        STATS.add(self.client_address[0], 0)
-        self.reply_json({"ok": True, "path": rel})
+        copies = EXAM.replicate_file(token, rel)      # kept on another lab server too before the page hears "sent"
+        self.count(0)
+        self.reply_json({"ok": True, "path": rel, "copies": 1 + copies})
 
     def exam_done(self):
         try:
@@ -710,6 +821,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return {"name": self.info.get("hostname") or "", "address": self.server_url(), "version": VERSION}
 
     def send_zip(self, head):
+        EXAM.sync_now()                                # in a cluster: everything the other servers have first
         try:
             f, size, name = EXAM.zip_file(self.server_info())
         except FileNotFoundError as e:
@@ -826,12 +938,210 @@ class Handler(http.server.BaseHTTPRequestHandler):
         print(f"{time.strftime('%H:%M')}  merging submissions (job {job})", flush=True)
         self.reply_json({"job": job})
 
+    # ------------------------------------------------------------ several lab servers working as one (cluster.py)
+    def balance(self, path, query):
+        """For a page a PC opens: (the server to send it to, whether to remember it) when it should not stay here,
+        else None. A browser that was sent elsewhere before goes there again; while this server hands its PCs to the
+        others every PC goes; when it is full, a browser that has not used it before goes to the one with most room.
+        Pages opened by the exam helper, and pages a server sent here, stay."""
+        if not CLUSTER or not CLUSTER.active() or path.startswith("/__"):
+            return None
+        q = urllib.parse.parse_qs(query)
+        if "foctk" in q or "foctlb" in q:
+            return None
+        home = self.cookie(HOME_COOKIE)
+        if home:
+            home = urllib.parse.unquote(home)
+            if home in CLUSTER.up() and not (CLUSTER.peers.get(home) or {}).get("drain"):
+                return home, False
+        if CLUSTER.draining():
+            target = CLUSTER.pick()
+            return (target, True) if target else None
+        if CLUSTER.cfg["balance"] and CLUSTER.full() and not self.cookie(RT_COOKIE):
+            target = CLUSTER.pick()
+            return (target, True) if target else None
+        return None
+
+    def send_elsewhere(self, target, remember):
+        sep = "&" if urllib.parse.urlsplit(self.path).query else "?"
+        loc = target + self.path + sep + "foctlb=1"
+        self.send_response(302)
+        self.send_header("Location", loc)
+        self.send_header("Cache-Control", "no-store")
+        if remember:
+            self.send_header("Set-Cookie", f"{HOME_COOKIE}={urllib.parse.quote(target, safe='')}; Path=/; "
+                                           f"Max-Age={30 * 86400}; SameSite=Lax; HttpOnly")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        self.count(0)
+
+    def peer_body(self, limit):
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= n <= limit:
+            raise ValueError("too large")
+        return self.rfile.read(n) if n else b""
+
+    def peer_check(self, method, body=b""):
+        """The id of the lab server that signed this request, or None (then it has been answered with 403)."""
+        self.peer_req = True
+        sender = CLUSTER.verify(self.headers.get(cluster.HEADER), method, self.path, body) if CLUSTER else None
+        if not sender:
+            self.close_connection = True
+            self.send_simple(403, "Not a server of this lab cluster (check the cluster key on both servers).")
+        return sender
+
+    def cluster_get(self, path, query, head):
+        if path.startswith("/__cluster/peer/"):
+            if not self.peer_check("GET"):
+                return
+            jtype = "application/json; charset=utf-8"
+            if path == "/__cluster/peer/status":
+                return self.send_simple(200, json.dumps(CLUSTER.status()), jtype, head=head)
+            if path == "/__cluster/peer/exam/digest":
+                return self.send_simple(200, json.dumps(EXAM.digest()), jtype, head=head)
+            if path == "/__cluster/peer/exam/file":
+                q = {k: v[-1] for k, v in urllib.parse.parse_qs(query).items()}
+                hit = EXAM.file_for(q.get("exam"), q.get("t", ""), q.get("rel", ""))
+                if not hit or not hit[0].is_file():
+                    return self.send_simple(404, "Not found", head=head)
+                data = hit[0].read_bytes()
+                return self.send_simple(200, "", "application/octet-stream", head=head,
+                                        extra=[("X-FoCT-Time", repr(hit[1]))], raw=data)
+            if path == "/__cluster/peer/cloud":
+                return self.send_simple(200, json.dumps(CLOUD.peer_state()), jtype, head=head)
+            return self.send_simple(404, "Not found", head=head)
+        if not self.is_local():
+            return self.send_simple(403, "The lab's servers can only be managed on a server PC.", head=head, page=True)
+        if path == "/__cluster":
+            try:
+                page = CLUSTER_PAGE.read_text(encoding="utf-8")
+            except OSError:
+                return self.send_simple(404, "Not found", head=head, page=True)
+            return self.send_simple(200, page, "text/html; charset=utf-8", head=head)
+        if path == "/__cluster/status":
+            view = dict(CLUSTER.view(), servers_typed=CLUSTER.others())
+            return self.send_simple(200, json.dumps(view), "application/json; charset=utf-8", head=head)
+        return self.send_simple(404, "Not found", head=head, page=True)
+
+    def cluster_post(self, path):
+        if path == "/__cluster/arrive":
+            return self.cluster_arrive()
+        if path.startswith("/__cluster/peer/"):
+            try:
+                body = self.peer_body(UPLOAD_MAX + 65536)
+            except ValueError:
+                self.close_connection = True
+                return self.refuse(413, "too large")
+            sender = self.peer_check("POST", body)
+            if not sender:
+                return
+            try:
+                if path == "/__cluster/peer/exam":
+                    EXAM.apply_peer(json.loads(body), sender)
+                    return self.reply_json({"ok": True})
+                if path == "/__cluster/peer/exam/records":
+                    data = json.loads(body)
+                    return self.reply_json({"records": EXAM.records_for(data.get("exam"), list(data.get("tokens") or []))})
+                if path == "/__cluster/peer/exam/file":
+                    ident = json.loads(urllib.parse.unquote(self.headers.get("X-FoCT-Ident", "") or "null"))
+                    took = EXAM.put_file(self.headers.get("X-FoCT-Exam"), self.headers.get("X-FoCT-Student", ""),
+                                         urllib.parse.unquote(self.headers.get("X-FoCT-Path", "")),
+                                         float(self.headers.get("X-FoCT-Time") or 0), body, ident)
+                    return self.reply_json({"ok": True, "took": took})
+                if path == "/__cluster/peer/cloud":
+                    return self.reply_json(CLOUD.apply_peer(json.loads(body), sender))
+                if path == "/__cluster/peer/cloud/op":
+                    return self.reply_json(CLOUD.leader_op(json.loads(body)))
+            except PermissionError as e:
+                return self.refuse(409, str(e))
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                return self.refuse(400, str(e) or "bad request")
+            return self.refuse(404, "Not found")
+        if not self.admin_ok("The lab's servers"):
+            return
+        try:
+            data = self.read_json(16384)
+            if path == "/__cluster/settings":
+                if "servers" in data:
+                    PACKAGES.set_servers(server_list(data.get("servers", "")))
+                CLUSTER.set_settings(data.get("max_pcs"), data.get("balance"))
+                CLUSTER._wake.set()
+            elif path == "/__cluster/key":
+                CLUSTER.set_key(cluster.new_key() if data.get("new") else data.get("key", ""))
+                print(f"{time.strftime('%H:%M')}  lab cluster key {'made' if data.get('new') else 'set'} "
+                      f"(fingerprint {CLUSTER.fingerprint()})", flush=True)
+            elif path == "/__cluster/drain":
+                CLUSTER.set_drain(bool(data.get("on")))
+                print(f"{time.strftime('%H:%M')}  {'handing this server' + chr(39) + 's PCs to the others' if data.get('on') else 'taking PCs again'}",
+                      flush=True)
+            else:
+                return self.refuse(404, "Not found")
+        except ValueError as e:
+            return self.refuse(400, str(e) if str(e).startswith("Please") else "bad request")
+        except TypeError:
+            return self.refuse(400, "bad request")
+        self.reply_json(dict(CLUSTER.view(), servers_typed=CLUSTER.others()))
+
+    def cluster_arrive(self):
+        """A page of another lab server moves here with its work (cluster.js): its form brings the drafts, notebooks
+        and databases this browser kept for that server's address, and this page puts them into this address's
+        storage and opens the same lab. Nothing is stored on the server."""
+        origin = self.headers.get("Origin", "")
+        if not CLUSTER or not CLUSTER.active() or not CLUSTER.member_origin(origin):
+            self.close_connection = True
+            return self.send_simple(403, "Only the lab's own servers can move a page here.", page=True)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= ARRIVE_MAX:
+                raise ValueError("too large")
+            form = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8"), keep_blank_values=True)
+            payload = json.loads((form.get("data") or ["{}"])[-1])
+            if not isinstance(payload, dict):
+                raise ValueError("not an object")
+            to = (form.get("to") or ["/"])[-1]
+            if not to.startswith("/") or to.startswith("//"):
+                to = "/"
+        except (ValueError, UnicodeDecodeError):
+            self.close_connection = True
+            return self.send_simple(400, "The work could not be brought here.", page=True)
+        cookie = self.arriving_student(payload.get("ls"), origin)
+        data = json.dumps(payload, separators=(",", ":")).replace("<", "\\u003c")
+        page = ("<!doctype html><html lang=en><head><meta charset=utf-8><title>Moving to this lab server</title>"
+                "<meta name=viewport content='width=device-width, initial-scale=1'>"
+                "<link rel=icon type=image/png href=/assets/brand/favicon-32.png>"
+                "<script src=/assets/js/cluster.js></script></head>"
+                "<body style=\"margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 'Segoe UI',Roboto,Arial,sans-serif;"
+                "background:#f5f4fb;color:#1d1b33\"><p id=m>Bringing your work to this lab server&hellip;</p>"
+                f"<script type=application/json id=d>{data}</script>"
+                f"<script>window.__foctArrive(JSON.parse(document.getElementById('d').textContent), {json.dumps(to)});</script>"
+                "</body></html>")
+        self.send_simple(200, page, "text/html; charset=utf-8", extra=cookie)
+        print(f"{time.strftime('%H:%M')}  a page moved here from {origin} with its work ({n // 1024} KB)", flush=True)
+
+    def arriving_student(self, stored, origin):
+        """In an exam: the student whose page moves here carries on here without signing in again (the sign-in it
+        brings is one this lab cluster made). Returns the cookie that lets this PC have the exam's labs."""
+        exam = EXAM.public()
+        raw = (stored or {}).get(f"foct.exam.me.{exam['id']}") if exam["on"] and exam["register"] else None
+        if not isinstance(raw, str):
+            return []
+        try:
+            me = json.loads(raw)
+            token = str(me.get("token") or "")
+            rec, _ = EXAM.resume(exam["id"], token, me.get("name"), me.get("enrolment"), me.get("folder"), me.get("sig"),
+                                 self.client_address[0], origin)
+        except (ValueError, TypeError, AttributeError, PermissionError):
+            return []                                  # the page asks the student to sign in here
+        EXAM.replicate_record(token)
+        print(f"{time.strftime('%H:%M')}  carries on here: {rec['name']} ({rec['enrolment']}), moved from {origin}", flush=True)
+        return [("Set-Cookie", student_cookie(token))]
+
     # ------------------------------------------------------------ the IoT Lab's cloud
     def cloud_request(self, path, query, head, post=False):
         """Channels (ThingSpeak's URLs under /__cloud) and MQTT over HTTP. Every PC may use them; in an exam, only
         when the exam has the IoT Lab."""
         if not self.is_loopback():
-            denied = EXAM.gate(self.cookie(ST_COOKIE), path, query, False, self.client_address[0], self.headers.get("User-Agent", ""))
+            denied = EXAM.gate(self.student_token(), path, query, False, self.client_address[0], self.headers.get("User-Agent", ""))
             if denied:
                 return self.send_simple(denied[0], denied[1], head=head)
         q = {k: v[-1] for k, v in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
@@ -1190,7 +1500,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_simple(404, "Not found", head=head)
             return True
         if not self.is_loopback():
-            denied = EXAM.gate(self.cookie(ST_COOKIE), path, query, False, self.client_address[0],
+            denied = EXAM.gate(self.student_token(), path, query, False, self.client_address[0],
                                self.headers.get("User-Agent", ""))
             if denied:
                 self.send_simple(denied[0], denied[1], head=head)
@@ -1236,14 +1546,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return False
         return False
 
-    def send_simple(self, code, text, ctype="text/plain; charset=utf-8", head=False, page=False, extra=()):
+    def send_simple(self, code, text, ctype="text/plain; charset=utf-8", head=False, page=False, extra=(), raw=None):
         if page:
             ctype = "text/html; charset=utf-8"
             text = ("<!doctype html><meta charset=utf-8><title>%d</title>"
                     "<body style='font:16px system-ui;margin:3rem;color:#352f6e'>"
                     "<h1>%d &middot; %s</h1><p><a href='/'>Back to FoCT Virtual Labs</a></p>"
                     % (code, code, text))
-        body = text.encode("utf-8")
+        body = raw if raw is not None else text.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -1254,7 +1564,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         if not head:
             self.wfile.write(body)
-        STATS.add(self.client_address[0], len(body))
+        self.count(len(body))
 
     # ------------------------------------------------------------ logging
     def log_request(self, code="-", size="-"):
@@ -1357,6 +1667,9 @@ def main():
     ap.add_argument("--verbose", action="store_true", help="log every request")
     ap.add_argument("--mqtt-port", type=int, default=int(os.environ.get("FOCT_MQTT_PORT", 1883)),
                     help="the IoT Lab's MQTT broker (0: none)")
+    ap.add_argument("--data", default=os.environ.get("FOCT_DATA") or None,
+                    help="a folder for this server's own data (exam state and submissions, cluster settings, the IoT "
+                         "cloud, teachers' examples), to run several servers on one PC; default: beside the web folder")
     args = ap.parse_args()
 
     web_root = Path(args.root).resolve()
@@ -1374,18 +1687,28 @@ def main():
     ips = lan_addresses()
     Handler.info = {"hostname": host, "http_port": args.port,
                     "https_port": args.https_port if args.https else None, "lan_ips": ips}
-    global PACKAGES
+    global PACKAGES, EXAMPLES, CLOUD, EXAM, MERGE, SUBMISSIONS, CLUSTER
+    data = Path(args.data).resolve() if args.data else None
+    if data:
+        data.mkdir(parents=True, exist_ok=True)
+        SUBMISSIONS = data / "submissions"
+    EXAM = ExamMode(data / "exam-state.json" if data else EXAM_FILE, SUBMISSIONS)
+    MERGE = similarity.Jobs(SUBMISSIONS / ".merge", SUBMISSIONS)
     PACKAGES = packages.Packages(web_root.parent / "packages", web_root)
     names = [*ips, "127.0.0.1", "localhost", host.lower()]
     PACKAGES.me = {f"http://{n}:{args.port}" for n in names}
     if args.https:
         PACKAGES.me |= {f"https://{n}:{args.https_port}" for n in names}
-    global EXAMPLES
-    EXAMPLES = examples.Examples(web_root.parent / "examples", PACKAGES, web_root)
-    global CLOUD
-    CLOUD = cloud.Cloud(web_root.parent / "cloud")
+    EXAMPLES = examples.Examples((data or web_root.parent) / "examples", PACKAGES, web_root)
+    CLOUD = cloud.Cloud((data or web_root.parent) / "cloud")
     if args.mqtt_port:
         CLOUD.start_broker(args.mqtt_port)
+    CLUSTER = cluster.Cluster(data / "cluster.json" if data else CLUSTER_FILE, PACKAGES.me, lambda: list(PACKAGES.reg["servers"]),
+                              web_root, Path(__file__).resolve().parent, generation=lambda: GENERATION.get(web_root))
+    PACKAGES.servers_fn, PACKAGES.set_servers_fn = CLUSTER.others, CLUSTER.set_servers   # one list of the lab's servers
+    CLUSTER.load_fn = STATS.load
+    EXAM.attach(CLUSTER)
+    CLOUD.attach(CLUSTER)
 
     try:
         http_srv = LabServer((args.host, args.port), Handler)
@@ -1424,6 +1747,7 @@ def main():
     print(f" Exam mode        :  http://localhost:{args.port}/__exam/control  (on this PC only)")
     print(f" Python packages  :  http://localhost:{args.port}/__packages  (on this PC only)")
     print(f" Examples (AI)    :  http://localhost:{args.port}/__examples  (on this PC only)")
+    print(f" Lab servers      :  http://localhost:{args.port}/__cluster  (several servers as one; on this PC only)")
     print(f" IoT Lab cloud    :  http://<this PC>:{args.port}/__cloud/update?api_key=...  (ThingSpeak-style)"
           + (f", MQTT on port {CLOUD.broker_port}" if getattr(CLOUD, "broker_port", None) else ""))
     print(line)

@@ -67,6 +67,9 @@
   };
   const currentLock = () => serverLock || localLock;
   const serverNow = () => Date.now() + skew;
+  // Several lab servers (cluster.js): it notices when this page's server stops answering, and moves the page
+  const C = window.__foctCluster || null;
+  const api = (path, opts) => (C ? C.api(path, opts) : fetch(path, opts));
 
   const UA = navigator.userAgent || "";
   const IS_FIREFOX = /Firefox\//.test(UA);
@@ -103,11 +106,12 @@
     const headers = { "X-FoCT-Kiosk": kioskKey() };
     if (token) headers["X-FoCT-Token"] = token;
     try {
-      const r = await fetch("/__exam", { cache: "no-store", headers });
+      const r = await api("/__exam", { cache: "no-store", headers });
       if (r.ok) apply(await r.json(), token);
-    } catch { /* server not reachable: keep the last state */ }
+    } catch { /* server not reachable: keep the last state (cluster.js carries on with another server) */ }
   }
 
+  let known = null, knownDeclined = false;
   function apply(s, token) {
     const wasOn = !!state.on, wasId = state.id, wasUp = !!state.timeup;
     skew = s.now * 1000 - Date.now();
@@ -119,18 +123,24 @@
     if (isTop) window.__foctExam = state;
     ls.set(KEY, state);
     if (state.id !== wasId || !me) loadMe();
-    if (me && token === me.token && state.on && state.register && !s.you) { ls.del(meKey()); me = null; }   // the server no longer knows us
+    if (me && token === me.token && state.on && state.register && !s.you) {
+      if (me.sig) resume();                               // a lab server this page moved to, that has not heard of us yet
+      else { ls.del(meKey()); me = null; }                // the server no longer knows us
+    }
     if (me && s.you) { me.saved = s.you.saved; serverLock = s.you.locked || null; }
     if (!state.on) { serverLock = localLock = null; }
     agent = s.agent || { ok: true, ready: true, kiosk: true, problem: "" };
+    known = s.known || null;
+    if (C && isTop) C.update(s.cluster || null);          // the lab's other servers, should this one stop
     render();
     if (isTop && wasOn !== state.on) {
       toast(state.on ? "Exam mode is on: copy and paste are turned off." : "Exam mode has ended.");
     }
     if (!isTop) return;
     if (state.on && state.timeup && !wasUp) toast("Time is up.");
-    if (state.on && state.register && !me && !state.timeup && labAllowed(PAGE_LAB) && helperOk() && browserOk()) signIn();
-    else closeSignIn();
+    if (state.on && state.register && !me && !state.timeup && labAllowed(PAGE_LAB) && helperOk() && browserOk()) {
+      if (known && !knownDeclined) continueAs(known); else signIn();
+    } else closeSignIn();
     if (collecting()) {
       const k = `foct.exam.collected.${state.id}`;
       if (state.collect > (ls.get(k) || 0)) {          // the teacher is collecting: send everything now
@@ -151,7 +161,7 @@
     if (!isTop) { const api = topApi(); return api ? api.report(kind, detail, extra) : null; }
     if (!me || !state.on) return null;
     try {
-      const r = await fetch("/__exam/event", {
+      const r = await api("/__exam/event", {
         method: "POST", headers: { "Content-Type": "application/json", "X-FoCT-Token": me.token },
         body: JSON.stringify({ kind, detail, ...extra }),
       });
@@ -448,19 +458,50 @@
     }
   }
 
-  async function send(path, body) {
-    const r = await fetch("/__exam/upload", {
+  async function send(path, body, again = true) {
+    const r = await api("/__exam/upload", {
       method: "POST",
       headers: { "X-FoCT-Token": me.token, "X-FoCT-Path": encodeURIComponent(path), "Content-Type": "application/octet-stream" },
-      body,
+      body, timeout: 180000,
     });
     if (!r.ok) {
       let msg = r.statusText;
       try { msg = (await r.json()).error || msg; } catch { /* not JSON */ }
+      if (r.status === 403 && again && me && me.sig && await resume()) return send(path, body, false);
       if (r.status === 403) { ls.del(meKey()); me = null; poll(); }
       throw new Error(msg);
     }
   }
+
+  // ------------------------------------------------------------ carrying on with another lab server (cluster.js)
+  // The page moved to another server of the exam (its own stopped answering, or the teacher handed its PCs to the
+  // others) and that server has not heard of this student yet: the sign-in's signature, which every server of the
+  // lab cluster can check, lets the student carry on there without signing in again.
+  let resuming = null;
+  function resume() {
+    if (!me) return Promise.resolve(false);
+    if (resuming) return resuming;
+    resuming = (async () => {
+      try {
+        const r = await api("/__exam/resume", {
+          method: "POST", headers: { "Content-Type": "application/json", "X-FoCT-Token": me.token },
+          body: JSON.stringify({ exam: state.id, token: me.token, name: me.name, enrolment: me.enrolment, folder: me.folder, sig: me.sig || "" }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          if (r.status === 409) { ls.del(meKey()); me = null; render(); poll(); }      // that server cannot take us: sign in there
+          return false;
+        }
+        if (j.sig) { me.sig = j.sig; ls.set(meKey(), me); }
+        ls.del(`foct.exam.sent.${state.id}`);              // send everything once more, so that it has all of it
+        syncWork(0);
+        return true;
+      } catch { return false; } finally { resuming = null; }
+    })();
+    return resuming;
+  }
+  // Before the page moves to another server (cluster.js): send the latest work while this server still answers.
+  const beforeMove = () => (collecting() ? Promise.race([syncWork(0), new Promise((r) => setTimeout(r, 4000))]) : null);
 
   let syncing = null;
   function syncWork(collect) {      // send changed drafts and notebooks; tell the server when a collection is done
@@ -493,7 +534,7 @@
       if (!ok) setStatus("Not sent yet · retrying", true);
       if (collect && me) {
         try {
-          await fetch("/__exam/done", { method: "POST", headers: { "Content-Type": "application/json", "X-FoCT-Token": me.token },
+          await api("/__exam/done", { method: "POST", headers: { "Content-Type": "application/json", "X-FoCT-Token": me.token },
                                         body: JSON.stringify({ collect }) });
         } catch { /* the server will see us next time */ }
       }
@@ -649,7 +690,7 @@
     if (localLock) { localLock = null; render(); }
     if (serverLock && serverLock.auto && me) {
       try {
-        const r = await fetch("/__exam/ok", { method: "POST", headers: { "X-FoCT-Token": me.token } });
+        const r = await api("/__exam/ok", { method: "POST", headers: { "X-FoCT-Token": me.token } });
         if (r.ok) serverLock = (await r.json()).locked || null;
       } catch { /* try again on the next check */ }
       render();
@@ -963,26 +1004,11 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
       btn.disabled = true;
       err.textContent = "";
       try {
-        const r = await fetch("/__exam/register", { method: "POST", headers: { "Content-Type": "application/json" },
+        const r = await api("/__exam/register", { method: "POST", headers: { "Content-Type": "application/json" },
                                                      body: JSON.stringify({ exam: state.id, name, enrolment, code, kiosk: kioskKey() }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || "Could not sign in. Ask your teacher.");
-        // What is already in this browser does not count as this exam's work, unless this browser
-        // signed in to this exam before: then that first count stands, so work done since is sent.
-        const baseKey = `foct.exam.base.${state.id}`;
-        if (!ls.get(baseKey)) {
-          const base = {};
-          for (const [k, list] of Object.entries(readDrafts())) base[k] = draftHash(list);
-          ls.set(baseKey, base);
-        }
-        const back = putBack(j.restore);     // after the base: work put back counts as this exam's work
-        // The server keeps what it had in "Earlier work until ...": send the latest of everything again.
-        ls.del(`foct.exam.sent.${state.id}`);
-        me = { token: j.token, name: j.name, enrolment: j.enrolment, folder: j.folder, saved: null };
-        ls.set(meKey(), me);
-        ss.set("foct.exam.welcome", j.name);
-        if (back.length) ss.set("foct.exam.back", back);
-        location.reload();          // the labs load now that the server knows this PC
+        await finishSignIn(j);
       } catch (ex) {
         err.textContent = ex.message || "Could not sign in.";
         btn.disabled = false;
@@ -1001,6 +1027,64 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
     if (document.body) mountSign(); else document.addEventListener("DOMContentLoaded", mountSign, { once: true });
   }
   function closeSignIn() { if (signEl) { signEl.remove(); signEl = null; } }
+
+  // Signed in (or carrying on): the work the server sends back goes into the labs that have nothing in this browser.
+  async function finishSignIn(j) {
+    // What is already in this browser does not count as this exam's work, unless this browser
+    // signed in to this exam before: then that first count stands, so work done since is sent.
+    const baseKey = `foct.exam.base.${state.id}`;
+    if (!ls.get(baseKey)) {
+      const base = {};
+      for (const [k, list] of Object.entries(readDrafts())) base[k] = draftHash(list);
+      ls.set(baseKey, base);
+    }
+    const back = putBack(j.restore);     // after the base: work put back counts as this exam's work
+    // The server keeps what it had in "Earlier work until ...": send the latest of everything again.
+    ls.del(`foct.exam.sent.${state.id}`);
+    me = { token: j.token, name: j.name, enrolment: j.enrolment, folder: j.folder, saved: null, sig: j.sig || "" };
+    ls.set(meKey(), me);
+    ss.set("foct.exam.welcome", j.name);
+    if (back.length) ss.set("foct.exam.back", back);
+    location.reload();          // the labs load now that the server knows this PC
+  }
+
+  // A page without a sign-in on a PC where a student is taking the exam (a new browser window, or the address of
+  // another lab server after this PC's one stopped): carry on as that student, with their work, without signing in.
+  function continueAs(k) {
+    if (signEl && signEl.isConnected) return;
+    addStyle();
+    signEl = make("foct-exam-signin");
+    signEl.setAttribute("role", "dialog");
+    signEl.setAttribute("aria-modal", "true");
+    signEl.innerHTML = `<form novalidate>
+      <div class="k">Exam &middot; FoCT Virtual Labs</div>
+      <h2>${esc(state.title || "Exam")}</h2>
+      <p>Carry on with this exam as <b>${esc(k.name)}</b> (${esc(k.enrolment)})? The work you sent comes back into the labs.</p>
+      <div class="err" role="alert"></div>
+      <button type="submit">Continue the exam</button>
+      <button type="button" data-other style="background:transparent;color:inherit;border:1px solid currentColor;margin-top:8px">I am someone else</button>
+    </form>`;
+    const form = signEl.querySelector("form"), err = signEl.querySelector(".err"), btn = signEl.querySelector("button[type=submit]");
+    signEl.querySelector("[data-other]").onclick = () => { knownDeclined = true; closeSignIn(); signIn(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      err.textContent = "";
+      try {
+        const r = await api("/__exam/resume-ip", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                   body: JSON.stringify({ exam: state.id, kiosk: kioskKey() }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "Could not carry on. Sign in instead.");
+        await finishSignIn(j);
+      } catch (ex) {
+        err.textContent = ex.message || "Could not carry on.";
+        btn.disabled = false;
+      }
+    };
+    signEl.addEventListener("keydown", (e) => e.stopPropagation(), true);
+    const put = () => { mount(signEl); setTimeout(() => btn.focus(), 0); };
+    if (document.body) put(); else document.addEventListener("DOMContentLoaded", put, { once: true });
+  }
 
   function submitFiles() {
     const input = document.createElement("input");
@@ -1026,7 +1110,7 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
     if (e.key && e.key.startsWith("foct.exam.me.")) { loadMe(); if (me) location.reload(); else render(); }
   });
 
-  if (isTop) window.__foctExamApi = { capture, collecting, count: countBlocked, report, tamper, toast };
+  if (isTop) window.__foctExamApi = { capture, collecting, count: countBlocked, report, tamper, toast, beforeMove };
 
   // ------------------------------------------------------------ start
   render();

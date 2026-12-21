@@ -31,6 +31,8 @@
 
 # Exam mode on/off, kept across server restarts
 /server/exam-state.json
+# The lab cluster's settings: the other servers and the cluster key (a secret: never share it)
+/server/cluster.json
 
 # The IoT Lab's cloud: channels, feeds and retained MQTT messages
 /cloud/

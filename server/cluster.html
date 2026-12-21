@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab servers · FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" href="/assets/brand/favicon-32.png">
+<style>
+  :root { color-scheme: light dark; --navy: #342e6c; --red: #dc2626; --bg: #f5f4fb; --card: #fff; --line: #e3e1f2; --text: #1d1b33; --muted: #6b6890; --ok: #15803d; --warn: #b45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15142a; --card: #1f1d3a; --line: #34325c; --text: #ecebf8; --muted: #a9a6cf; --ok: #4ade80; --warn: #fbbf24; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.5 "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 960px; margin: 28px auto; padding: 0 16px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  header img { width: 46px; height: 46px; border-radius: 50%; background: #fff; padding: 2px; }
+  header h1 { font-size: 1.4rem; margin: 0; } header small { display: block; color: var(--muted); font-size: .85rem; font-weight: 500; }
+  header nav { margin-left: auto; display: flex; gap: 16px; }
+  header nav a { color: var(--muted); font-weight: 600; font-size: .9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; box-shadow: 0 6px 24px rgba(30, 20, 90, .08); margin-bottom: 16px; }
+  h2 { font-size: 1.05rem; margin: 0 0 6px; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  .small { font-size: .84rem; margin-top: 6px; }
+  input[type=text], input[type=number] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; }
+  input[type=text] { flex: 1; min-width: 220px; }
+  input[type=number] { width: 90px; }
+  button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 10px; border: 0; cursor: pointer; color: #fff; background: var(--navy); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.plain { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button.danger { background: var(--red); }
+  .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: 10px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .82rem; }
+  .scroll { overflow-x: auto; }
+  .err { color: var(--red); font-weight: 600; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  code, .key { font-family: Consolas, "Cascadia Mono", monospace; font-size: .92em; }
+  .key { letter-spacing: .04em; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; display: inline-block; }
+  .state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-weight: 600; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.on { background: var(--ok); } .dot.part { background: var(--warn); } .dot.off { background: var(--muted); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+  .facts div { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .facts b { display: block; font-size: 1.15rem; }
+  .facts span { color: var(--muted); font-size: .82rem; }
+  label.check { display: flex; gap: 8px; align-items: flex-start; font-size: .94rem; }
+  ul { padding-left: 1.2em; margin: 6px 0 0; } li { margin: 4px 0; }
+  .drain.on { border-color: var(--warn); background: rgba(180, 83, 9, .07); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/assets/brand/adtu-seal.png" alt="">
+    <h1>Lab servers<small>FoCT Virtual Labs &middot; several servers as one &middot; this page works only on the server PC</small></h1>
+    <nav><a href="/__exam/control">Exam mode &rarr;</a><a href="/__examples">Examples &rarr;</a><a href="/__packages">Python packages &rarr;</a></nav>
+  </header>
+
+  <div class="card">
+    <div class="state"><span class="dot" id="dot"></span><span id="stateText">Loading&hellip;</span></div>
+    <p class="muted" style="margin:8px 0 0">With two or more lab servers that know each other and share a <b>cluster key</b>, an exam runs on all of them at once: students sign in on any server, every file they send is kept on at least two servers, and when a server stops, its students&rsquo; pages carry on with another one by themselves, with nothing lost and no new sign-in. In classes, PCs that open the labs on a full server go to the one with the most room, and pages carry their work to another server when theirs stops. The servers also share the Python packages, the teachers&rsquo; examples and the IoT Lab&rsquo;s cloud.</p>
+    <div class="facts" id="facts"></div>
+  </div>
+
+  <div class="card">
+    <h2>1. The lab&rsquo;s other servers</h2>
+    <p class="muted">List the other lab servers (each runs FoCT Virtual Labs), and list this one on each of them. Students reach every server at the address you type here.</p>
+    <div class="row">
+      <input type="text" id="servers" aria-label="The lab's other servers" placeholder="e.g. 192.168.1.11:8080, 192.168.1.12:8080" spellcheck="false" autocomplete="off">
+      <button id="saveServers" type="button">Save</button>
+    </div>
+    <div class="muted small" id="me"></div>
+    <div class="err small" id="serversErr"></div>
+    <div class="scroll">
+      <table id="peers" hidden>
+        <thead><tr><th>Server</th><th>State</th><th>Same labs</th><th>PCs now</th><th>Sending</th><th>Exam</th><th>Clock</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. The cluster key</h2>
+    <p class="muted">Every server of the lab needs the same key. Make it on one server, copy it, and paste it on the others. Messages between servers are signed with it, so a student&rsquo;s PC cannot pretend to be a server.</p>
+    <div class="row">
+      <span class="key" id="key">&mdash;</span>
+      <button class="plain" id="showKey" type="button">Show</button>
+      <button class="plain" id="copyKey" type="button">Copy</button>
+      <button class="plain" id="newKey" type="button">Make a new key</button>
+    </div>
+    <div class="row">
+      <input type="text" id="pasteKey" aria-label="Paste the key of another server" placeholder="Paste the key from another server" spellcheck="false" autocomplete="off">
+      <button id="useKey" type="button">Use this key</button>
+    </div>
+    <div class="err small" id="keyErr"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Spreading the PCs</h2>
+    <p class="muted">Opening a lab for the first time downloads its files (up to 50&nbsp;MB), and at the start of an exam every PC fetches them again: that is a server&rsquo;s real load. After that a PC costs it almost nothing. So PCs are spread when they arrive and then stay where their work is.</p>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="balance"> <span>When this server is full, send PCs that open the labs for the first time to the server with the most room</span></label>
+    </div>
+    <div class="row">
+      <span>This server takes up to</span><input type="number" id="maxPcs" min="0" max="5000" step="10"><span>PCs <span class="muted">(about 100 for one lab room on a gigabit link; 0 = no limit)</span></span>
+      <button id="saveSpread" type="button">Save</button>
+    </div>
+  </div>
+
+  <div class="card drain" id="drainCard">
+    <h2>4. Switching this server off during a class or an exam</h2>
+    <p class="muted">Before you switch this server off, hand its PCs to the others. Pages in an exam carry on with another server in the same window; in a class, pages move with their work after a short notice; exam helpers follow. New PCs go elsewhere too.</p>
+    <div class="row">
+      <button id="drain" type="button">Move PCs off this server</button>
+      <span id="drainState" class="muted"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Good to know</h2>
+    <ul class="muted">
+      <li>If a server stops without warning (a power cut, say), nothing needs doing: its pages notice within about 20 seconds and carry on with another server. In an exam, the student&rsquo;s work goes on to the other server without a new sign-in; exam helpers move too.</li>
+      <li>A page whose server stopped keeps working: code runs in the browser. Reloading it is what fails. Students who open another server&rsquo;s address instead are asked whether to carry on as themselves, and their exam work comes back.</li>
+      <li>Keep the servers&rsquo; clocks right (Windows: <i>Settings &rarr; Time &rarr; Sync now</i>): the servers trust each other&rsquo;s messages only within 5 minutes, and the newest change wins.</li>
+      <li><b>Download submissions</b> on any server gives everyone&rsquo;s work: each server has all of it. The merge page is still there for servers that ran separate exams.</li>
+      <li>All servers should run the same version of the labs (run <code>tools/setup.py</code> on each after an update). The table above shows any that differ; PCs are not sent to them.</li>
+      <li>Allow the servers through each other&rsquo;s firewall on the lab port (<code>server/allow-firewall.bat</code> on each).</li>
+    </ul>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ADMIN = { "Content-Type": "application/json", "X-FoCT-Admin": "1" };
+let view = null, showKey = false, serversTouched = false, spreadTouched = false;
+
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: ADMIN, body: JSON.stringify(body || {}) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `The server answered ${r.status}.`);
+  return data;
+}
+const ago = (t) => { if (!t) return ""; const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 90 ? `${s} s` : `${Math.round(s / 60)} min`; };
+
+function render(v) {
+  view = v;
+  const up = v.servers.filter((s) => s.ok).length, n = v.servers.length;
+  const dot = $("dot");
+  let text;
+  if (!v.key) { dot.className = "dot off"; text = "Not a cluster yet: make or paste a cluster key (2)."; }
+  else if (!n) { dot.className = "dot off"; text = "Not a cluster yet: list the lab's other servers (1)."; }
+  else if (up === n) { dot.className = "dot on"; text = `Lab cluster on: ${n + 1} servers, all of them up.`; }
+  else { dot.className = "dot part"; text = `Lab cluster on: ${up} of the other ${n} servers up.`; }
+  $("stateText").textContent = text;
+  const exam = v.exam || {};
+  $("facts").innerHTML = [
+    [v.pcs, "PCs using this server now"],
+    [`${v.mbps} MB/s`, "this server is sending"],
+    [v.max_pcs ? v.max_pcs : "no limit", "PCs this server takes"],
+    [exam.on ? esc(exam.title || "Exam") : "none", exam.on ? `exam on: ${exam.students} signed in, ${exam.here} here` : "exam running"],
+    [v.cloud_leader === "this server" ? "this server" : esc(new URL(v.cloud_leader).host), "numbers the IoT cloud's channels"],
+    [esc(v.version || "…"), "version of the labs"],
+  ].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join("");
+  $("me").innerHTML = v.me.length ? `This server: ${v.me.map((u) => `<code>${esc(u)}</code>`).join(", ")} &middot; id ${esc(v.id)}` : "";
+  if (!serversTouched) $("servers").value = (v.servers_typed || []).map((u) => u.replace(/^http:\/\//, "")).join(", ");
+  const tb = $("peers").querySelector("tbody");
+  $("peers").hidden = !n;
+  tb.innerHTML = v.servers.map((s) => {
+    const state = s.ok ? `<span class="ok">Up</span>${s.drain ? ' <span class="warn">(handing its PCs away)</span>' : ""}`
+      : s.keyok === false ? `<span class="err">Different cluster key</span>` : `<span class="err">Not answering</span> <span class="muted">${esc(s.error || "")}</span>`;
+    const same = !s.ok ? "" : s.same ? '<span class="ok">yes</span>' : '<span class="warn">no: update it</span>';
+    const ex = s.exam && s.exam.id ? (exam.id === s.exam.id ? (s.exam.on ? `same, ${s.exam.here} here` : "same (ended)") : '<span class="warn">another one</span>') : "";
+    const skew = s.skew == null ? "" : Math.abs(s.skew) > 60 ? `<span class="warn">${Math.round(s.skew)} s off</span>` : `${Math.round(s.skew)} s`;
+    return `<tr><td><code>${esc(s.url)}</code></td><td>${state}</td><td>${same}</td><td>${s.ok ? `${s.pcs}${s.max_pcs ? ` of ${s.max_pcs}` : ""}` : ""}</td>
+      <td>${s.ok ? `${s.mbps} MB/s` : ""}</td><td>${ex}</td><td>${s.ok ? skew : ""}</td></tr>`;
+  }).join("");
+  $("key").textContent = v.key ? (showKey ? v.key : v.key.replace(/[A-Z0-9]/g, "•")) : "no key yet";
+  $("showKey").textContent = showKey ? "Hide" : "Show";
+  $("showKey").disabled = $("copyKey").disabled = !v.key;
+  if (!spreadTouched) { $("balance").checked = !!v.balance; $("maxPcs").value = v.max_pcs; }
+  $("drain").textContent = v.drain ? "Take PCs again" : "Move PCs off this server";
+  $("drain").className = v.drain ? "plain" : "danger";
+  $("drainCard").classList.toggle("on", !!v.drain);
+  $("drainState").textContent = v.drain ? `Handing PCs to the others since ${new Date(v.drain_since * 1000).toLocaleTimeString()}: ${v.pcs} PC${v.pcs === 1 ? "" : "s"} still use this server.` : "";
+}
+
+async function load() {
+  try {
+    const r = await fetch("/__cluster/status", { cache: "no-store" });
+    if (r.ok) render(await r.json());
+  } catch { /* the server is restarting */ }
+}
+$("servers").oninput = () => { serversTouched = true; };
+$("saveServers").onclick = async () => {
+  $("serversErr").textContent = "";
+  try { render(await post("/__cluster/settings", { servers: $("servers").value })); serversTouched = false; }
+  catch (e) { $("serversErr").textContent = e.message; }
+};
+$("showKey").onclick = () => { showKey = !showKey; if (view) render(view); };
+$("copyKey").onclick = async () => {
+  try { await navigator.clipboard.writeText(view.key); $("copyKey").textContent = "Copied"; setTimeout(() => { $("copyKey").textContent = "Copy"; }, 1500); }
+  catch { showKey = true; render(view); }
+};
+$("newKey").onclick = async () => {
+  if (view && view.key && !confirm("Make a new key? The other servers stop trusting this one until you paste the new key on them too.")) return;
+  $("keyErr").textContent = "";
+  try { showKey = true; render(await post("/__cluster/key", { new: true })); } catch (e) { $("keyErr").textContent = e.message; }
+};
+$("useKey").onclick = async () => {
+  $("keyErr").textContent = "";
+  try { render(await post("/__cluster/key", { key: $("pasteKey").value })); $("pasteKey").value = ""; } catch (e) { $("keyErr").textContent = e.message; }
+};
+$("balance").onchange = $("maxPcs").oninput = () => { spreadTouched = true; };
+$("saveSpread").onclick = async () => {
+  try { render(await post("/__cluster/settings", { balance: $("balance").checked, max_pcs: +$("maxPcs").value || 0 })); spreadTouched = false; }
+  catch (e) { alert(e.message); }
+};
+$("drain").onclick = async () => {
+  const on = !(view && view.drain);
+  if (on && view && !view.servers.some((s) => s.ok)) { alert("No other server is up to take the PCs."); return; }
+  try { render(await post("/__cluster/drain", { on })); } catch (e) { alert(e.message); }
+};
+load();
+setInterval(load, 2000);
+</script>
+</body>
+</html>

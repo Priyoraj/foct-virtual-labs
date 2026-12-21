@@ -4,30 +4,30 @@ Browser-based computer labs for the **Faculty of Computer Technology, Assam down
 
 Designed and developed by **[Mr. Priya Raj Chanda](https://priyoraj.github.io/Portfolio/)**, Assistant Professor [CSE], Faculty of Computer Technology, Assam down town University.
 
-Students open one address on the lab network and get:
+Students open one address on the lab network and get these labs, which the home page groups as: Programming; Databases; Operating Systems and Linux; System Software and Compiler Design; Computer Networks; Electronics, Microprocessors and IoT; and Office and Diagrams.
 
 | Lab | Status | How it works |
 |---|---|---|
 | **C** | ✅ Full | Clang 22 compiled to WebAssembly, runs in the student's browser. Live keyboard input, files, `math.h`, `time.h`. Turbo-C habits (`conio.h`, `getch`, `clrscr`, `gets`, `system("cls")`, `dos.h`) are supported. |
 | **C++** | ✅ Full | Clang 22 + libc++ (C++11–C++23, STL, `bits/stdc++.h`), exceptions via WebAssembly exception handling (wasi-sdk 34 libraries); uncaught exceptions print the usual `terminate called after throwing …`. A precompiled-header cache makes repeat runs take about 1 s. No threads. |
+| **Java** | ✅ Full in secure mode, basic over HTTP | Over HTTPS: the real **OpenJDK 21** compiled to WebAssembly ([JavaBox](https://github.com/bmarti44/javabox)), exact Java behaviour. Over plain HTTP: javac + TeaVM (7 MB, offline); console programs, `Scanner`, `printf` work, but JVM-raised errors (÷0, bad index, `null`) stop the program instead of reaching `catch`. No Swing/AWT/JDBC either way. |
 | **Python (plain IDE)** | ✅ Full | Pyodide 314 (Python 3.14.2) with 356 packages: NumPy, pandas, Matplotlib (plots shown inline), SciPy, scikit-learn, statsmodels, SymPy, NetworkX, OpenCV, Pillow, NLTK, polars, duckdb … Extra pure-Python packages (seaborn, openpyxl, plotly, tabulate, XlsxWriter, prettytable, ipywidgets) are bundled and install on first import, and teachers can [add more while the labs run](#adding-python-packages-while-the-labs-run). Not possible in a browser: TensorFlow, PyTorch, tkinter/turtle. There is no pip: a `pip install` line, a missing module or `os.system` gets a plain hint under the error (which packages are already here and their `import` names). |
 | **Python (Jupyter)** | ✅ Full | JupyterLite 0.8 (JupyterLab + classic Notebook) with the same offline Pyodide; the lab's extra packages install by themselves when a cell imports them, `%pip install seaborn …` works offline, `!pip install` (as in Colab) works the same, and other packages come from PyPI when the PC is online. Other `!` shell commands and missing modules get a hint. |
-| **Java** | ✅ Full in secure mode, basic over HTTP | Over HTTPS: the real **OpenJDK 21** compiled to WebAssembly ([JavaBox](https://github.com/bmarti44/javabox)), exact Java behaviour. Over plain HTTP: javac + TeaVM (7 MB, offline); console programs, `Scanner`, `printf` work, but JVM-raised errors (÷0, bad index, `null`) stop the program instead of reaching `catch`. No Swing/AWT/JDBC either way. |
 | **SQL** | ✅ Full (light) | *SQL Lab*: SQLite 3.54 ([sql.js](https://github.com/sql-js/sql.js), 0.75 MB) and real PostgreSQL 18 ([PGlite](https://pglite.dev), about 5 MB compressed) in the browser. Joins, views, transactions, triggers, PL/pgSQL functions and procedures; MySQL-style `SHOW TABLES`/`DESC`/`USE`; sample company (EMP/DEPT), university and library databases; scripts saved as `.sql`, whole databases as `.sqlite`/`.pgdata.tar.gz`. |
 | **MongoDB** | ✅ Light | *MongoDB Lab*: a mongosh-style shell over a MongoDB-compatible engine ([mingo](https://github.com/kofrasa/mingo); with the acorn parser about 0.1 MB compressed). CRUD, query/update operators, cursors and `it`, unique indexes and `explain()` (COLLSCAN vs IXSCAN), aggregation with `$lookup`, map-reduce, `$text` search, `$jsonSchema` validation, JSON/CSV import and export; sample college, shop and library databases. Data stays in the browser (IndexedDB) and can be saved to one file. No users, replication or sharding (there is no server). |
-| **Compiler design: lex & yacc** | ✅ Full | *Lex & Yacc* language in the code IDE: flex 2.5.4a (the last flex without a run-time m4) and Berkeley yacc, compiled from source to WebAssembly by each browser on first use (about 20 s, then cached), then Clang. Runs `yacc -d -v`, `lex`, `cc … -ll -ly` like Linux; old textbook code (implicit `int`, `int yyerror(char*)`, `#include "lex.yy.c"`) works; generated files and `y.output` are shown. |
-| **Compiler design: tools** | ✅ Built for FoCT | *Compiler Design Tools*: FIRST/FOLLOW, LL(1) tables and traces, left recursion and left factoring; operator precedence (operator-grammar check and fix, LEADING/TRAILING, relations, precedence functions, traces); LR(0)/SLR/LALR/CLR item sets, GOTO graph, tables, conflicts and traces; regex → Thompson NFA → subset DFA → minimal DFA and the followpos method; three-address code, quadruples, triples, DAG. Results match the Dragon book's worked examples. Diagrams by Graphviz (viz.js, 0.5 MB compressed). |
-| **LTspice** | ❌ → SPICE substitute | LTspice is a Windows desktop program and cannot run in a browser. Instead, *SPICE Simulator*: **ngspice 45** compiled to WebAssembly ([EEcircuit-engine](https://github.com/eelab-dev/EEcircuit-engine)) with uPlot waveforms: `.tran`, `.ac` (Bode), `.dc`, `.op`. Netlists exported from LTspice (*View → SPICE Netlist*) are adjusted automatically (`SINE`, `Rser=`, one-value `.tran`, `.backanno`, library includes), and common parts (1N4148, 1N4007, Zeners, 2N2222, 2N3904, BC547, 2N7000, uA741, LM358, TL081, LTspice's 3-pin `opamp`) are built in. Not supported: `.asc` schematics and `.step`. |
-| **Circuit simulator** | ✅ Full | [Falstad CircuitJS](https://www.falstad.com/circuit/) (3.4 MB): draw schematics and watch current flow live, analog and digital, ~380 example circuits; offline, its service worker and Dropbox import disabled. |
-| **Diagrams (draw.io)** | ✅ Full | Self-hosted draw.io 32.7, offline, cloud storage disabled; saves/exports to the student's PC. |
-| **Network simulation** | ✅ Built for FoCT | *FoCT NetSim*: PCs, laptops, servers, hubs, switches, routers; IPv4/masks/gateways/static routes; Ethernet MAC learning, ARP, ICMP `ping`/`tracert`, TTL, unreachable messages; animated packets, step mode and header inspector; example networks and a troubleshooting exercise; the packets saved as a `.pcap` file for the Packet Analyzer. (Packet Tracer and GNS3 cannot run in a browser.) |
-| **Wireshark** | ✅ Analysis (no live capture) | *Packet Analyzer*: **Wireshark 4.6's own dissectors** compiled to WebAssembly ([Wiregasm](https://github.com/good-tools/wiregasm), 20 MB compressed, in a worker). Opens `.pcap`/`.pcapng` captures and shows them as Wireshark does: display filters checked and completed as you type, packet list with Wireshark's colours, protocol tree linked to the bytes, TCP reassembly and expert notes, *Follow stream* (TCP, UDP, HTTP), conversations, endpoints and HTTP objects, and *Save shown packets* as a new capture. Six example captures with questions (ARP and ping, DNS and HTTP, a TCP retransmission, DHCP, an FTP password in clear text, TLS 1.3), made by `tools/make_captures.py`. A browser cannot capture live traffic: that needs Wireshark on the PC. Captures come from files, the examples, or the Network Simulator (in an exam, the examples only when the teacher allows them). |
 | **Operating systems** | ✅ Full | *OS Lab*: a real Linux (Alpine 3.24, 32-bit) running in the browser in the [v86](https://github.com/copy/v86) PC emulator (WebAssembly), with an editor beside the terminal. gcc 15, g++, tcc, Python 3.14 and bash, with flex, bison, nasm, binutils and gdb: `fork`/`exec`/`wait`, zombies and orphans, file system calls, pipes, System V shared memory and message queues, signals, pthreads with mutexes and semaphores, and Python threads and `multiprocessing`; `ps`, `top`, `htop`, `pstree`, `kill`, `ipcs`, `strace` and man pages. The editor's tabs are the files of Linux's home folder, both ways. The first start on a PC boots Linux (about 15 s) and keeps a snapshot in the browser; later starts take under a second. The emulated PC has one CPU (a race condition needs a little work between reading and writing to show), and gcc takes about 7 s per compile (tcc is instant). Linux fetches its files from the lab server as it first reads them: a first visit downloads about 35 MB. |
 | **Linux administration** | ✅ Built for FoCT | *Linux Lab*: a Linux server of the student's own, `station1.example.com`, laid out like Red Hat Enterprise Linux 5/6 (Alpine 3.24 underneath: SysV `init` with runlevels, `/etc/rc.d`, `service`, `chkconfig`, `/etc/sysconfig/network-scripts`, and `rpm` with its database and a CD of packages to install), and a second machine, `client.example.com`, on the same network, both in v86 in the browser. Three terminals (root, a login prompt, the client). The 22 practicals of the Linux Administration course (23BCSI321R), each with a hint, a worked solution and **Check my work**, which looks at the machine itself: the users and their passwords, ACLs, the firewall seen from the client, an FTP upload, a DHCP lease, an autofs mount on the client, `dd` against the quota. Users and groups, password ageing, permissions and ACLs, cron and at, network aliases, iptables, vsftpd, NFS and autofs, DHCP, BIND, Apache, Samba, Postfix, ssh/scp/rsync, sudo, and partitions, RAID 1, LVM and quotas on a blank second disk, plus 13 more worked examples (filters, jobs, backups, kernel modules, inodes, system calls ...). The machine, disks included, is kept in the browser: it is as the student left it, and survives `reboot`. The first start on a PC takes about 35 s, later ones a few seconds (a kept machine or a reboot about 20 s). Not there: X, SELinux enforcement (its commands work on the setting), NIS, printing, `yum`. `tools/make_linuxlab.py` builds it. |
 | **System software (system programming)** | ✅ Built for FoCT | *System Software Lab*: the system software / system programming lab on the OS Lab's Linux, with an editor, the terminal and 19 practicals, each with sample input, a hint, a worked solution and **Check my work**, which builds the student's program in the machine and runs it on inputs they have not seen, then compares what it prints with reference implementations (the layout of the tables is up to the student): a symbol table; Pass I and Pass II of a two-pass assembler for Dhamdhere's hypothetical machine (SYMTAB, LITTAB, POOLTAB, intermediate code, machine code); a two-pass macro processor (MNT, MDT, PNTAB, KPDTAB, APTAB); Beck's SIC assembler in two passes and in one; absolute, relocating and linking loaders; a lexical analyser; a lex and yacc calculator; x86 assembly with NASM; static and shared libraries; make; gdb; C preprocessor macros; a line editor. *Tools* work out the right answer for any input: both assemblers (SIC and SIC/XE with literals, BASE, EQU, ORG and control sections; Beck's COPY examples come out byte for byte as printed), the macro processor, the three loaders and a SIC/XE machine that runs a loaded program step by step with input and output devices. In an exam: tasks only, and files of the exam's own. Not there: device drivers (8086 and MASM: the 8086 Microprocessor Lab). |
+| **Compiler design: lex & yacc** | ✅ Full | *Lex & Yacc* language in the code IDE: flex 2.5.4a (the last flex without a run-time m4) and Berkeley yacc, compiled from source to WebAssembly by each browser on first use (about 20 s, then cached), then Clang. Runs `yacc -d -v`, `lex`, `cc … -ll -ly` like Linux; old textbook code (implicit `int`, `int yyerror(char*)`, `#include "lex.yy.c"`) works; generated files and `y.output` are shown. |
+| **Compiler design: tools** | ✅ Built for FoCT | *Compiler Design Tools*: FIRST/FOLLOW, LL(1) tables and traces, left recursion and left factoring; operator precedence (operator-grammar check and fix, LEADING/TRAILING, relations, precedence functions, traces); LR(0)/SLR/LALR/CLR item sets, GOTO graph, tables, conflicts and traces; regex → Thompson NFA → subset DFA → minimal DFA and the followpos method; three-address code, quadruples, triples, DAG. Results match the Dragon book's worked examples. Diagrams by Graphviz (viz.js, 0.5 MB compressed). |
+| **Network simulation** | ✅ Built for FoCT | *FoCT NetSim*: PCs, laptops, servers, hubs, switches, routers; IPv4/masks/gateways/static routes; Ethernet MAC learning, ARP, ICMP `ping`/`tracert`, TTL, unreachable messages; animated packets, step mode and header inspector; example networks and a troubleshooting exercise; the packets saved as a `.pcap` file for the Packet Analyzer. (Packet Tracer and GNS3 cannot run in a browser.) |
+| **Wireshark** | ✅ Analysis (no live capture) | *Packet Analyzer*: **Wireshark 4.6's own dissectors** compiled to WebAssembly ([Wiregasm](https://github.com/good-tools/wiregasm), 20 MB compressed, in a worker). Opens `.pcap`/`.pcapng` captures and shows them as Wireshark does: display filters checked and completed as you type, packet list with Wireshark's colours, protocol tree linked to the bytes, TCP reassembly and expert notes, *Follow stream* (TCP, UDP, HTTP), conversations, endpoints and HTTP objects, and *Save shown packets* as a new capture. Six example captures with questions (ARP and ping, DNS and HTTP, a TCP retransmission, DHCP, an FTP password in clear text, TLS 1.3), made by `tools/make_captures.py`. A browser cannot capture live traffic: that needs Wireshark on the PC. Captures come from files, the examples, or the Network Simulator (in an exam, the examples only when the teacher allows them). |
+| **LTspice** | ❌ → SPICE substitute | LTspice is a Windows desktop program and cannot run in a browser. Instead, *SPICE Simulator*: **ngspice 45** compiled to WebAssembly ([EEcircuit-engine](https://github.com/eelab-dev/EEcircuit-engine)) with uPlot waveforms: `.tran`, `.ac` (Bode), `.dc`, `.op`. Netlists exported from LTspice (*View → SPICE Netlist*) are adjusted automatically (`SINE`, `Rser=`, one-value `.tran`, `.backanno`, library includes), and common parts (1N4148, 1N4007, Zeners, 2N2222, 2N3904, BC547, 2N7000, uA741, LM358, TL081, LTspice's 3-pin `opamp`) are built in. Not supported: `.asc` schematics and `.step`. |
+| **Circuit simulator** | ✅ Full | [Falstad CircuitJS](https://www.falstad.com/circuit/) (3.4 MB): draw schematics and watch current flow live, analog and digital, ~380 example circuits; offline, its service worker and Dropbox import disabled. |
 | **8086 microprocessor** | ✅ Built for FoCT | *8086 Microprocessor Lab*: a simulated 8086 that shows what it does, for MASM / TASM programs (an assembler of its own: segments and `.MODEL`, macros, `PROC`, `DUP`, the listing with each line's address and machine code for the lab record, and messages that say what the 8086 cannot do and what to write instead). Run at any speed from one instruction a second to faster than a real 8086 (with the 8086's own clock counts), step, step over, **step back**, breakpoints. The registers and flags light up when they change, the next instruction is explained and the last one taken apart (effective and physical address, memory, ALU, flags), the stack, the variables (byte arrays as bars), a hex dump, the program's screen and keyboard (INT 21H, INT 10H text and mode 13H graphics, INT 16H), every I/O access, DEBUG's commands, and **Inside the 8086**: each instruction animated through the BIU and the EU. A **trainer kit** (hex keypad and display: EB, EW, ER, GO, SS, IB, OB) on the same machine, and the interfacing **boards**: two 8255s with LEDs and switches, a multiplexed 7-segment display, a stepper motor, traffic lights, a DAC with an oscilloscope, an ADC 0809 with knobs, a 4x4 keypad and a 16x2 LCD, plus the 8253 (OUT waveforms, a speaker), the 8259 (IR buttons), the 8279 and the 8251 (a terminal and the TxD waveform). A **DOS machine**: FreeDOS 1.3 in v86 with JWasm as MASM / TASM, LINK and ML, DEBUG, EDIT and EXE2BIN; the tabs are its C: drive, and its programs drive the same boards. 39 practicals (arithmetic, arrays and strings, code conversion, recursion, DOS and BIOS, interfacing), each with a start file, a hint, a worked solution and **Check my work**, which runs the program on data of its own and looks at memory, the screen or the boards. Not there: an 8087, single-stepping inside the DOS machine (v86 has no trap flag: the simulator steps the same program). |
 | **IoT (Arduino, ESP32, Raspberry Pi)** | ✅ Built for FoCT | *IoT Lab*: programs run on emulated boards wired to parts that respond, all in the browser. An **Arduino Uno** (its ATmega328P cycle by cycle in [avr8js](https://github.com/wokwi/avr8js); sketches compiled by the real avr-gcc 7.3 in WebAssembly with the Arduino core and libraries, so the chip's registers and timers work, and the `.hex` can go to a real Uno), an **ESP32** (Arduino sketches compiled by the lab's Clang with an ESP32 core of the lab's own: Wi-Fi, HTTPClient, WebServer, PubSubClient, ThingSpeak, ESP32Servo, Preferences), a **Raspberry Pi 4** (Python in Pyodide with gpiozero, RPi.GPIO, smbus2, spidev, adafruit_dht, requests, paho-mqtt, Flask, RPLCD and threads) and a **Raspberry Pi Pico** (the real MicroPython 1.29 firmware on [rp2040js](https://github.com/wokwi/rp2040js)). 34 parts, wired by choosing pins: LEDs, RGB LED, buttons, switch, potentiometer, joystick, LDR, LM35, DHT11/DHT22, HC-SR04, PIR, MQ-2, soil, IR obstacle / flame / sound / tilt / touch sensors, buzzer, servo, DC and stepper motors, relay, 4x4 keypad, 7-segment and 4-digit displays, 74HC595, 16x2 LCDs (parallel and I2C), SSD1306 OLED, DS3231/DS1307 RTC, MPU6050, BMP180, RC522 RFID with MIFARE cards, an IR receiver with a remote, an ESP-01 with AT commands, an HC-05 and a second Uno to talk to; the chips answer at register level. Serial Monitor and Plotter, the pins and the I2C bus. **The lab cloud** stands in for the internet: ThingSpeak-style channels with charts, an MQTT broker and a dashboard, on the lab server for the whole lab (real devices on the LAN can use it too) or in the browser without one. 85 experiments and 47 practicals, each with a start file, a hint, a worked solution and **Check my work**, which runs the student's program on the practical's circuit faster than real time, presses its buttons, turns its knobs, taps its cards and reads the pins, the displays and what it prints. In an exam: tasks only, and files of the exam's own with their circuits. The ESP32 and the Pi need Edge or Chrome (WebAssembly JSPI). |
 | **Office suite** | ✅ (heavier) | ONLYOFFICE editors compiled for the browser ([ranuts/document](https://github.com/ranuts/document)): Word/Excel/PowerPoint `.docx/.xlsx/.pptx`, save as PDF. English UI, open fonts metric-compatible with Arial, Times New Roman, Courier New, Calibri and Cambria. Works in Edge, Chrome and Firefox. New files use Calibri, and new documents are A4 with 2.54 cm margins; the original build swapped Calibri for the Chinese font DengXian, which Windows outside China lacks. The original build reported every document opened to 360's servers (which editor, the file type, load times and a browser ID; not the contents or file names) and fetched missing fonts from there; setup switches both off, so Office talks only to the lab server. Needs 4 GB+ RAM on the PC. |
+| **Diagrams (draw.io)** | ✅ Full | Self-hosted draw.io 32.7, offline, cloud storage disabled; saves/exports to the student's PC. |
 
 **Student files are never stored on the server.** Every app saves to and opens from the
 student's own computer (download, or the browser's "Save as" picker in secure mode). Unsaved code is
@@ -96,10 +96,10 @@ The network decides the rest. One gigabit link carries about 110 MB/s, so 500 PC
 lab with empty caches (29 MB each) need about 2 minutes, and Jupyter (49 MB) about 4. **In an exam
 every PC fetches its lab's files from the server once at the start, cached or not**, because that
 is how the server enforces the exam's rules. For 500 PCs:
-* Best: one server per lab room (about 100 PCs each), each wired to that room's switch. For one
-  exam across rooms, start it on every server with the same title, options and Exam PIN, list the other
-  servers under *The lab's other servers* (the exam helper moves PCs if one stops), and merge the
-  zips afterwards for one similarity report.
+* Best: one server per lab room (about 100 PCs each), each wired to that room's switch, joined into
+  a [lab cluster](#several-lab-servers-a-lab-cluster): one exam then runs on all of them, every
+  student's work is kept on two servers or more, PCs beyond a server's share go to the one with the
+  most room, and when a server stops its students carry on with another one.
 * Or one server with a 10 Gb/s link, on a switch whose uplinks are 10 Gb/s too.
 * Let students sign in over a few minutes rather than all in the same second.
 
@@ -202,8 +202,8 @@ student can import it straight away.
 * The packages are kept in `packages/` next to `web/`, so running setup again does not lose them:
   the server puts them back into the lab's lists when it starts, and every minute.
 
-**Several lab servers:** on each server's packages page, list the other servers
-(`192.168.1.11:8080, 192.168.1.12:8080`). The list may include the server's own address, which is
+**Several lab servers:** on each server's *Lab servers* page (or its packages page: it is the same
+list), list the other servers (`192.168.1.11:8080, 192.168.1.12:8080`). The list may include the server's own address, which is
 skipped, so the same list can go on every server. A package added or removed on one server is copied
 to the others within seconds (each server tells the others), and every minute anyway. So only one
 server needs internet, and a server that was off catches up when it starts. The newest change to a
@@ -285,6 +285,72 @@ not only out of the menu: the server sends the students' PCs the lab's example f
 out, and stops listing it, so it is not in the page source either. The server PC itself still gets
 everything (its pages hide the same examples), for preparing a class. Several lab servers share
 these choices too. Exam mode hides every example whatever is chosen here.
+
+## Several lab servers (a lab cluster)
+
+Two or more lab servers can work as one. Each runs FoCT Virtual Labs as usual (one per lab room is
+best, wired to that room's switch). On each server PC, open **http://localhost:8080/__cluster**:
+
+1. List the lab's other servers (`192.168.1.11:8080, 192.168.1.12:8080`). The same list shares the
+   Python packages and the teachers' examples.
+2. Press **Make a new key** on one server, **Copy** it, and **Use this key** on the others. Every
+   message between servers is signed with it (HMAC-SHA256, with the time), so a student's PC cannot
+   pose as a server. It is kept in `server/cluster.json`, which is not in git.
+3. Allow the servers through each other's firewall (`server\allow-firewall.bat` on each), and keep
+   their clocks right: the servers accept each other's messages only within 5 minutes, and the newest
+   change wins.
+
+The page then shows every server: up or not, whether it runs the same version of the labs (a hash of
+FoCT's own files and the runtimes' versions), its PCs and traffic, its clock, and its exam.
+
+**Exams.** Starting, changing or ending an exam, adding time, a message, *Collect work now*, or
+locking a student, on any server, happens on all of them. Students sign in on any server, and all
+of them know the student at once. Every file a student sends is kept on at least two servers before
+the student's page hears "sent". Every 15 seconds each server compares the exam with each other one
+and fetches what it misses, so a server that was off catches up within seconds of starting.
+**Download submissions** on any server has everyone's work, and the control page lists every
+student with the server their PC uses. Incident counts add up across servers.
+
+**When a server stops** (a power cut, a cable), nothing needs doing. Its pages notice within about
+20 seconds and move, with their work, to the server that has the most room:
+* In an exam the page moves after a 5-second notice and carries on there, still signed in: the
+  server it arrives at checks the sign-in's signature, which any server of the cluster can, and lets
+  the PC in at once. The drafts in the browser go along, so work not yet sent is not lost. The exam
+  helper follows: it keeps the exam window, or opens it again on the new server if the page has not
+  got there.
+* In a class the page says so and moves after a 30-second countdown in the labs whose work all
+  lives in the browser (the code labs, SQL, MongoDB, SPICE, NetSim, the compiler tools and IoT). The
+  OS, Linux, System Software and 8086 Labs, Jupyter and the Office suite ask first, because what runs
+  in them starts again on the other server. Drafts and tabs, Jupyter notebooks, MongoDB databases
+  and the 8086 DOS drive go along; the Linux Lab's machine does not.
+* A student who reloads a page whose server has stopped gets the browser's error page: they open
+  another server's address, and in an exam the page offers *Continue as <name>*, with their work.
+
+The page moves instead of sending its requests to another server because browsers do not allow
+the second: a page of one lab server may not fetch from another one (Local Network Access in Chrome
+and Edge), and each address has its own browser storage. Moving is a navigation, which they allow:
+the work goes in a form to the other server, whose page puts it into that address's storage and
+opens the same lab. The server stores nothing of it.
+
+**Spreading PCs.** A server's real load is a PC opening a lab for the first time (up to 50 MB),
+and every PC again at the start of an exam; after that a PC costs it almost nothing. So PCs are
+spread when they arrive and then stay where their work is: when a server has as many PCs as it
+takes (100 by default, set on the page), a browser that has not used it before goes to the server
+with the most room, and keeps going there. Moving a PC that already works with a server would only
+make the other server send the whole lab again.
+
+**Switching a server off** during a class or an exam: press **Move PCs off this server** first. Its
+pages move to the others (exam pages after a short notice, class pages after a countdown), exam
+helpers follow, and new PCs go elsewhere. **Take PCs again** when it is back.
+
+**The IoT Lab's cloud** is shared too: the first server that is up numbers the channels and their
+entries and every server keeps them all, and MQTT messages published on any server, by a page or a
+device on its broker, reach the subscribers of every server.
+
+To try it on one PC: `python server\serve.py --port 8091 --data D:\try\a` and
+`python server\serve.py --port 8092 --data D:\try\b` (`--data` keeps a server's exam, submissions,
+cluster settings, IoT cloud and examples apart); open the student pages at the PC's network address,
+not `localhost`.
 
 ## Exam mode
 
@@ -464,8 +530,12 @@ they can start. It needs no administrator rights. While the exam runs, it:
 * **Opens the exam in its own Edge window** in kiosk mode: full screen, no address bar, no tabs,
   and no internet (only the lab servers can be reached). If the student closes it, it opens again.
 * **Moves to another lab server** when the lab has several and the PC's server stops answering
-  for 30 seconds: it opens the exam window on the next server that runs the exam, where the student
-  signs in again (see [Similarity check, and several lab servers](#similarity-check-and-several-lab-servers)).
+  for 30 seconds, or hands its PCs to the others. In a [lab cluster](#several-lab-servers-a-lab-cluster)
+  the exam page has usually moved by itself already: the helper keeps the exam window, and opens it
+  again on the new server only if the page has not got there 45 seconds later (with the same key, so
+  the student carries on). Without a cluster it opens the exam window on the next server that runs
+  the exam, where the student signs in again (see
+  [Similarity check, and several lab servers](#similarity-check-and-several-lab-servers)).
 * **Turns off Task Manager and the clipboard history** (optional).
 * **Watches and reports to the server:** USB drives (optionally pausing the exam on that PC until
   the drive is removed), a second screen, and the programs it had to close. It refuses to run in a
@@ -581,7 +651,8 @@ line:
 python server\similarity.py "Server 1.zip" "Server 2.zip" --base starter.c --out D:\Exams
 ```
 
-**With several lab servers** (so that a failed server does not stop the exam):
+**With several lab servers that are not a [lab cluster](#several-lab-servers-a-lab-cluster)** (in a
+cluster none of this is needed: the exam runs on every server, and each one's download has all the work):
 
 * Start the exam on every server with the same title, options and Exam PIN.
 * If a server stops, its students open another server's address and sign in again. What they had
@@ -619,6 +690,9 @@ server/examples.html       Examples page (/__examples, server PC only)
 server/manual.py           reading lab manuals (PDF and .docx, standard library only): experiments and their programs
 server/builtin.py          the labs' own examples: their titles, and their files without the ones a teacher hid
 server/cloud.py            the IoT Lab's cloud: ThingSpeak-style channels at /__cloud, MQTT over HTTP and an MQTT broker
+server/cluster.py          several lab servers as one: the key and signed messages, looking at each other, where PCs go
+server/cluster.html        Lab servers page (/__cluster, server PC only)
+server/cluster.json        the lab cluster's settings and key   (created on the Lab servers page; never share it)
 cloud/                     the IoT Lab's channels, feeds and retained MQTT messages   (created when used)
 submissions/               the students' exam work, one folder per exam   (created in exams)
 packages/                  the added Python packages: registry.json and wheels/   (created when one is added)
@@ -635,6 +709,7 @@ tools/jupyterlite/         JupyterLite config and starter notebook
 tools/office/              blank Word/Excel/PowerPoint templates
 web/index.html, help.html  portal and help
 web/assets/js/exam.js      exam mode in every page (clipboard block, watermark, sign-in, sending work)
+web/assets/js/cluster.js   in every page: notices a stopped server and moves the page, with its work, to another one
 web/assets/js/tabs.js      file tabs over one editor for the SQL, MongoDB and SPICE labs (one file per tab)
 web/apps/code/             C / C++ / Java / Python IDE (Monaco editor, workers, WASI runtime)
 web/apps/netsim/           FoCT NetSim network simulator
