@@ -1572,6 +1572,17 @@ class ExamMode:
             return any((r.get("ip_now") or r["ip"]) == ip and r.get("at") == self.me and now - r["seen"] < 20
                        for r in self.students.values())
 
+    def page_server(self, ip):
+        """The id of the lab server this PC's exam page checked in with last, in the last 30 seconds (this server's
+        own id included), or None: a page that moved to another server takes its PC's exam helper along."""
+        with self.lock:
+            now = time.time()
+            best = None
+            for r in self.students.values():
+                if (r.get("ip_now") or r["ip"]) == ip and now - r["seen"] < 30 and (best is None or r["seen"] > best["seen"]):
+                    best = r
+            return (best.get("at") or self.me) if best else None
+
 
 def _rev(x):
     """A change's (time, server) for comparing, from what a server sent."""

@@ -316,8 +316,8 @@ student with the server their PC uses. Incident counts add up across servers.
 * In an exam the page moves after a 5-second notice and carries on there, still signed in: the
   server it arrives at checks the sign-in's signature, which any server of the cluster can, and lets
   the PC in at once. The drafts in the browser go along, so work not yet sent is not lost. The exam
-  helper follows: it keeps the exam window, or opens it again on the new server if the page has not
-  got there.
+  helper follows the page to the same server within seconds and keeps the exam window (it opens it
+  again there only if the page has not got there).
 * In a class the page says so and moves after a 30-second countdown in the labs whose work all
   lives in the browser (the code labs, SQL, MongoDB, SPICE, NetSim, the compiler tools and IoT). The
   OS, Linux, System Software and 8086 Labs, Jupyter and the Office suite ask first, because what runs
@@ -531,9 +531,9 @@ they can start. It needs no administrator rights. While the exam runs, it:
   and no internet (only the lab servers can be reached). If the student closes it, it opens again.
 * **Moves to another lab server** when the lab has several and the PC's server stops answering
   for 30 seconds, or hands its PCs to the others. In a [lab cluster](#several-lab-servers-a-lab-cluster)
-  the exam page has usually moved by itself already: the helper keeps the exam window, and opens it
-  again on the new server only if the page has not got there 45 seconds later (with the same key, so
-  the student carries on). Without a cluster it opens the exam window on the next server that runs
+  it goes to the server its exam page moved to (any server tells it where the page is), within
+  seconds of the page, and keeps the exam window; it opens the window again on the new server only
+  if the page has not got there 45 seconds later (with the same key, so the student carries on). Without a cluster it opens the exam window on the next server that runs
   the exam, where the student signs in again (see
   [Similarity check, and several lab servers](#similarity-check-and-several-lab-servers)).
 * **Turns off Task Manager and the clipboard history** (optional).

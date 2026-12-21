@@ -697,17 +697,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def helper_extra(self, settings):
         """What a helper also hears in a cluster: the lab's servers, whether this PC's exam page already works with
-        this server (then the helper keeps the exam window it has), and where to go when this server hands its PCs
-        to the others."""
+        this server (then the helper keeps the exam window it has), and where to go: to the server the PC's page
+        moved to (its own server stopped, and the helper took the next one on its list), or, when this server hands
+        its PCs to the others, to the one with the most room (the page goes there too)."""
         if not CLUSTER or not CLUSTER.active():
             return settings
         ip = self.client_address[0]
         servers = " ".join(dict.fromkeys(str(settings.get("servers") or "").split() + PACKAGES.others()))
         out = dict(settings, servers=servers, cluster=True, page=EXAM.page_here(ip))
-        if CLUSTER.draining():
+        target = None
+        where = EXAM.page_server(ip)
+        if where and where != CLUSTER.id:
+            url = CLUSTER.url_of(where)
+            if url and url in CLUSTER.up():
+                target = url
+        if not target and CLUSTER.draining():
             target = CLUSTER.pick()
-            if target:
-                out["move"] = target
+        if target:
+            out["move"] = target
         return out
 
     def agent_hello(self):

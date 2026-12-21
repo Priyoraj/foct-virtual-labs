@@ -14,7 +14,8 @@
 '   - if the lab has several servers and this one stops answering, moves the exam to the next one.
 '     In a lab cluster the exam window stays and the student carries on without signing in again;
 '     otherwise the student signs in there again, and what was sent before stays on the first server.
-'     When the teacher hands a server's PCs to the others, it goes where that server sends it.
+'     It goes where its server sends it: to the server its exam page moved to, or, when the teacher
+'     hands a server's PCs to the others, to the one with the most room.
 ' It needs no administrator rights, and everything it changes it puts back: when the teacher ends
 ' the exam, or at the next sign-in if the PC restarts first. To put the PC back by hand, run it
 ' with /restore.
@@ -221,7 +222,8 @@ Function MoveServer()
 End Function
 
 Function SwitchServer(url)
-  ' The lab server hands its PCs to the others (the teacher is about to switch it off): go to the one it named.
+  ' The lab server sends this PC elsewhere: to the server its exam page moved to, or (the teacher is about to
+  ' switch it off) to the one with the most room.
   Dim old, r
   SwitchServer = False
   old = labServer
@@ -232,7 +234,7 @@ Function SwitchServer(url)
   labServer = url
   AddServers url
   moves = moves + 1
-  Log "lab server " & old & " hands its PCs to the others: moving to " & labServer
+  Log "lab server " & old & " sends this PC to " & labServer
   ReadSettings r
   If netBlocking Then KeepLabRoutes
   KeepOrReopen r
