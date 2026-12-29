@@ -50,7 +50,7 @@ SQLJS_VERSION = "1.16.0"
 PGLITE_VERSION = "0.5.16"
 NGSPICE_ENGINE_VERSION = "1.9.0"      # eecircuit-engine (ngspice compiled to WebAssembly)
 UPLOT_VERSION = "1.6.32"
-CIRCUITJS_VERSION = "5.0.5ts"
+CIRCUITJS_VERSION = "5.0.6ts"
 MINGO_VERSION = "7.2.7"
 ACORN_VERSION = "8.19.0"
 VIZ_VERSION = "3.31.0"
@@ -525,22 +525,56 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
 """
 
 
+# The app's folder, one name for all versions (CircuitJS puts a number of its own in it): exam mode and the examples
+# page hide the ready-made circuits by this name (server/exam_mode.py, server/builtin.py).
+CIRCUIT_DIR = "circuitjs116"
+
+
+def circuit_archive():
+    """The offline desktop build. Its site keeps only the newest version: when ours is gone, the one there now is used."""
+    site, name = "https://www.falstad.com/circuit/offline/", f"circuitjs1-{CIRCUITJS_VERSION}-linux64.tgz"
+    try:
+        return download(site + name, name)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    with urllib.request.urlopen(urllib.request.Request(site, headers={"User-Agent": UA}), timeout=60) as r:
+        there = re.findall(r"circuitjs1-[\w.]+-linux64\.tgz", r.read().decode("utf-8", "replace"))
+    if not there:
+        raise RuntimeError(f"CircuitJS {CIRCUITJS_VERSION} is no longer at {site}, and no other version was found there")
+    log(f"  version {CIRCUITJS_VERSION} is no longer offered; using {there[-1]}")
+    return download(site + there[-1], there[-1])
+
+
 def patch_circuit(dest):
-    """No service worker (see CIRCUIT_SW_KILL) and no Dropbox import (the lab may be offline)."""
-    for js in (dest / "circuitjs116").glob("circuitjs-*.js"):
-        s = js.read_text(encoding="utf-8")
-        if "registerServiceWorker" not in s:
-            continue
-        s, n1 = re.subn(r"`serviceWorker`in navigator&&location\.protocol===`file:`", "false", s)
-        s, n2 = re.subn(r"else if\(`serviceWorker`in navigator\)\{let registerServiceWorker",
-                        "else if(false){let registerServiceWorker", s)
-        s, n3 = re.subn(r"s\.addMenuItem\(this\.importFromDropboxItem,iconHtml\([^)]*\),`file`,`importfromdropbox`\)",
-                        "void 0", s)
-        if (n1, n2) != (1, 1):
-            raise RuntimeError(f"CircuitJS changed: could not disable its service worker in {js.name}")
-        if n3 != 1:
-            log("  note: Dropbox menu item not found (CircuitJS changed?)")
-        js.write_text(s, encoding="utf-8")
+    """The folder's name (see CIRCUIT_DIR), no service worker (see CIRCUIT_SW_KILL) and no Dropbox import (the lab may
+    be offline)."""
+    folder = next((p for p in dest.glob("circuitjs*") if p.is_dir()), None)
+    if not folder or not (folder / "setuplist.txt").is_file() or not (folder / "circuits").is_dir():
+        raise RuntimeError("CircuitJS changed: its list of ready-made circuits has moved, so exam mode would not hide it")
+    old = folder.name
+    if old != CIRCUIT_DIR:
+        folder.rename(dest / CIRCUIT_DIR)
+        if (dest / f"{old}.html").is_file():
+            (dest / f"{old}.html").rename(dest / f"{CIRCUIT_DIR}.html")
+    n1 = n2 = n3 = 0
+    for p in [*dest.glob("*.html"), *(dest / CIRCUIT_DIR).glob("*.js")]:
+        text = p.read_text(encoding="utf-8")
+        s = text.replace(old, CIRCUIT_DIR)
+        s, n = re.subn(r"`serviceWorker`in navigator&&location\.protocol===`file:`", "false", s)
+        n1 += n
+        s, n = re.subn(r"else if\(`serviceWorker`in navigator\)\{let registerServiceWorker",
+                       "else if(false){let registerServiceWorker", s)
+        n2 += n
+        s, n = re.subn(r"s\.addMenuItem\(this\.importFromDropboxItem,iconHtml\([^)]*\),`file`,`importfromdropbox`\)",
+                       "void 0", s)
+        n3 += n
+        if s != text:
+            p.write_text(s, encoding="utf-8")
+    if (n1, n2) != (1, 1):
+        raise RuntimeError("CircuitJS changed: could not disable its service worker")
+    if n3 != 1:
+        log("  note: Dropbox menu item not found (CircuitJS changed?)")
     (dest / "service-worker.js").write_text(CIRCUIT_SW_KILL, encoding="utf-8")
 
 
@@ -549,8 +583,7 @@ def setup_circuit():
     dest = WEB / "apps" / "circuit"
     if is_done(dest, CIRCUITJS_VERSION + "+nosw1"):
         return log("  already installed")
-    arc = download(f"https://www.falstad.com/circuit/offline/circuitjs1-{CIRCUITJS_VERSION}-linux64.tgz",
-                   f"circuitjs1-{CIRCUITJS_VERSION}-linux64.tgz")
+    arc = circuit_archive()
     fresh_dir(dest)
     prefix = "circuitjs1/resources/app/war/"
     with tarfile.open(arc, "r:gz") as tf:
