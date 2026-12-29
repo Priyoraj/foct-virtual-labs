@@ -706,6 +706,11 @@ def patch_office(dest):
         s = s.replace('"\\u7b49\\u7ebf Light"', '"Calibri Light"').replace('"\\u7b49\\u7ebf"', '"Calibri"')
         js.write_text(s, encoding="utf-8")
         log(f"  {js.parent.name}: text measuring fixed for Firefox in {n} places, {deng} DengXian defaults made Calibri")
+    # Once its fonts are in, the spreadsheet measures characters with its own font engine, which cannot read them here:
+    # every width was 0, and numbers, being right-aligned, slid out of their cells. It draws them with the browser's
+    # canvas, so it now measures with the canvas too. (Fonts that the engine can read are no way out: documents and
+    # slides then draw the wrong letters.)
+    sub(dest / "sdkjs" / "cell" / "sdk-all.js", [("da=a.Asc.editor?.sCd;", "da=!1;")])
     seal = ('t.innerHTML=\'<img src="/assets/brand/adtu-seal.png" alt="FoCT Virtual Labs" '
             'style="width:34px;height:34px;border-radius:50%;background:#fff">\','
             't.style.background="none",t.style.cursor="pointer",t.title="Back to FoCT Virtual Labs",'
@@ -738,7 +743,7 @@ def patch_office(dest):
 
 def setup_office():
     dest = WEB / "apps" / "office"
-    version = "ranuts-document-gh-pages-2025-10-23+openfonts+en3+ff2+notrack2+calibri+a4"
+    version = "ranuts-document-gh-pages-2025-10-23+openfonts+en3+ff2+notrack2+calibri+a4+cellwidths"
     if is_done(dest, version):
         return log("  already installed")
     arc = download(OFFICE_ZIP, "ranuts-document-gh-pages.zip")
