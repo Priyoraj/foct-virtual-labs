@@ -505,8 +505,9 @@ class Cloud:
                     pass
 
     # ------------------------------------------------------------------ the MQTT broker on TCP (MQTT 3.1.1)
-    def start_broker(self, port=1883, say=print):
-        """Run the broker in a thread of its own. Returns False when the port is taken."""
+    def start_broker(self, port=1883, host="0.0.0.0", say=print):
+        """Run the broker in a thread of its own, on the address the web server uses (--host), so that a server kept
+        to its own PC keeps the broker there too. Returns False when the port is taken."""
         ready = threading.Event()
         state = {}
 
@@ -514,7 +515,7 @@ class Cloud:
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
             try:
-                server = loop.run_until_complete(asyncio.start_server(lambda r, w: self._client(r, w, loop), "0.0.0.0", port))
+                server = loop.run_until_complete(asyncio.start_server(lambda r, w: self._client(r, w, loop), host, port))
             except OSError as e:
                 state["error"] = str(e)
                 ready.set()

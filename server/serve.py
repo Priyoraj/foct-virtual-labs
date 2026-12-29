@@ -1324,7 +1324,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return EXAM.active() and not self.is_loopback()
 
     def examples_get(self, path, query, head):
-        m = re.fullmatch(r"/__examples/lab/([a-z]+)\.json", path)
+        m = re.fullmatch(r"/__examples/lab/([a-z0-9]+)\.json", path)      # digits too: i8086
         if m:                                              # what a lab lists under "From your teacher"
             lab = m.group(1)
             if lab not in examples.LABS:
@@ -1673,7 +1673,7 @@ def main():
     ap.add_argument("--root", default=str(DEFAULT_WEB), help="folder to serve")
     ap.add_argument("--verbose", action="store_true", help="log every request")
     ap.add_argument("--mqtt-port", type=int, default=int(os.environ.get("FOCT_MQTT_PORT", 1883)),
-                    help="the IoT Lab's MQTT broker (0: none)")
+                    help="the IoT Lab's MQTT broker, on the same --host (0: none)")
     ap.add_argument("--data", default=os.environ.get("FOCT_DATA") or None,
                     help="a folder for this server's own data (exam state and submissions, cluster settings, the IoT "
                          "cloud, teachers' examples), to run several servers on one PC; default: beside the web folder")
@@ -1709,7 +1709,7 @@ def main():
     EXAMPLES = examples.Examples((data or web_root.parent) / "examples", PACKAGES, web_root)
     CLOUD = cloud.Cloud((data or web_root.parent) / "cloud")
     if args.mqtt_port:
-        CLOUD.start_broker(args.mqtt_port)
+        CLOUD.start_broker(args.mqtt_port, args.host)
     CLUSTER = cluster.Cluster(data / "cluster.json" if data else CLUSTER_FILE, PACKAGES.me, lambda: list(PACKAGES.reg["servers"]),
                               web_root, Path(__file__).resolve().parent, generation=lambda: GENERATION.get(web_root))
     PACKAGES.servers_fn, PACKAGES.set_servers_fn = CLUSTER.others, CLUSTER.set_servers   # one list of the lab's servers

@@ -136,7 +136,8 @@ Linux/macOS: `./start-server.sh`. Options: `python server/serve.py --port 80 --h
 
 **Firewall:** allow Python when Windows asks, or run `server\allow-firewall.bat` as administrator
 (opens TCP 8080/8443 on private/domain networks, and 1883 for the IoT Lab's MQTT broker, which real devices on the
-LAN may use; `--mqtt-port 0` leaves the broker off).
+LAN may use; `--mqtt-port 0` leaves the broker off). To try the labs on one PC only, start the server with
+`--host 127.0.0.1`: the labs and the broker then answer on that PC alone.
 
 **Run at boot (Windows):** Task Scheduler → *Create task* → trigger *At startup* → action
 `start-server.bat` (start in the project folder).
