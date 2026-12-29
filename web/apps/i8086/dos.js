@@ -546,13 +546,13 @@ export class DosView {
     el.querySelector("#dosRestart").onclick = () => this.start();
     el.querySelector("#dosBoards").onclick = () => { const b = el.querySelector("#dosBench"); b.hidden = !b.hidden; if (!b.hidden) this.lab.views.bench.update(true); };
     el.querySelector("#dosFiles").onclick = () => this.files();
-    el.querySelector("#dosMasm").onclick = () => this.type(`ML ${this.base()}\r`);
-    el.querySelector("#dosRunProg").onclick = () => this.type(`${this.base()}\r`);
+    el.querySelector("#dosMasm").onclick = () => this.type(`ML ${this.base()}\n`);
+    el.querySelector("#dosRunProg").onclick = () => this.type(`${this.base()}\n`);
     el.querySelector("#dosTrace").onclick = async () => {
       await this.lab.setMode("sim");
       if (this.lab.load()) { this.lab.showView("inside"); toast("The same program, in the simulator: Step (F8) runs one instruction."); }
     };
-    el.querySelector("#dosDebug").onclick = () => this.type(`DEBUG ${this.base()}.${this.kindOf() === "C" ? "COM" : "EXE"}\r`);
+    el.querySelector("#dosDebug").onclick = () => this.type(`DEBUG ${this.base()}.${this.kindOf() === "C" ? "COM" : "EXE"}\n`);
   }
 
   base() { const t = this.lab.tabs.active; return t ? t.name.replace(/\.[^.]*$/, "").toUpperCase() : "PROG"; }
@@ -561,7 +561,8 @@ export class DosView {
     if (!t) return "E";
     try { return assemble(t.model.getValue()).kind === "com" ? "C" : "E"; } catch { return "E"; }
   }
-  /** Types text into DOS: a few keys at a time, as the BIOS keeps only 15 that DOS has not read yet. */
+  /** Types text into DOS: a few keys at a time, as the BIOS keeps only 15 that DOS has not read yet. "\n" is Enter: v86
+   *  has no key for "\r". */
   type(text) {
     if (!this.emu) return;
     this.screen.focus();
@@ -607,7 +608,7 @@ export class DosView {
         got[f] = new Uint8Array(await r.arrayBuffer());
       }
     } catch (e) {
-      help.innerHTML = `The DOS machine's files are not on this server (${esc(e.message)} is missing). On a lab server, the administrator runs <code>python tools/setup.py --only dos8086</code> once. (The online demo has the simulator and the trainer kit; the DOS machine is in the full version.)`;
+      help.innerHTML = `The DOS machine's files are not on this server (${esc(e.message)} is missing). On a lab server, the administrator runs <code>python tools/setup.py --only dos8086</code> once.`;
       return;
     }
     const kernel = got["KERNEL.SYS"].slice();
