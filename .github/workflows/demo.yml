@@ -9,8 +9,7 @@ on:
   pull_request:
     paths:
       - "web/**"
-      - "tools/setup.py"
-      - "tools/make_demo.py"
+      - "tools/**"
       - ".github/workflows/demo.yml"
   workflow_dispatch:
 
@@ -38,7 +37,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .downloads
-          key: runtimes-${{ hashFiles('tools/setup.py') }}
+          key: runtimes-${{ hashFiles('tools/setup.py', 'tools/make_oslab.py', 'tools/make_linuxlab.py') }}
           restore-keys: runtimes-
 
       - name: Find the site's address

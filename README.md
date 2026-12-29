@@ -38,12 +38,14 @@ then sent to the server for the teacher.
 ## Online demo
 
 **[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has the labs
-that work without a lab server: C, C++, Java (basic mode), Python, SQL, MongoDB, Lex & Yacc, the
-Compiler Design Tools, the Network Simulator, the Packet Analyzer, the SPICE Simulator, the 8086
-Microprocessor Lab (its simulator and trainer kit) and the IoT Lab (its cloud then lives in the browser). Jupyter,
-Office, draw.io, the circuit simulator, the OS, Linux and System Software Labs, the 8086 Lab's DOS machine, full Java 21 and exam mode are left out: exam mode needs the
-lab server, full Java 21 needs a secure (cross-origin isolated) site, and the rest would push the demo
-past GitHub Pages' 1 GB limit. Their cards on the demo's home page say so.
+that work without a lab server, which is nearly all of them: C, C++, Java (basic mode), Python, Jupyter,
+SQL, MongoDB, the OS Lab, the Linux Lab, the System Software Lab, Lex & Yacc, the Compiler Design
+Tools, the Network Simulator, the Packet Analyzer, the SPICE and circuit simulators, the 8086
+Microprocessor Lab, the IoT Lab (its cloud then lives in the browser) and Office. draw.io, full Java 21
+and exam mode are left out: draw.io would push the demo past GitHub Pages' 1 GB limit, full Java 21
+needs a secure (cross-origin isolated) site, and exam mode needs the lab server. To stay under the
+limit, the demo's Python also leaves out some big packages for other fields (maps, genetics, astronomy
+…: `BIG_PACKAGES` in `tools/make_demo.py`), and the Linux machines' files are stored compressed.
 
 The [Online demo workflow](.github/workflows/demo.yml) builds the demo with `tools/make_demo.py` and
 publishes it after every change to `main`. It needs GitHub Pages switched on once:
@@ -54,7 +56,8 @@ python tools/make_demo.py --setup --base /foct-virtual-labs/ --out _site
 ```
 
 `--setup` downloads the runtimes the demo needs, and `--base` is the path the site is published at.
-`web/` itself is not changed.
+`web/` itself is not changed. The build compresses with the `zstd` program (`sudo apt install zstd` on
+Linux) or, on Windows 11, with Windows' own `tar`.
 
 ## Why it is light on the server
 
