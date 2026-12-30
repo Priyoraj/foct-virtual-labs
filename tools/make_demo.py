@@ -4,22 +4,25 @@ server, ready for a static web host such as GitHub Pages.
 
     python tools/make_demo.py --setup --base /foct-virtual-labs/ --out _site
 
---setup first runs tools/setup.py for the runtimes the demo needs (about 1.1 GB of downloads,
+--setup first runs tools/setup.py for the runtimes the demo needs (about 1.2 GB of downloads,
 cached in ./.downloads). --base is the path the site is published at: the labs ask the server
 for "/apps/...", "/runtimes/..." and so on, so the copy gets that prefix.
 
-Left out: draw.io (to stay under GitHub Pages' 1 GB), full Java 21 (it needs a cross-origin
-isolated site, so Java runs in basic mode) and exam mode (it needs the lab server). Links to
-them lead to a page that says so. Two parts are made smaller:
+Exam mode is left out: it needs the lab server. Full Java 21 needs a cross-origin isolated page,
+which tools/demo/isolate.js sees to. Four parts are made smaller, to stay under GitHub Pages' 1 GB:
 - the files of the Linux machines (OS, System Software and Linux Labs) are stored as zstd, well
   under half their size; the emulator, v86, unpacks them itself;
-- Python comes without its packages' test suites and without BIG_PACKAGES.
+- the biggest files of the C compiler and of Java are stored as gzip (PACKED), and the browser
+  unpacks them;
+- Python comes without its packages' test suites and without BIG_PACKAGES;
+- draw.io comes without its source code, which it does not use.
 
 The lab itself (./web) is not changed. Besides Python this needs the zstd program (GitHub's
 Ubuntu machines have it) or the tar that comes with Windows 11.
 """
 import argparse
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -36,13 +39,19 @@ REPO = "https://github.com/Priyoraj/foct-virtual-labs"
 LIMIT = 1_000_000_000          # GitHub Pages publishes sites of up to 1 GB
 MARKER = ".foct-demo"          # marks a demo build folder, so --out never deletes anything else
 
-SETUP_STEPS = ["monaco", "clang", "teavm", "pyodide", "pywheels", "jupyterlite", "sql", "mongo", "lexyacc", "viz",
-               "wiregasm", "oslab", "linuxlab", "dos8086", "iot", "spice", "circuit", "office"]
-NEEDED = ["vendor/monaco", "runtimes/clang", "runtimes/teavm", "runtimes/pyodide", "runtimes/pywheels",
-          "runtimes/sql", "runtimes/mongo", "runtimes/lexyacc", "runtimes/viz", "runtimes/wiregasm",
-          "runtimes/oslab", "runtimes/linuxlab", "runtimes/dos", "runtimes/iot", "runtimes/spice",
-          "apps/notebook", "apps/circuit", "apps/office"]
-LEFT_OUT = {"apps/drawio", "runtimes/javabox", "foct-lab-ca.crt"}
+SETUP_STEPS = ["monaco", "clang", "teavm", "javabox", "pyodide", "pywheels", "jupyterlite", "sql", "mongo", "lexyacc",
+               "viz", "wiregasm", "oslab", "linuxlab", "dos8086", "iot", "spice", "circuit", "office", "drawio"]
+# Folders, and for Java a file: its folder is there without the runtime too, with FoCT's own part
+NEEDED = ["vendor/monaco", "runtimes/clang", "runtimes/teavm", "runtimes/javabox/javabox-direct.wasm",
+          "runtimes/pyodide", "runtimes/pywheels", "runtimes/sql", "runtimes/mongo", "runtimes/lexyacc", "runtimes/viz",
+          "runtimes/wiregasm", "runtimes/oslab", "runtimes/linuxlab", "runtimes/dos", "runtimes/iot", "runtimes/spice",
+          "apps/notebook", "apps/circuit", "apps/office", "apps/drawio"]
+DRAWIO = "apps/drawio/"
+LEFT_OUT = {"foct-lab-ca.crt",
+            # draw.io's source code: the app has it all in app.min.js and asks for these only with ?dev=1 ...
+            DRAWIO + "js/diagramly", DRAWIO + "js/grapheditor", DRAWIO + "mxgraph/src", DRAWIO + "mxgraph/mxClient.js",
+            # ... and what shows diagrams in other programs. viewer-static.min.js stays: its service worker wants it
+            DRAWIO + "js/integrate.min.js", DRAWIO + "js/viewer.min.js"}
 LINUX = ["runtimes/oslab/linux", "runtimes/linuxlab/linux"]
 KERNEL = "apps/notebook/extensions/@jupyterlite/pyodide-kernel-extension/static"
 TEXT = {".html", ".js", ".mjs", ".css", ".json"}
@@ -54,9 +63,27 @@ BIG_PACKAGES = {"rasterio", "fiona", "libgdal", "pyproj",                       
                 "coolprop", "traits", "casadi", "sparseqr", "libngspice",                       # engineering
                 "pymupdf", "psycopg-c", "rateslib"}                                             # PDF, PostgreSQL, finance
 
-# Links to apps the demo leaves out, and addresses from the server's root, inside FoCT's own files. In the
-# third-party apps only the addresses setup.py put there count: their own "/index.html" is part of longer ones.
-LEFT_OUT_APP = re.compile(r"""(?<=["'`(])/apps/drawio\b[^"'`)\s]*""")
+# Big files stored as gzip: what loads each of them, and the change there. Visitors download no more than before, for
+# GitHub Pages packs what it sends anyway.
+CLANG, JAVA = "runtimes/clang/", "runtimes/javabox/"
+PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js",
+           'new URL("./llvm.core.wasm", import.meta.url))',
+           'new URL("./llvm.core.wasm.gz", import.meta.url)).then(unpacked)'),
+          (CLANG + "llvm-resources.tar", CLANG + "bundle.js",
+           'new URL("./llvm-resources.tar", import.meta.url))',
+           'new URL("./llvm-resources.tar.gz", import.meta.url)).then(unpacked)'),
+          (JAVA + "javabox-direct.data", JAVA + "javabox-direct.mjs",
+           "await fetch(packageName)", 'await fetch(packageName+".gz").then(unpacked)')]
+UNPACKED = """
+// FoCT Virtual Labs online demo: this file is stored as gzip
+function unpacked(r) {
+  return !r.ok ? r : new Response(r.body.pipeThrough(new DecompressionStream("gzip")),
+    { headers: { "Content-Type": "application/wasm" } });
+}
+"""
+
+# Addresses from the server's root, inside FoCT's own files. In the third-party apps only the addresses setup.py put
+# there count: their own "/index.html" is part of longer ones.
 HREF = re.compile(r'href="(/[^"]*)"')
 ROOTED = re.compile(r"""(?<=["'`(])/(?=(?:assets|apps|runtimes|vendor)(?:/|["'`])|(?:help|index)\.html\b)""")
 LEFTOVER = re.compile(r"""["'`(]/(?:(?:assets|apps|runtimes|vendor)(?:/|["'`])|(?:help|index)\.html\b)|href=["']/["']""")
@@ -180,17 +207,44 @@ def pack_linux(linux):
     log(f"  {linux.parent.name}: {len(packed)} files packed, {before / 2**20:.0f} MB -> {after / 2**20:.0f} MB")
 
 
+def pack_big(out):
+    """The files of PACKED as gzip, and their loaders changed to match."""
+    def pack(name):
+        plain = out / name
+        data = plain.read_bytes()
+        small = gzip.compress(data, 9, mtime=0)
+        plain.with_name(plain.name + ".gz").write_bytes(small)
+        plain.unlink()
+        return len(data), len(small)
+    with ThreadPoolExecutor(len(PACKED)) as pool:
+        sizes = list(pool.map(pack, [name for name, *_ in PACKED]))
+    for loader in dict.fromkeys(by for _, by, *_ in PACKED):
+        text, saved = (out / loader).read_bytes().decode("utf-8"), 0
+        for (name, by, old, new), (before, after) in zip(PACKED, sizes):
+            if by == loader:
+                if text.count(old) != 1:
+                    fail(f"{loader}: did not find once what loads {name}")
+                text, saved = text.replace(old, new), saved + before - after
+        if loader.startswith(CLANG):                    # it counts the bytes that arrive, to show its progress
+            text, n = re.subn(r"\bvar totalSize = (\d+);", lambda m: f"var totalSize = {int(m[1]) - saved};", text)
+            if n != 1:
+                fail(f"{loader}: did not find the size of all its files once")
+        (out / loader).write_bytes((text + UNPACKED).encode("utf-8"))
+    before, after = (sum(s) / 2**20 for s in zip(*sizes))
+    log(f"  C compiler and Java: {len(PACKED)} files packed, {before:.0f} MB -> {after:.0f} MB")
+
+
 def own_files(out):
-    """FoCT's own pages and scripts, and those of the third-party apps; runtimes live under runtimes/ and vendor/."""
+    """FoCT's own pages and scripts, and those of the third-party apps. Not the runtimes, under runtimes/ and vendor/,
+    and not draw.io, which has relative addresses only."""
     for p in sorted(out.rglob("*")):
         rel = p.relative_to(out).as_posix()
-        if p.is_file() and p.suffix in TEXT and not rel.startswith(("runtimes/", "vendor/")):
+        if p.is_file() and p.suffix in TEXT and not rel.startswith(("runtimes/", "vendor/", DRAWIO)):
             yield p
 
 
 def rewrite(text, base, repo, third_party=False):
     pages = server_pages(repo)
-    text = LEFT_OUT_APP.sub(base + "not-in-demo.html", text)
 
     def href(m):
         target = m.group(1)
@@ -203,39 +257,63 @@ def rewrite(text, base, repo, third_party=False):
 
 def patch_notebook(out, base):
     """The hints setup.py adds to the notebook's kernel (KERNEL_HINTS) are base64 there, so rewrite() cannot see the
-    address they use."""
-    found = 0
+    address they use. And Jupyter clears away old service workers, all that the site has: now only those of its own
+    pages, not isolate.js."""
+    found = cleared = 0
 
     def recode(m):
         nonlocal found
         code, n = ROOTED.subn(base, base64.b64decode(m.group(1)).decode("utf-8"))
         found += n
         return "b64decode('" + base64.b64encode(code.encode("utf-8")).decode("ascii") + "')"
-    for p in (out / KERNEL).glob("*.js"):
+    for p in [*(out / KERNEL).glob("*.js"), *(out / "apps" / "notebook" / "build").glob("*.js")]:
         text = p.read_bytes().decode("utf-8")
-        p.write_bytes(re.sub(r"b64decode\('([A-Za-z0-9+/=]{200,})'\)", recode, text).encode("utf-8"))
+        new = re.sub(r"b64decode\('([A-Za-z0-9+/=]{200,})'\)", recode, text)
+        new, n = re.subn(r"\b(\w+)\.map\((\w+)=>\2\.unregister\(\)\)",
+                         r"\1.filter(\2=>location.href.startsWith(\2.scope)).map(\2=>\2.unregister())", new)
+        cleared += n
+        if new != text:
+            p.write_bytes(new.encode("utf-8"))
     if not found:
         fail("the notebook kernel's hints were not found in " + KERNEL)
+    if not cleared:
+        fail("apps/notebook: did not find where Jupyter clears away service workers")
 
 
-# Questions that only a lab server answers. In the demo each would be a "404" in the browser's error list, and then the
-# labs go on as if there was no such server: they now do that at once.
-SERVER_QUESTIONS = {
-    "assets/js/foct.js": ("""export async function teacherExamples(lab) {
+# What is different in the demo, by file: what is there once, and what takes its place.
+CHANGES = {
+    # Questions that only a lab server answers. In the demo each would be a "404" in the browser's error list, and then
+    # the labs go on as if there was no such server: they now do that at once.
+    "assets/js/foct.js": [("""export async function teacherExamples(lab) {
   if (examOn()) return [];
 """, """export async function teacherExamples(lab) {
   return [];          // the online demo has no lab server
 """),
-    "apps/iot/cloud.js": ("""          const r = await fetch(BASE + "/status", { cache: "no-store" });
+                         # "Clear lab data" keeps isolate.js: it has no data, and open code labs need it
+                         ("    for (const r of regs || []) await r.unregister();\n",
+                          "    for (const r of regs || []) {\n"
+                          "      if (!r.active?.scriptURL.endsWith('/isolate.js')) await r.unregister();\n"
+                          "    }\n")],
+    "apps/iot/cloud.js": [("""          const r = await fetch(BASE + "/status", { cache: "no-store" });
           this.info = r.ok ? await r.json() : null;
           this.mode = r.ok && this.info && this.info.ok ? "server" : "local";
 """, """          this.mode = "local";          // the online demo has no lab server
-"""),
+""")],
+    # Full Java 21 (isolate.js)
+    "apps/code/index.html": [('<meta charset="utf-8">\n',
+                              '<meta charset="utf-8">\n<script src="../../isolate.js"></script>\n')],
+    "apps/code/ide.js": [("<b>Basic Java mode</b> (plain HTTP): ", "<b>Basic Java mode</b>: "),
+                         ("Open the lab in secure mode (HTTPS) for full Java 21.",
+                          "Full Java 21 needs a computer with an up-to-date browser.")],
+    "apps/code/runners/java-run-worker.js": [("Open the lab over HTTPS (secure mode) to use the full Java 21 runtime.",
+                                              "Full Java 21, on a computer with an up-to-date browser, can.")],
+    "apps/code/runners/java-worker.js": [("open the lab over HTTPS (Help > Secure mode).",
+                                          "it needs a computer with an up-to-date browser.")],
 }
 
 
 def patch_home(page, base, repo):
-    """Demo notice, and the cards of left-out labs marked as such."""
+    """The start page: says that this is the demo, and which Java it runs."""
     def sub(old, new):
         nonlocal page
         if page.count(old) != 1:
@@ -249,12 +327,13 @@ def patch_home(page, base, repo):
         "</style>")
     sub("</header>\n",
         "</header>\n\n"
-        '<div class="demo-note"><div class="wrap"><strong>Online demo.</strong> The labs below run right'
-        " here in your browser. draw.io, full Java 21 and exam mode are only in the full version, which runs on a"
-        " lab server."
+        '<div class="demo-note"><div class="wrap"><strong>Online demo.</strong> All the labs below run right'
+        " here in your browser. Only exam mode is missing: it needs the full version, which runs on a lab server."
         f' <a href="{repo}">Source code and set-up guide</a></div></div>\n')
+    sub('<meta charset="utf-8">\n', '<meta charset="utf-8">\n<script src="isolate.js"></script>\n')
+    sub("if (cap.isolated) { text =", "if (cap.isolated || window.foctFullJava) { text =")
     sub("Over plain HTTP Java runs in basic mode. Use secure mode (HTTPS) for the full Java 21 runtime.",
-        "The online demo runs Java in basic mode. The full version adds the complete Java 21 runtime.")
+        "Full Java 21 needs a computer with an up-to-date browser. Here Java runs in basic mode.")
     page, n = re.subn(r"\n[^\n]*>Works without internet</span>", "", page)      # true of a lab server, not of a website
     if n != 1:
         fail(f"index.html: expected one 'Works without internet', found {n}")
@@ -264,68 +343,7 @@ def patch_home(page, base, repo):
     if n != 1:
         fail(f"index.html: expected one /__status check, found {n}")
 
-    lines = page.split("\n")
-    left_out_card, marked = False, 0
-    for i, line in enumerate(lines):
-        if '<div class="card">' in line:
-            left_out_card = False
-        if 'class="stretch"' in line and f'href="{base}not-in-demo.html"' in line:
-            left_out_card = True
-        if left_out_card and '<div class="foot">' in line:
-            line = re.sub(r'<div class="links">.*?</div>', "", line)
-            line, n = re.subn(r'<span class="chip" data-need="[a-z]+">Ready</span>',
-                              '<span class="chip">Full version only</span>', line)
-            if n != 1:
-                fail(f"index.html line {i + 1}: no Ready chip in a left-out lab's card")
-            lines[i] = line
-            left_out_card = False
-            marked += 1
-    if marked != 1:
-        fail(f"index.html: expected 1 left-out lab (draw.io), found {marked}")
-    return "\n".join(lines)
-
-
-def not_in_demo_page(base, repo):
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Not in the online demo &middot; FoCT Virtual Labs</title>
-<link rel="icon" type="image/png" sizes="32x32" href="{base}assets/brand/favicon-32.png">
-<link rel="stylesheet" href="{base}assets/css/foct.css">
-<script type="module" src="{base}assets/js/foct.js"></script>
-<style>
-  body {{ background: var(--bg); }}
-  main {{ max-width: 720px; margin: 48px auto; padding: 0 20px; }}
-  h1 {{ font-size: 1.7rem; margin: 0 0 12px; }}
-  p {{ font-size: 1.05rem; }}
-  .actions {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }}
-</style>
-</head>
-<body>
-<header class="foct-bar">
-  <a class="foct-home" href="{base}" title="Back to FoCT Virtual Labs">
-    <img src="{base}assets/brand/adtu-seal.png" alt="ADtU seal">
-    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
-  </a>
-  <span class="foct-crumb">/</span>
-  <span class="foct-app-title">Online demo</span>
-</header>
-<main>
-  <h1>This is not in the online demo</h1>
-  <p>draw.io, full Java 21 and exam mode are part of FoCT Virtual Labs, but not of this online demo: draw.io would make
-  the demo too large to host, full Java 21 needs a secure mode that this host does not offer, and exam mode needs the
-  lab server.</p>
-  <p>The full version runs on one ordinary PC in a college lab. The set-up guide explains how.</p>
-  <div class="actions">
-    <a class="btn btn-primary" href="{base}">Back to the labs</a>
-    <a class="btn" href="{repo}#install-and-start">Set-up guide</a>
-  </div>
-</main>
-</body>
-</html>
-"""
+    return page
 
 
 def size_report(out):
@@ -352,7 +370,7 @@ def main():
 
     if args.setup:
         subprocess.check_call([sys.executable, str(ROOT / "tools" / "setup.py"), "--only", ",".join(SETUP_STEPS)])
-    missing = [d for d in NEEDED if not (WEB / d).is_dir()]
+    missing = [d for d in NEEDED if not (WEB / d).exists()]
     if missing:
         fail("not installed: " + ", ".join(missing) + ". Run this again with --setup.")
 
@@ -362,6 +380,7 @@ def main():
     packages = trim_python(out)
     for linux in LINUX:
         pack_linux(out / linux)
+    pack_big(out)
     n = 0
     for p in own_files(out):
         rel = p.relative_to(out).as_posix()
@@ -371,11 +390,10 @@ def main():
         new = rewrite(text, base, repo, rel.startswith(THIRD_PARTY))
         if rel == "index.html":
             new = patch_home(new, base, repo)
-        if rel in SERVER_QUESTIONS:
-            old, answer = SERVER_QUESTIONS[rel]
+        for old, other in CHANGES.get(rel, []):
             if new.count(old) != 1:
-                fail(f"{rel}: the question to the lab server was not found")
-            new = new.replace(old, answer)
+                fail(f"{rel}: expected {old[:70]!r} once, found it {new.count(old)} times")
+            new = new.replace(old, other)
         if rel in ("index.html", "help.html"):
             if new.count("350+ packages") != 1:
                 fail(f"{rel}: expected '350+ packages' once")
@@ -384,7 +402,7 @@ def main():
             p.write_bytes(new.encode("utf-8"))
             n += 1
     patch_notebook(out, base)
-    (out / "not-in-demo.html").write_text(not_in_demo_page(base, repo), encoding="utf-8")
+    shutil.copy2(ROOT / "tools" / "demo" / "isolate.js", out)
     log(f"  {n} pages and scripts point to {base}")
 
     if base != "/":

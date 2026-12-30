@@ -37,7 +37,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .downloads
-          key: runtimes-${{ hashFiles('tools/setup.py', 'tools/make_oslab.py', 'tools/make_linuxlab.py') }}
+          key: runtimes-${{ hashFiles('tools/setup.py', 'tools/make_oslab.py', 'tools/make_linuxlab.py', 'tools/make_demo.py') }}
           restore-keys: runtimes-
 
       - name: Find the site's address

@@ -10,7 +10,7 @@ Students open one address on the lab network and get these labs, which the home 
 |---|---|---|
 | **C** | ✅ Full | Clang 22 compiled to WebAssembly, runs in the student's browser. Live keyboard input, files, `math.h`, `time.h`. Turbo-C habits (`void main()`, `conio.h`, `getch`, `clrscr`, `gets`, `strrev`, `stricmp`, `itoa`, `system("cls")`, `dos.h`) are supported. |
 | **C++** | ✅ Full | Clang 22 + libc++ (C++11–C++23, STL, `bits/stdc++.h`), exceptions via WebAssembly exception handling (wasi-sdk 34 libraries); uncaught exceptions print the usual `terminate called after throwing …`. A precompiled-header cache makes repeat runs take about 1 s. No threads. |
-| **Java** | ✅ Full in secure mode, basic over HTTP | Over HTTPS: the real **OpenJDK 21** compiled to WebAssembly ([JavaBox](https://github.com/bmarti44/javabox)), exact Java behaviour. Over plain HTTP: javac + TeaVM (7 MB, offline); console programs with `Scanner`, `printf`, exceptions, collections and threads work, but not files or thread pools. No Swing/AWT/JDBC either way. |
+| **Java** | ✅ Full in secure mode, basic over HTTP | Over HTTPS: the real **OpenJDK 21** compiled to WebAssembly ([JavaBox](https://github.com/bmarti44/javabox)), exact Java behaviour, except that a browser allows only about 1,000 calls inside each other (recursion). Over plain HTTP: javac + TeaVM (7 MB, offline); console programs with `Scanner`, `printf`, exceptions, collections and threads work, but not files or thread pools. No Swing/AWT/JDBC either way. |
 | **Python (plain IDE)** | ✅ Full | Pyodide 314 (Python 3.14.2) with 356 packages: NumPy, pandas, Matplotlib (plots shown inline), SciPy, scikit-learn, statsmodels, SymPy, NetworkX, OpenCV, Pillow, NLTK, polars, duckdb … Extra pure-Python packages (seaborn, openpyxl, plotly, tabulate, XlsxWriter, prettytable, ipywidgets) are bundled and install on first import, and teachers can [add more while the labs run](#adding-python-packages-while-the-labs-run). Not possible in a browser: TensorFlow, PyTorch, tkinter/turtle. There is no pip: a `pip install` line, a missing module or `os.system` gets a plain hint under the error (which packages are already here and their `import` names). |
 | **Python (Jupyter)** | ✅ Full | JupyterLite 0.8 (JupyterLab + classic Notebook) with the same offline Pyodide; the lab's extra packages install by themselves when a cell imports them, `%pip install seaborn …` works offline, `!pip install` (as in Colab) works the same, and other packages come from PyPI when the PC is online. Other `!` shell commands and missing modules get a hint. |
 | **SQL** | ✅ Full (light) | *SQL Lab*: SQLite 3.54 ([sql.js](https://github.com/sql-js/sql.js), 0.75 MB) and real PostgreSQL 18 ([PGlite](https://pglite.dev), about 5 MB compressed) in the browser. Joins, views, transactions, triggers, PL/pgSQL functions and procedures; MySQL-style `SHOW TABLES`/`DESC`/`USE`; sample company (EMP/DEPT), university and library databases; scripts saved as `.sql`, whole databases as `.sqlite`/`.pgdata.tar.gz`. |
@@ -37,15 +37,21 @@ then sent to the server for the teacher.
 
 ## Online demo
 
-**[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has the labs
-that work without a lab server, which is nearly all of them: C, C++, Java (basic mode), Python, Jupyter,
-SQL, MongoDB, the OS Lab, the Linux Lab, the System Software Lab, Lex & Yacc, the Compiler Design
-Tools, the Network Simulator, the Packet Analyzer, the SPICE and circuit simulators, the 8086
-Microprocessor Lab, the IoT Lab (its cloud then lives in the browser) and Office. draw.io, full Java 21
-and exam mode are left out: draw.io would push the demo past GitHub Pages' 1 GB limit, full Java 21
-needs a secure (cross-origin isolated) site, and exam mode needs the lab server. To stay under the
-limit, the demo's Python also leaves out some big packages for other fields (maps, genetics, astronomy
-…: `BIG_PACKAGES` in `tools/make_demo.py`), and the Linux machines' files are stored compressed.
+**[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has all the
+labs: C, C++, Java, Python, Jupyter, SQL, MongoDB, the OS Lab, the Linux Lab, the System Software Lab,
+Lex & Yacc, the Compiler Design Tools, the Network Simulator, the Packet Analyzer, the SPICE and circuit
+simulators, the 8086 Microprocessor Lab, the IoT Lab (its cloud then lives in the browser), Office and
+draw.io. Only exam mode is left out: it needs the lab server.
+
+* **Full Java 21** needs a cross-origin isolated page, which GitHub Pages does not offer. In the demo a
+  small service worker (`tools/demo/isolate.js`) sees to that. Phones, tablets and browsers without
+  service workers run Java in basic mode.
+* **Size:** GitHub Pages publishes at most 1 GB. The Linux machines' files and the biggest files of the
+  C compiler and of Java are stored compressed, draw.io comes without its source code, and Python leaves
+  out some big packages for other fields (maps, genetics, astronomy …: `BIG_PACKAGES` in
+  `tools/make_demo.py`).
+* **Traffic:** GitHub Pages is meant for up to 100 GB a month, and the first start of full Java, for
+  example, is a download of about 50 MB. For daily classes, set up a lab server.
 
 The [Online demo workflow](.github/workflows/demo.yml) builds the demo with `tools/make_demo.py` and
 publishes it after every change to `main`. It needs GitHub Pages switched on once:
@@ -723,7 +729,8 @@ tools/make_captures.py     makes the Packet Analyzer's example captures
 tools/make_oslab.py        builds the OS Lab's Linux (Alpine packages, checked; v86's 9p format; initramfs)
 tools/make_linuxlab.py     builds the Linux Lab's machine (Red Hat style layout, rpm database and CD; tools/linuxlab/)
 tools/loadtest.py          simulates many PCs opening a lab, or taking an exam, to test a server and its network
-tools/make_demo.py         builds the online demo (the labs that need no server) for GitHub Pages
+tools/make_demo.py         builds the online demo (the labs without exam mode) for GitHub Pages
+tools/demo/isolate.js      in the online demo: what full Java 21 needs and GitHub Pages does not send
 .github/workflows/demo.yml builds and publishes the online demo after every change to main
 tools/jupyterlite/         JupyterLite config and starter notebook
 tools/office/              for the office suite: its start page (start.html, .css, .js), blank files, English texts,
