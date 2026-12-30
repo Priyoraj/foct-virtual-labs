@@ -729,6 +729,21 @@ OFFICE_FONTS = {
 }
 
 
+# The editors write with the fonts of the PC, but list the 219 of the PC they were built on. The list now has the fonts
+# that this PC has, and those that the lab has itself, for PDFs. Chinese fonts are not in __fonts_sort by these names.
+FONT_LIST_JS = r"""window.FOCT_FONTS = (list) => {
+  const c = document.createElement("canvas").getContext("2d");
+  const width = (font) => { c.font = "40px " + font; return c.measureText("mmmmmmmmlli WQ&@ 0123").width; };
+  const here = (name) => ["monospace", "serif"].some((other) => width(`"${name}", ${other}`) !== width(other));
+  return list.filter(({ name }) => window.__fonts_sort.includes(name)
+    && (/^(Arial|Calibri|Cambria|Courier New|Times New Roman)$/.test(name) || here(name)));
+};
+"""
+
+
+SMARTART_SHA256 = "5561c661c80d2a996d4fd3fb49c056f23cb434d1d81632c22aa6372b22561c9f"
+
+
 def office_fonts():
     """Fetch SIL-OFL fonts that stand in for Arial, Times, Courier, Calibri, Cambria."""
     out = {}
@@ -761,20 +776,43 @@ def patch_office(dest):
 
     # 1. The editors were built with Chinese as the default language and its strings bundled in.
     #    An empty translation table keeps the English text that is built into the code.
-    #    The official English table of the same release (7.4.1) is merged over it at start-up.
-    for app in ("documenteditor", "spreadsheeteditor", "presentationeditor"):
+    #    The official English table of the same release (7.4.1) is merged over it at start-up. The build
+    #    also has texts that this release did not know yet (Trace Precedents, date filters, Morph ...);
+    #    en-extra.json has those, without the editor's name where two or three editors share one.
+    extra = json.loads((ROOT / "tools" / "office" / "en-extra.json").read_text(encoding="utf-8"))
+    for app, short in (("documenteditor", "DE"), ("spreadsheeteditor", "SSE"), ("presentationeditor", "PE")):
         main = dest / "web-apps" / "apps" / app / "main"
         en = download(f"https://raw.githubusercontent.com/ONLYOFFICE/web-apps/v7.4.1.36/apps/{app}/main/locale/en.json",
                       f"onlyoffice-7.4.1-{app}-en.json")
         table = json.loads(en.read_text(encoding="utf-8"))
-        (main / "locale-en.js").write_text("window.FOCT_L10N=" + json.dumps(table, ensure_ascii=False) + ";\n",
+        own = dict(re.findall(r'"((?:Common|DE|SSE|PE)\.[\w.]+)":"((?:[^"\\]|\\.)*)"', (main / "app.js").read_text(encoding="utf-8")))
+        table.update({k: v for k, v in extra.items() if k.startswith((short + ".", "Common."))})
+        table.update({k: extra[k.partition(".")[2]] for k in own if k not in table and k.partition(".")[2] in extra})
+        left = [k for k, v in own.items() if k not in table and re.search("[\u3400-\u9fff]", v)]
+        if left:
+            log(f"  {app}: {len(left)} texts have no English yet (tools/office/en-extra.json), such as {left[0]}")
+        (main / "locale-en.js").write_text("window.FOCT_L10N=" + json.dumps(table, ensure_ascii=False) + ";\n" + FONT_LIST_JS,
                                            encoding="utf-8")
         sub(main / "app.js", [
             ('defLang="zh"', 'defLang="en"'),
             ("if(t&&(loadcallback=t),e){for(var i in l10n=e)",
              "if(t&&(loadcallback=t),e){e=Object.assign({},e,window.FOCT_L10N||{});for(var i in l10n=e)"),
+            ("\u6e05\u9664\u5217\u8868</button>", "Clear list</button>"),
+            # File > Feedback only sends a message that no page here receives
+            ("caption:this.btnFeedbackCaption,", "caption:this.btnFeedbackCaption,visible:!1,"),
+            # The list of fonts did not open: the picture with their names is in this build for Chinese only (it has
+            # the English names too, drawn in the fonts themselves). See FONT_LIST_JS for what is in the list.
+            ('(/^(zh|ja|ko)$/i.test(Common.Locale.getCurrentLanguage())?"_ea":"")', '"_ea"'),
+            ("=window.__fonts_sort;i.sort(", "=window.__fonts_sort;i=window.FOCT_FONTS(i),i.sort("),
         ])
-        sub(main / "index.html", [("</head>", '<script src="locale-en.js"></script>\n</head>')])
+        # Insert > Date & Time and the footer of slides offered Chinese dates only. British English writes them as India does.
+        if short != "SSE":
+            sub(main / "app.js", [("this.lang=2052,", "this.lang=2057,"), ("this.cmbLang.setValue(2052)", "this.cmbLang.setValue(2057)"),
+                                  ('?t.get("value"):2052,', '?t.get("value"):2057,')])
+        # index_internal.html: the sheet inside other documents (Insert Spreadsheet, the data of a chart)
+        for page in main.glob("index*.html"):
+            if "reporter" not in page.name:
+                sub(page, [("</head>", '<script src="locale-en.js"></script>\n</head>')])
         # Firefox has no window.chrome: a check for the "360" browser crashed the editors there.
         sub(main / "app.js", [("(chrome.account360?", "(window.chrome&&chrome.account360?")], required=False)
         # This build reports every opened document to 360's server (the editor, file type, load times,
@@ -788,6 +826,35 @@ def patch_office(dest):
             ('t=await crypto.subtle.digest("SHA-1",t)', 't=crypto.subtle?await crypto.subtle.digest("SHA-1",t):t'),
             ("performance.memory.usedJSHeapSize", "(performance.memory||{usedJSHeapSize:0}).usedJSHeapSize"),
         ], required=False)
+    # Download as: this converter was built without RTF and EPUB, and text files are always UTF-8 (tools/office/foct.js),
+    # so no list of encodings, with a Chinese one on top, is needed.
+    sub(dest / "web-apps" / "apps" / "documenteditor" / "main" / "app.js", [
+        ('{name:"RTF",imgCls:"rtf",type:Asc.c_oAscFileType.RTF},', ""),
+        ('{name:"EPUB",imgCls:"epub",type:Asc.c_oAscFileType.EPUB},', ""),
+        ('e==Asc.c_oAscFileType.TXT?Common.NotificationCenter.trigger("download:advanced",'
+         'Asc.c_oAscAdvancedOptionsID.TXT,this.api.asc_getAdvancedOptions(),2,o):this.api.asc_DownloadAs(o)',
+         "this.api.asc_DownloadAs(o)"),
+    ])
+    sub(dest / "web-apps" / "apps" / "presentationeditor" / "main" / "app.js",
+        [('textDownloadAs:"\u53e6\u5b58\u4e3a"', 'textDownloadAs:"Download as"')])
+    # While a formula is typed, the list of functions opens a moment later: by then the next letter may have closed
+    # it already. It came up all the same, "ABS" on top, and Enter put "ABS(" into a finished =SUM(A1:A2).
+    sheet = dest / "web-apps" / "apps" / "spreadsheeteditor" / "main"
+    sub(sheet / "app.js", [
+        ("Common.UI.Menu.Manager.hideAll(),_.delay(function(){c.isVisible()||c.show(),c.scroller&&(c.scroller.update({alwaysVisibleY:!0}),c.scroller.scrollTop(0)),n&&r.cellEditor.focus(),",
+         "Common.UI.Menu.Manager.hideAll(),clearTimeout(r.funcTimer),r.funcTimer=_.delay(function(){c.isVisible()||c.show(),c.scroller&&(c.scroller.update({alwaysVisibleY:!0}),c.scroller.scrollTop(0)),n&&r.cellEditor.focus(),"),
+        ("else this.documentHolder.funcMenu.hide()},onFormulaInfo:",
+         "else clearTimeout(this.funcTimer),this.documentHolder.funcMenu.hide()},onFormulaInfo:"),
+    ])
+    # The currencies to choose from: the Rupee in place of the Yuan.
+    sub(sheet / "app.js", [("{caption:e.txtYuan,value:2052}", '{caption:"\u20b9 Rupee",value:16393}')])
+    # The help of the functions is there in Chinese only. The arguments are the same in every language.
+    lang = sheet / "resources" / "formula-lang"
+    about = json.loads((ROOT / "tools" / "office" / "functions-en.json").read_text(encoding="utf-8"))
+    funcs = json.loads((lang / "zh_desc.json").read_text(encoding="utf-8"))
+    (lang / "en_desc.json").write_text(json.dumps({
+        k: {"a": v["a"] if v["a"].isascii() else "([rows]; [columns]; [min]; [max]; [integer])", "d": about.get(k, "")}
+        for k, v in funcs.items()}), encoding="utf-8")
     sub(dest / "web-apps" / "apps" / "presentationeditor" / "main" / "app.reporter.js",
         [(";chrome.runtime&&chrome.runtime.onMessage?", ";window.chrome&&chrome.runtime&&chrome.runtime.onMessage?")],
         required=False)
@@ -800,6 +867,33 @@ def patch_office(dest):
         sub(js, [('"https://bangong.360.cn/office/fonts/"', '"/apps/office/fonts-fallback/"'),
                  ('.includes("bangong.360.cn")', '.includes("/fonts-fallback/")'),
                  ('"https://bangong.360.cn/office/SmartArts/"', '"/apps/office/sdkjs/common/SmartArts/"')], required=False)
+    # SmartArt: the build has the code for it, but not the drawings. ONLYOFFICE's file for 7.4.1 is also that of the first 7.5.0.
+    art = download("https://raw.githubusercontent.com/ONLYOFFICE/sdkjs/v7.4.1.36/common/SmartArts/SmartArts.bin",
+                   "onlyoffice-7.4.1-SmartArts.bin")
+    if hashlib.sha256(art.read_bytes()).hexdigest() != SMARTART_SHA256:
+        art.unlink()
+        raise RuntimeError("the SmartArt drawings that arrived are not the tested file: run setup again")
+    (dest / "sdkjs" / "common" / "SmartArts").mkdir(exist_ok=True)
+    shutil.copy2(art, dest / "sdkjs" / "common" / "SmartArts" / "SmartArts.bin")
+    # Letters of equations, emoji, and Indian scripts: see tools/office/letters.js.
+    one = re.compile(r"\bString\.fromCharCode\((?=[^(),]*\)|[^(),]*\([^(),]*\)[^(),]*\))")      # calls with one character only
+    letters = (ROOT / "tools" / "office" / "letters.js").read_text(encoding="utf-8")
+    for js in (dest / "sdkjs").glob("*/sdk-all*.js"):
+        s = one.sub("foctChar(", js.read_text(encoding="utf-8"))
+        first = js.name == "sdk-all-min.js"
+        for old, new, times in (
+                [(r"(\w+(?:\.\w+)? ?= ?function ?\((?:\w+, ?){5}(\w+))(\) ?\{\s*\w+(?:\.\w+)?\(\w+, ?\w+\)[;,]\s*\w+(?:\.\w+)?\(\2 ?- ?29(?:, ?0){4}\)[;,]"
+                  r"\s*\w+\.\w+\(\w+\.\w+\(\w+\), ?\w+, ?)1,", r"\1, foct\3foct || 1,", 1)] if first else
+                # words are measured piece by piece, and the first character of a piece draws it
+                [(r"for\(let (\w+)=0;\1<(this\.\$?\w+)\.length;\1\+\+\)\{const (\w+)=\2\[\1\]\.(\w+),(\w+)=foctChar\(\3\),(.{0,140}?),\3\)\}",
+                  r"const foct=foctPieces(\2.map(o=>o.\4));for(let \1=0,foctN;\1<\2.length;\1+=foctN){for(foctN=1;foct[\1+foctN]==='';foctN++);"
+                  r"const \3=\2[\1].\4,\5=foct[\1];(foctN>1||\2[\1].foct)&&(\2[\1].foct=foctN>1?\5:'');const \6,foctN>1?foctCode(\5):\3,foctN)}", 1),
+                 (r"(const \w+=)(foctChar\(this\.\w+\);\s*\w+\.\w+\()", r"\1this.foct||\2", 2),
+                 (r"if\(65535>=(\w+)\)\s*(return this\.\w+\(foctChar\(\1\),)", r"\2", js.parent.name != "cell")]):
+            s, found = re.subn(old, new, s, flags=re.S)
+            if found != times:
+                raise RuntimeError(f"office patch: {found} places instead of {int(times)} in {js.parent.name}/{js.name}: {old[:70]}")
+        js.write_text((letters if first else "") + s, encoding="utf-8")
     for js in (dest / "sdkjs").glob("*/sdk-all.js"):
         s = js.read_text(encoding="utf-8")
         # The editors measure each character with the browser's canvas at a 3686.4 px font size.
@@ -818,20 +912,60 @@ def patch_office(dest):
     # every width was 0, and numbers, being right-aligned, slid out of their cells. It draws them with the browser's
     # canvas, so it now measures with the canvas too. (Fonts that the engine can read are no way out: documents and
     # slides then draw the wrong letters.)
-    sub(dest / "sdkjs" / "cell" / "sdk-all.js", [("da=a.Asc.editor?.sCd;", "da=!1;")])
-    seal = ('t.innerHTML=\'<img src="/assets/brand/adtu-seal.png" alt="FoCT Virtual Labs" '
-            'style="width:34px;height:34px;border-radius:50%;background:#fff">\','
-            't.style.background="none",t.style.cursor="pointer",t.title="Back to FoCT Virtual Labs",'
-            't.onclick=()=>{location.href="/"},i.appendChild(t)')
+    # The same for equations in sheets, which it drew with that engine only. Cells: Indian scripts in pieces, as above.
+    sub(dest / "sdkjs" / "cell" / "sdk-all.js", [
+        ("da=a.Asc.editor?.sCd;", "da=!1;"),
+        ("D4:function(k,r,q){if(!this.zSa){", "D4:function(k,r,q){if(!this.zSa){var c=this.ona?this.mIb:this.gla;this.mWc({hg:{Da:c.dga},"
+         "Qd:1==(c.rja&1),He:2==(c.rja&2),Xb:c.G7});return this.lWc(foctChar(q),k,r);"),
+        ("this.Gk.fillText(foctChar(u),B,E)", "this.Gk.fillText(u,B,E)"),
+        ("for(var P=u.length,C=0;C<P;++C)B=u.charCodeAt?u.charCodeAt(C):u[C],B=160===B?32:B,a.IS_NATIVE_EDITOR?"
+         "(a[\"native\"].PD_FillText(U,E,B),U+=r(this.Cce(b,3,B).width*this.Gla*96/25.4)):(this.zka(B,U,E),U+=this.bDb(foctChar(B)).width);",
+         "for(B of foctPieces(Array.from(u,x=>x===160||x===\"\\xa0\"?32:x.charCodeAt?x.codePointAt(0):x)))B&&(this.zka(B,U,E),U+=this.bDb(B).width);"),
+        ("const K=a.NATIVE_EDITOR_ENJINE!==b,da=!1;var wa=this.Rx.length;", "const K=a.NATIVE_EDITOR_ENJINE!==b,da=!1,foct=foctPieces(aa);var wa=this.Rx.length;"),
+        ("ia=K||da?q.Cce(null,0,Oa):q.bDb(foctChar(Oa));", "ia=K||da?q.Cce(null,0,Oa):q.bDb(foct[va]);"),
+        ("for(var k=0;k<d.length;k++)this.Dj.D4(f,g,d[k]),", "const foct=foctPieces(d);for(var k=0;k<d.length;k++)foct[k]&&this.Dj.D4(f,g,"
+         "foct[k+1]===''?foctCode(foct[k]):d[k]),"),
+    ])
+    # Asked for a PDF, the sheet sent its workbook, which this converter cannot lay out. Like documents and slides, it now
+    # sends its pages as drawings; it has the code for that and used it in the desktop version only.
+    sub(dest / "sdkjs" / "cell" / "sdk-all-min.js", [
+        ("this.Ea.yih((function(){i.data=l.bH(n.nobase64)}))",
+         "(513===r||521===r?(h=this,this.Ea.tRc((function(){i.data=h.Ea.Xee(h.Ea.amb(o.sO),null,o.sO).Dj.Memory.vGa()})))"
+         ":this.Ea.yih((function(){i.data=l.bH(n.nobase64)})))")])
+    # The lab's fonts cannot be read here (see above), so the drawings for a PDF asked for Arial in place of most fonts.
+    # The converter can read them: it now gets the fonts by their own names.
+    for ed, picker in (("word", "this.hHb.RVc(AscCommon.lA.EG),"), ("slide", "this.EMb.v3c(AscCommon.rA.Sx),"),
+                       ("cell", "a.IS_NATIVE_EDITOR||this.Dj.u4f(d);")):
+        sub(dest / "sdkjs" / ed / "sdk-all.js", [(picker, "")])
     for js in (dest / "assets").glob("index-*.js"):
+        # The page was blank but for four buttons, and it kept them above an open file, cut in half, with a second scroll
+        # bar. Its start page and its bar are now tools/office/start.html, .css and .js.
+        s = js.read_text(encoding="utf-8")
+        s, n = re.subn(r'const Z=document\.createElement\("input"\);.*?;u3\(\);i1&&',
+                       lambda m: "window.onOpenFile=async i=>{const{removeLoading:t}=$A();try{lA({fileName:i.name,file:i,"
+                       "url:window.URL.createObjectURL(i)}),await WA();const{fileName:a,file:o}=sA();await XA({file:o,fileName:a,"
+                       "isNew:!o})}finally{t()}};i1&&", s, flags=re.S)
+        if n != 1:
+            raise RuntimeError("office patch: the page's own start page was not found in " + js.name)
+        # Opening goes through tools/office/foct.js as well: .doc, .ppt and .csv, old files with macros, clear messages.
+        s, n = re.subn(r"(async convertDocument\(e\)\{).*?\}(?=async convertBinToDocumentAndDownload)",
+                       r'\1return(await import("/apps/office/foct.js")).open(this,e)}', s, flags=re.S)
+        if n != 1:
+            raise RuntimeError("office patch: the opening of files was not found in " + js.name)
+        js.write_text(s, encoding="utf-8")
         sub(js, [
-            ("lang:window.navigator.language", 'lang:"en"'),
-            ('t.textContent="W",i.appendChild(t)', seal),
-            ('r.textContent="Web Office"', 'r.textContent="FoCT Office"'),
-            ('o.textContent="Upload Document to view"', 'o.textContent="Open a file"'),
-            ('n.textContent="New Word"', 'n.textContent="New document"'),
-            ('s.textContent="New Excel"', 's.textContent="New spreadsheet"'),
-            ('l.textContent="New PowerPoint"', 'l.textContent="New presentation"'),
+            ('r=o1((t==null?void 0:t.type)||"")[0]||i.split(".").pop()||"",a=A3(r);', 'r=i.split(".").pop().toLowerCase();'),
+            ('e.setAttribute("class","w-full h-full fixed top-0 left-0 bg-black/30 flex items-center justify-center z-[5]"),'
+             'e.style.cssText=`\n    backdrop-filter: blur(2px);\n  `,', 'e.setAttribute("class","foct-opening"),'),
+            # "Loading" stayed for good after a file that could not be opened.
+            ('const{removeLoading:e}=$A();lA({fileName:"New_Document"+A,file:void 0}),await V2(),await q2(),await WA();'
+             'const{fileName:i,file:t}=sA();await XA({file:t,fileName:i,isNew:!t}),e()};',
+             'const{removeLoading:e}=$A();try{lA({fileName:"New_Document"+A,file:void 0}),await V2(),await q2(),await WA();'
+             'const{fileName:i,file:t}=sA();await XA({file:t,fileName:i,isNew:!t})}finally{e()}};'),
+            ("events:{onAppReady:", "events:{onDocumentStateChange:e=>window.foctOfficeState(e),onAppReady:"),
+            # Sheets on a PC in India read 05/08/2026 as 5 August, write 12,34,567 and use the Rupee. Before, all were American.
+            ("lang:window.navigator.language", 'lang:"en",region:/^Asia\\/(Kolkata|Calcutta)$/.test(Intl.DateTimeFormat()'
+             '.resolvedOptions().timeZone)?"en-IN":window.navigator.language'),
             ("`文件保存成功：${i}`", "`Saved ${i} on this computer`"),
             ("`文档操作失败：${e.message}`", "`Could not open the document: ${e.message}`"),
             ('"文档操作失败："', '"Could not open the document: "'),
@@ -839,11 +973,29 @@ def patch_office(dest):
             ('"无法加载编辑器组件。请确保已正确安装 OnlyOffice API。"',
              '"The office editor could not be loaded. Please refresh the page."'),
             ('"文档加载完成："', '"Document loaded: "'),
+            # Saving goes through tools/office/foct.js: PDFs with text in them, CSV files that work, printing, a message
+            # when it fails.
+            ("await J2(i.data,r,W2[t.outputformat])}(e=window.editor)==null||e.sendCommand({command:\"asc_onSaveCallback\",data:{err_code:0}})",
+             'A.reply=await(await import("/apps/office/foct.js")).save(cA,i.data,r,W2[t.outputformat],t)}'
+             '(e=window.editor)==null||e.sendCommand({command:"asc_onSaveCallback",data:A.reply||{err_code:0}})'),
+            # Pictures other than PNG were shown, but not there when the file was saved: the converter did not get them.
+            ("qA[`media/${o}`]=m,", "qA[`media/${o}`]=m,cA.initialize().then(x=>x.FS.writeFile(`/working/media/${o}`,a)),"),
             # 2. New files: open our blank templates (Calibri; A4 documents, 16:9 slides) instead of the built-in Chinese ones.
             ("if(e){const n=Z2[`.${r}`];if(!n)throw new Error(`不支持的文件类型：${r}`);o={bin:n}}",
              'if(e){const n=await(await fetch("/apps/office/templates/blank."+r)).blob();o=await K2(new File([n],i))}'),
         ])
-    sub(dest / "index.html", [("<title></title>", "<title>FoCT Office</title>")], required=False)
+    sub(dest / "index.html", [
+        ("<title></title>", "<title>Office &middot; FoCT Virtual Labs</title>"),
+        ('<link href="/apps/office/img/64.png" rel="shortcut icon" />',      # Microsoft's old Office logo
+         '<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">\n'
+         '    <script type="module" src="/apps/office/start.js"></script>'),
+        ("  </head>", '    <link rel="stylesheet" href="/assets/css/foct.css">\n    <style>\n'
+         + (ROOT / "tools" / "office" / "start.css").read_text(encoding="utf-8") + "    </style>\n  </head>"),
+        ("  <body>\n", "  <body>\n" + (ROOT / "tools" / "office" / "start.html").read_text(encoding="utf-8")),
+    ])
+    (dest / "img" / "64.png").unlink()
+    for name in ("foct.js", "start.js"):
+        shutil.copy2(ROOT / "tools" / "office" / name, dest / name)
     (dest / "templates").mkdir(exist_ok=True)
     for f in (ROOT / "tools" / "office").glob("blank.*"):
         shutil.copy2(f, dest / "templates" / f.name)
@@ -851,7 +1003,10 @@ def patch_office(dest):
 
 def setup_office():
     dest = WEB / "apps" / "office"
-    version = "ranuts-document-gh-pages-2025-10-23+openfonts+en3+ff2+notrack2+calibri+a4+cellwidths"
+    own = hashlib.sha1()                             # what tools/office adds is part of the build too
+    for p in sorted((ROOT / "tools" / "office").iterdir()):
+        own.update(p.name.encode() + p.read_bytes().replace(b"\r\n", b"\n"))
+    version = "ranuts-document-gh-pages-2025-10-23+openfonts+en4+ff2+notrack2+calibri+a4+cellwidths+fnlist+save+fontlist+india+letters+media+smartart+start+" + own.hexdigest()[:8]
     if is_done(dest, version):
         return log("  already installed")
     arc = download(OFFICE_ZIP, "ranuts-document-gh-pages.zip")
@@ -869,15 +1024,16 @@ def setup_office():
     files = [f.strip().strip('"').split("\\")[-1].lower() for f in files.split('",')]
     fonts = office_fonts()
     (dest / "fonts").mkdir(exist_ok=True)
-    placed = 0
+    placed = {}
     for idx, fname in enumerate(files):
         repl = OFFICE_FONTS.get(fname)
         if repl and repl in fonts:
             (dest / "fonts" / f"{idx:03d}").write_bytes(fonts[repl])
-            placed += 1
+            placed[f"{idx:03d}"] = repl
+    (dest / "fonts" / "list.json").write_text(json.dumps(placed), encoding="utf-8")  # for foct.js
     for f in ("symbol.ttf",):
         pass  # symbol/wingdings are not redistributable; editors fall back gracefully
-    log(f"  placed {placed} open fonts")
+    log(f"  placed {len(placed)} open fonts")
     mark_done(dest, version)
 
 

@@ -1,0 +1,81 @@
+/* FoCT Virtual Labs - the start page of the office suite and the bar on top of it. tools/setup.py puts these styles into
+   the page itself: until a student has signed in to an exam, the server sends the page and nothing else of this folder.
+   The colours, light and dark, the bar and the buttons are those of every lab (/assets/css/foct.css). */
+body { height: auto; min-height: 100%; }
+#app { display: none; }
+.foct-bar { z-index: 3; }                                     /* under the cover that is shown while a file opens */
+.foct-bar .tb { display: none; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+
+/* a file is open: the bar gets lower and offers the next file, the editor has all the rest */
+body.has-doc { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+body.has-doc #start { display: none; }
+body.has-doc #app { display: block; flex: 1; min-height: 0; height: auto; }
+body.has-doc .foct-bar { flex: none; height: 42px; }
+body.has-doc .foct-bar .tb { display: flex; }
+body.has-doc .foct-home img { width: 30px; height: 30px; }
+body.has-doc .foct-home .t2 { display: none; }
+
+.foct-opening {
+  position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 20px; text-align: center; color: #fff; background: rgba(15, 13, 35, .62); backdrop-filter: blur(2px);
+}
+.foct-opening::after { content: "Opening\2026  The first time takes a little longer."; }
+.foct-opening r-loading { --loading-circle-container-div-background: var(--gold); }
+.foct-modal h2 { font-weight: 700; }
+body.waiting { cursor: progress; }
+body.waiting .card { opacity: .6; }
+
+#start .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+#start .hero {
+  color: #fff; border-bottom: 4px solid var(--gold);
+  background:
+    radial-gradient(1200px 400px at 85% -10%, rgba(246, 196, 0, .18), transparent 60%),
+    radial-gradient(900px 500px at -10% 120%, rgba(123, 115, 224, .35), transparent 60%),
+    linear-gradient(135deg, #2a2559 0%, #342e6c 55%, #3d3680 100%);
+}
+#start .hero .wrap {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); align-items: center; gap: 8px 40px;
+  padding-top: 18px; padding-bottom: 18px;
+}
+#start h1 { margin: 0 0 12px; font-size: clamp(1.75rem, 3.3vw, 2.5rem); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; }
+#start h1 em { font-style: normal; color: var(--gold); white-space: nowrap; }
+#start .hero p { margin: 0; font-size: 1.06rem; color: #dcdaf3; }
+#start .hero strong { color: #fff; }
+#start .art { width: 100%; height: auto; }
+#start .art > g { filter: drop-shadow(0 7px 12px rgba(10, 8, 40, .4)); }
+#start .art text { font: 600 13px var(--font); }
+
+#start h2 { margin: 22px 0 12px; font-size: 1.15rem; font-weight: 700; }
+#start .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+#start .card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; text-align: left; cursor: pointer;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); transition: transform .12s ease, box-shadow .12s ease, border-color .12s;
+}
+#start .card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); border-color: var(--border-strong); }
+#start .ico { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; }
+#start .ico svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#start .doc { background: #2b579a; }
+#start .sheet { background: #1e7145; }
+#start .slides { background: #c43e1c; }
+#start .open { background: var(--navy-400); }
+#start .name { margin-top: 2px; font-size: 1.08rem; font-weight: 700; }
+#start .about { flex: 1; color: var(--muted); font-size: .93rem; }
+#start .kind { color: var(--link); font-size: .82rem; font-weight: 600; }
+
+#start .tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 28px; margin: 24px 0 32px; padding: 0; list-style: none; color: var(--muted); font-size: .92rem; }
+#start .tips li { padding-left: 14px; border-left: 3px solid var(--gold); }
+#start .tips b { color: var(--text); }
+
+@media (max-width: 1000px) {
+  #start .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #start .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 8px 24px; }
+}
+@media (max-width: 720px) {
+  #start .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+  #start .art { max-width: 320px; margin: 0 auto; }
+  #start .tips { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  #start .cards { grid-template-columns: minmax(0, 1fr); }
+}
