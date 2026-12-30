@@ -17,6 +17,7 @@ import argparse
 import base64
 import gzip
 import hashlib
+import inspect
 import http.client
 import io
 import json
@@ -901,6 +902,59 @@ def patch_office(dest):
         # half as wide and text was drawn squeezed together. Measuring at half the size and
         # doubling gives exactly the same numbers in Edge and Chrome, and the right ones in Firefox.
         s, n = re.subn(r"\$\{3686\.4\}px(.{0,600}?)Math\.round\(10\*", r"${1843.2}px\1Math.round(20*", s, flags=re.S)
+        # The boxes of single letters, for equations, drop caps and charts: see foctBox in tools/office/letters.js.
+        at = re.search(r"function\(f,g,h\)\{var (\w+)=this\.([\w$]+);if\(\1\.([\w$]+)!=f\|\|\s*\1\.([\w$]+)!=g\|\|\s*\1\.([\w$]+)!=h\)", s)
+        now = ",".join(f"this.{at[2]}.{at[k]}" for k in (3, 4, 5)) if at else ""       # the font, its size and style
+        s, boxes = re.subn(r"var g=(?=this\.[\w$]+\.[\w$]+\(f,!0\);\s*f=25\.4\*g\.[\w$]+/\s*72;\s*return null==g\.[\w$]+\.[\w$]+\?"
+                           r"\{([\w$]+):f,\s*([\w$]+):[^,]+,\s*([\w$]+):[^,]+,\s*([\w$]+):[^,]+,\s*([\w$]+):0,\s*([\w$]+):0\})",
+                           lambda m: f"return foctBox(f,{now},{json.dumps(m.groups())});var g=", s)
+        s, more = re.subn(r"(\w)=this\.[\w$]+\(foctChar\(\1\)\);\s*return\{([\w$]+):25\.4\*\1\.width/\s*72,\s*([\w$]+):25\.4\*\(\1\.actualBoundingBoxAscent-\1\.actual"
+                          r"BoundingBoxDescent\)/72,\s*([\w$]+):25\.4\*\1\.actualBoundingBoxAscent/72\}",
+                          lambda m: f"return foctBox({m[1]},{now},{json.dumps([m[2], m[4], m[3]])})", s)
+        if (boxes, more) != (2, 1) or not at:
+            raise RuntimeError(f"office patch: letter boxes in {js.parent.name}: {boxes} and {more} places instead of 2 and 1")
+        # A font that this PC does not have: one of its kind in its place (foctFont in tools/office/letters.js).
+        s, fonts = re.subn(r"\$\{(\w+(?:\.[\w$]+(?:\(\))?)+)\}, SimSun", r"${foctFont(\1)}", s)
+        if fonts != (6 if js.parent.name == "cell" else 5):
+            raise RuntimeError(f"office patch: {fonts} places in {js.parent.name} where the canvas gets a font")
+        s, listed = re.subn(r"(this\.[\w$]+=function\(t\)\{if\(b!==this\.([\w$]+)\[t\]\)return this\.\2\[t\];var (\w)=new \w+;\3\.[\w$]+=)t;", r"\1foctListed(t);", s)
+        if listed != 1:
+            raise RuntimeError(f"office patch: {listed} places in {js.parent.name} where a font is looked up")
+        # What an editor does not show it must not drop from the file. These two are kept as they are and given back:
+        # - where a gradient starts and ends (gradients from a corner came back as gradients from the middle)
+        # - the 3-D settings of pictures and shapes: perspective, bevel, depth
+        way = re.search(r"this\.[\w$]+=function\(\)\{var (\w)=new AscFormat\.[\w$]+,\s*(\w)=this\.stream,(\w)=\2\.([\w$]+)\+\2\.[\w$]+\(\)\+4;for\(\2\.[\w$]+\(1?\);;\)"
+                        r"\{var (\w)=\2\.([\w$]+)\(\);if\(\5==\w\)break;switch\(\5\)\{case 0:\1\.[\w$]+\(\2\.\6\(\)\)\}\}(?=\2\.([\w$]+)\(\3\);\s*return \1\})", s)
+        out = re.search(r"\w\.path&&\(\w\.[\w$]+\(2\),\w\.([\w$]+)\(\w\),", s)
+        if not way or not out:
+            raise RuntimeError(f"office patch: gradients were not found in {js.parent.name}")
+        path, stream, end, place, _, byte, seek = way.groups()
+        s = s.replace(way[0], f"{way[0]}for({path}.foct=[];{stream}.{place}<{end};){path}.foct.push({stream}.{byte}());")
+
+        def keep(stream, skip, kind):                # foctKeep: tools/office/letters.js
+            return f'foctKeep({stream},"{place}","{byte}","{seek}",()=>{skip},{kind})'
+
+        def give(stream, what):
+            return f"({what}||[]).forEach(o=>{stream}.{out[1]}(o))"
+        for old, new, times in (
+                (r"(case 2:(\w)\.fill\.[\w$]+\(this\.[\w$]+\(\)\);break;case 3:)((\w)\.[\w$]+\(\));break;",
+                 lambda m: f"{m[1]}{{const o={keep(m[4], m[3], 3)};{m[2]}.fill.path&&({m[2]}.fill.path.foctEnd=o);break}}", 1),
+                (r"(\w)\.path&&\(((\w)\.[\w$]+\(2\),\3\.[\w$]+\(\w\),\3\.[\w$]+\(0,\1\.path\.path\),\3\.[\w$]+\(\w\)),(\3\.[\w$]+\(\))\)",
+                 lambda m: f"{m[1]}.path&&({m[2]},{give(m[3], m[1] + '.path.foct')},{m[4]},{give(m[3], m[1] + '.path.foctEnd')})", 1),
+                (r"([\w$]+\.prototype\.[\w$]+=function\(\)\{var (\w)=new [\w$]+;\2\.path=this\.path;)(return \2\})", r"\1\2.foct=this.foct;\2.foctEnd=this.foctEnd;\3", 1),
+                (r"(this\.[\w$]+=function\((\w)\)\{var (\w)=this\.stream,(?:(?!=function).){1,900}?)case 5:(\w)=(\3\.[\w$]+\(\));(\3\.[\w$]+)\(\4\);\s*break;case 6:\4=\5;\6\(\4\);break;",
+                 lambda m: f"{m[1]}case 5:case 6:({m[2]}.foct||=[]).push(...{keep(m[3], f'{m[6]}({m[5]})', m[4])});break;", 2),
+                (r"((\w)\.[\w$]+\(3,\s*(\w)\.[\w$]+,\s*\2\.[\w$]+\);)(\s*\(\3=\3\.[\w$]+\)&&\(\3\.([\w$]+)\?\s*\2\.[\w$]+\(4,\s*\3\.\5,\s*\2\.[\w$]+\):\s*\3\.([\w$]+)&&\s*\2\.[\w$]+\(4,\s*\3\.\6,\s*\2\.[\w$]+\)\))\}",
+                 lambda m: f"{m[1]}const foct={m[3]}.foct;{m[4]};{give(m[2], 'foct')}}}", 1),
+                (r"(\w+\.prototype\.[\w$]+=function\(\)\{var (\w)=new \w+;\2\.[\w$]+\(this\.[\w$]+\);)(this\.([\w$]+)&&\(\2\.[\w$]+\(this\.\4\.[\w$]+\(\)\),\s*\2\.\4\.[\w$]+\(\2\)\);)",
+                 r"\1\2.foct=this.foct;\3", 1)):
+            s, found = re.subn(old, new, s, flags=re.S)
+            if found != times:
+                raise RuntimeError(f"office patch: {found} places instead of {times} in {js.parent.name} for what it does not show: {old[:60]}")
+        if js.parent.name == "word":
+            s, dates = re.subn(r"('TIME \\\\@ \"'\+)(\w+\.[\w$]+\(\))(\+'\"')", r"\1foctPicture(\2)\3", s)
+            if dates != 1:
+                raise RuntimeError(f"office patch: {dates} places instead of 1 where dates are put in")
         # This build turns the theme font Calibri into 等线 (DengXian, the Chinese Office default)
         # and gives its built-in heading styles 等线 too. Windows outside China has no DengXian, so
         # new spreadsheets and slides showed SimSun. Calibri now stays Calibri.
@@ -908,6 +962,24 @@ def patch_office(dest):
         s = s.replace('"\\u7b49\\u7ebf Light"', '"Calibri Light"').replace('"\\u7b49\\u7ebf"', '"Calibri"')
         js.write_text(s, encoding="utf-8")
         log(f"  {js.parent.name}: text measuring fixed for Firefox in {n} places, {deng} DengXian defaults made Calibri")
+    sub(dest / "sdkjs" / "slide" / "sdk-all.js", [
+        # PowerPoint has some 40 transitions, this editor ten: slides with the others came back with a plain fade. They now
+        # keep theirs, unless somebody picks another one here. (foct.js mends how the converter writes the newest ones.)
+        ("A&&(t.ix=1,t.qo=0);", "A&&(t.ix=1,t.qo=0);t.foct={name:A,keys:z,values:v,kind:t.ix,option:t.qo};"),
+        ("if(v=U){r.sg(0,v);", "const foct=v.foct;foct&&foct.kind===v.ix&&foct.option===v.qo&&(U=foct.name,A=foct.keys,Y=foct.values);if(v=U){r.sg(0,v);"),
+        ("x.rwc=function(a){void 0!==a.ix&&null!==a.ix&&(this.ix=a.ix);", "x.rwc=function(a){void 0!==a.ix&&null!==a.ix&&(this.ix=a.ix,this.foct=a.foct);"),
+        ("x.Ma=function(){var a=new Asc.CAscSlideTransition;", "x.Ma=function(){var a=new Asc.CAscSlideTransition;a.foct=this.foct;"),
+        # The space between paragraphs in percent of a line, as every presentation of PowerPoint 2007 and 2010 has it (20 %
+        # before each point): it was read, but neither shown nor saved, so the points moved together here and in the file.
+        ("p.bc.dh=.00352777778*t}}break;", "p.bc.dh=.00352777778*t,p.bc.iZ=0}}break;"),
+        ("p.bc.Vj=.00352777778*t}}break;", "p.bc.Vj=.00352777778*t,p.bc.nZ=0}}break;"),
+        ("K=D.dh/.00352777778>>0,0>K&&(K=0),158400<K&&(K=158400),r.En(1,K)", "D.iZ&&!D.dh?r.En(0,D.iZ):(K=D.dh/.00352777778>>0,0>K&&(K=0),158400<K&&(K=158400),r.En(1,K))"),
+        ("K=D.Vj/.00352777778>>0,0>K&&(K=0),158400<K&&(K=158400),r.En(1,K)", "D.nZ&&!D.Vj?r.En(0,D.nZ):(K=D.Vj/.00352777778>>0,0>K&&(K=0),158400<K&&(K=158400),r.En(1,K))"),
+        ("function zP(a,b){", "function foctSpace(a,d){const o=d.tb.bc,own=a.ga.bc||{},before=o.nZ&&!o.Vj&&(void 0===own.Vj||own.nZ),after=o.iZ&&!o.dh&&(void 0===own.dh||own.iZ);"
+         "if(!before&&!after)return;const letters=a.aa.flatMap(x=>x.ga?[x]:x.aa||[]).filter(x=>x.ga&&x.aa&&x.aa.length).map(x=>x.ga.Ab||d.cb.Ab),"
+         "line=1.2*Math.max(...letters.length?letters:[d.cb.Ab])*25.4/72;before&&(o.Vj=line*o.nZ/1E5);after&&(o.dh=line*o.iZ/1E5)}function zP(a,b){"),
+        ("else d=DP(a);e.ga=d;a.Jm||(", "else d=DP(a);e.ga=d;a.Jm||(foctSpace(a,d),"),
+    ])
     # Once its fonts are in, the spreadsheet measures characters with its own font engine, which cannot read them here:
     # every width was 0, and numbers, being right-aligned, slid out of their cells. It draws them with the browser's
     # canvas, so it now measures with the canvas too. (Fonts that the engine can read are no way out: documents and
@@ -925,6 +997,8 @@ def patch_office(dest):
         ("ia=K||da?q.Cce(null,0,Oa):q.bDb(foctChar(Oa));", "ia=K||da?q.Cce(null,0,Oa):q.bDb(foct[va]);"),
         ("for(var k=0;k<d.length;k++)this.Dj.D4(f,g,d[k]),", "const foct=foctPieces(d);for(var k=0;k<d.length;k++)foct[k]&&this.Dj.D4(f,g,"
          "foct[k+1]===''?foctCode(foct[k]):d[k]),"),
+        # In PDFs of sheets that are shrunk to fit the page, headers and footers stood too far to the right.
+        ("Wa=x.Dj;Wa.Cr();Wa.x_(new AscCommon.YC)}", "Wa=x.Dj;Wa.Cr();const o=new AscCommon.YC;o.Nf=o.ag=Ra;Wa.x_(o)}"),
     ])
     # Asked for a PDF, the sheet sent its workbook, which this converter cannot lay out. Like documents and slides, it now
     # sends its pages as drawings; it has the code for that and used it in the desktop version only.
@@ -942,9 +1016,9 @@ def patch_office(dest):
         # bar. Its start page and its bar are now tools/office/start.html, .css and .js.
         s = js.read_text(encoding="utf-8")
         s, n = re.subn(r'const Z=document\.createElement\("input"\);.*?;u3\(\);i1&&',
-                       lambda m: "window.onOpenFile=async i=>{const{removeLoading:t}=$A();try{lA({fileName:i.name,file:i,"
+                       lambda m: "window.onOpenFile=async i=>{const{removeLoading:t}=$A(),was=sA();try{lA({fileName:i.name,file:i,"
                        "url:window.URL.createObjectURL(i)}),await WA();const{fileName:a,file:o}=sA();await XA({file:o,fileName:a,"
-                       "isNew:!o})}finally{t()}};i1&&", s, flags=re.S)
+                       "isNew:!o})}catch(e){lA(was);throw e}finally{t()}};i1&&", s, flags=re.S)      # was: what stays open keeps its name
         if n != 1:
             raise RuntimeError("office patch: the page's own start page was not found in " + js.name)
         # Opening goes through tools/office/foct.js as well: .doc, .ppt and .csv, old files with macros, clear messages.
@@ -1003,10 +1077,10 @@ def patch_office(dest):
 
 def setup_office():
     dest = WEB / "apps" / "office"
-    own = hashlib.sha1()                             # what tools/office adds is part of the build too
+    own = hashlib.sha1(inspect.getsource(patch_office).encode())      # the patches and what tools/office adds are part of the build
     for p in sorted((ROOT / "tools" / "office").iterdir()):
         own.update(p.name.encode() + p.read_bytes().replace(b"\r\n", b"\n"))
-    version = "ranuts-document-gh-pages-2025-10-23+openfonts+en4+ff2+notrack2+calibri+a4+cellwidths+fnlist+save+fontlist+india+letters+media+smartart+start+" + own.hexdigest()[:8]
+    version = "ranuts-document-gh-pages-2025-10-23+openfonts+en4+ff2+notrack2+calibri+a4+cellwidths+fnlist+save+fontlist+india+letters+media+smartart+start+boxes+keep+" + own.hexdigest()[:8]
     if is_done(dest, version):
         return log("  already installed")
     arc = download(OFFICE_ZIP, "ranuts-document-gh-pages.zip")
