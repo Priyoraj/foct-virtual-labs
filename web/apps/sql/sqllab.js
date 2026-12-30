@@ -215,12 +215,15 @@ function wireHead(block) {
   if (s) s.onclick = () => { editor.revealLineInCenter(+s.dataset.line); editor.setPosition({ lineNumber: +s.dataset.line, column: 1 }); editor.focus(); };
 }
 
+/** PostgreSQL's messages: RAISE NOTICE in functions and procedures, "table does not exist, skipping" ... */
+const noticeHtml = (list) => list?.length ? `<div class="notices">${escapeHtml(list.join("\n"))}</div>` : "";
+
 function renderResult(block, st, r, ms) {
   const { verb, object } = describeStmt(st.sql);
   const time = `${Math.max(1, Math.round(ms))} ms`;
   if (r.columns && r.columns.length) {
     const more = r.rowCount > r.rows.length ? ` (showing first ${r.rows.length})` : "";
-    block.innerHTML = `<div class="res-head">${headHtml(st, `<span class="ok">${r.rowCount} row${r.rowCount === 1 ? "" : "s"}${more}</span><span>${time}</span><button class="btn btn-ghost btn-sm csv">CSV</button>`)}</div>`;
+    block.innerHTML = `<div class="res-head">${headHtml(st, `<span class="ok">${r.rowCount} row${r.rowCount === 1 ? "" : "s"}${more}</span><span>${time}</span><button class="btn btn-ghost btn-sm csv">CSV</button>`)}</div>${noticeHtml(r.notices)}`;
     block.appendChild(table(r.columns, r.rows));
     block.querySelector(".csv").onclick = () => downloadBlob("result.csv", new Blob([toCsv(r.columns, r.rows)], { type: "text/csv" }));
   } else {
@@ -232,7 +235,10 @@ function renderResult(block, st, r, ms) {
     else if (verb === "CREATE" || verb === "DROP" || verb === "ALTER") msg = `${verb} ${object || ""} done.`.replace(/\s+/g, " ");
     else if (["BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT", "RELEASE"].includes(verb)) msg = `${verb} done.`;
     else msg = `${verb || "Statement"} done.`;
-    block.innerHTML = `<div class="res-head">${headHtml(st, `<span>${time}</span>`)}</div><div class="res-msg">${escapeHtml(msg)}</div>`;
+    // SQLite takes "id INT AUTO_INCREMENT" for the name of a type: no error, and no numbers
+    const hint = verb === "CREATE" && /\bAUTO_INCREMENT\b/i.test(st.sql) ? friendlyHint("", st.sql) : "";
+    block.innerHTML = `<div class="res-head">${headHtml(st, `<span>${time}</span>`)}</div>${noticeHtml(r.notices)}<div class="res-msg">${escapeHtml(msg)}</div>` +
+      (hint ? `<div class="hint">${hint}</div>` : "");
   }
   wireHead(block);
 }
@@ -243,7 +249,7 @@ function renderError(block, st, e) {
   if (e.position && st.sql) line += st.sql.slice(0, e.position - 1).split("\n").length - 1;
   let msg = String(e.message || e).replace(/^Error:\s*/, "");
   const hint = friendlyHint(msg, st.sql);
-  block.innerHTML = `<div class="res-head">${headHtml(st, "")}</div><div class="res-msg">✖ Line ${line}: ${escapeHtml(msg)}</div>` +
+  block.innerHTML = `<div class="res-head">${headHtml(st, "")}</div>${noticeHtml(e.notices)}<div class="res-msg">✖ Line ${line}: ${escapeHtml(msg)}</div>` +
     (e.detail ? `<div class="hint">${escapeHtml(e.detail)}</div>` : "") +
     (e.hint ? `<div class="hint">Hint: ${escapeHtml(e.hint)}</div>` : "") +
     (hint ? `<div class="hint">${hint}</div>` : "");

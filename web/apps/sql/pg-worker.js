@@ -1,34 +1,43 @@
 // PostgreSQL (PGlite) in a module Web Worker, one statement per "exec" message.
 import { PGlite } from "/runtimes/sql/pglite/index.js";
 
-const MAX_ROWS = 2000;
+const MAX_ROWS = 2000, MAX_NOTICES = 1000;
 let db = null;
 let ready = start(null);
+
+// Dates, times, arrays and JSON are shown as PostgreSQL itself writes them. (As JavaScript dates, a TIMESTAMP moved by
+// the hours between this computer's time zone and Greenwich.)
+let parsers = {};
+const asText = (v) => v;
 
 async function start(dataDir) {
   if (db) { try { await db.close(); } catch {} }
   db = await PGlite.create(dataDir ? { loadDataDir: dataDir } : {});
+  const types = await db.query("SELECT oid FROM pg_type WHERE typcategory = 'A' OR typname IN ('date', 'timestamp', 'timestamptz', 'json', 'jsonb')");
+  parsers = Object.fromEntries(types.rows.map((t) => [t.oid, asText]));
+  // now() in the time of this computer, as with a PostgreSQL installed on it
+  try { await db.query("SELECT set_config('TimeZone', $1, false)", [Intl.DateTimeFormat().resolvedOptions().timeZone]); } catch {}
 }
 
-const DATE = 1082, TIMESTAMP = 1114, TIMESTAMPTZ = 1184;
-
-function cell(v, typeId) {
+function cell(v) {
   if (v === null || v === undefined) return null;
-  if (v instanceof Date) {
-    if (typeId === DATE) return v.toISOString().slice(0, 10);
-    return v.toISOString().replace("T", " ").replace(/\.000Z$|Z$/, "");
-  }
   if (typeof v === "bigint") return v.toString();
   if (v instanceof Uint8Array) return `<BYTEA ${v.length} bytes>`;
   if (typeof v === "object") return JSON.stringify(v);
   return v;
 }
 
+let notices = [];       // what RAISE NOTICE and the server said during the statement
+function onNotice(n) {
+  if (notices.length < MAX_NOTICES) notices.push(`${n.severity || "NOTICE"}:  ${n.message}`);
+}
+
 async function exec(sql) {
-  const r = await db.query(sql, [], { rowMode: "array" });
+  notices = [];
+  const r = await db.query(sql, [], { rowMode: "array", parsers, onNotice });
   const fields = r.fields || [];
-  const rows = (r.rows || []).slice(0, MAX_ROWS).map((row) => row.map((v, i) => cell(v, fields[i]?.dataTypeID)));
-  return { columns: fields.map((f) => f.name), rows, rowCount: (r.rows || []).length, changes: r.affectedRows ?? 0 };
+  const rows = (r.rows || []).slice(0, MAX_ROWS).map((row) => row.map(cell));
+  return { columns: fields.map((f) => f.name), rows, rowCount: (r.rows || []).length, changes: r.affectedRows ?? 0, notices };
 }
 
 async function schema() {
@@ -75,7 +84,7 @@ onmessage = async (e) => {
     const pos = err && err.position ? Number(err.position) : null;
     postMessage({
       id: m.id, ok: false, error: String((err && err.message) || err), position: pos,
-      detail: err?.detail || null, hint: err?.hint || null,
+      detail: err?.detail || null, hint: err?.hint || null, notices: m.type === "exec" ? notices : [],
     });
   }
 };

@@ -243,6 +243,42 @@ function rebuildUnique(st) {
   for (const d of st.docs) indexDoc(st, d);
 }
 
+// ------------------------------------------------------------------ two stages that mingo does not run as MongoDB does
+const builtinOperator = mingo.Context.prototype.getOperator;
+const STAGE_FIXES = {
+  // A value that equals a boundary went into the bucket below it. MongoDB runs $bucket as this $group and $sort.
+  $bucket(docs, spec, options) {
+    const stage = (name) => builtinOperator.call(options.context, "pipeline", name);
+    const b = spec.boundaries;
+    const ordered = Array.isArray(b) && b.length > 1 && b.every((v, i) => !i || typeof v === typeof b[i - 1] && v > b[i - 1]);
+    if (!ordered || "default" in spec && typeof spec.default === typeof b[0] && spec.default >= b[0] && spec.default < b.at(-1)) return stage("$bucket")(docs, spec, options);   // its message
+    const branches = b.slice(0, -1).map((from, i) => ({
+      case: { $and: [{ $gte: [spec.groupBy, { $literal: from }] }, { $lt: [spec.groupBy, { $literal: b[i + 1] }] }] }, then: { $literal: from },
+    }));
+    const _id = { $switch: { branches, ...("default" in spec ? { default: { $literal: spec.default } } : {}) } };
+    return stage("$sort")(stage("$group")(docs, { _id, ...(spec.output || { count: { $sum: 1 } }) }, options), { _id: 1 }, options);
+  },
+  // The fields came in alphabetical order. In MongoDB: those of the document as they stand in it, then the computed ones as written.
+  $project(docs, spec, options) {
+    const project = builtinOperator.call(options.context, "pipeline", "$project");
+    let one;
+    const all = project({ map: (fn) => { one = fn; } }, spec, options);
+    if (!one) return all;
+    const kept = new Set(Object.keys(spec).filter((k) => spec[k] === true || typeof spec[k] === "number").map((k) => k.split(".")[0]));
+    return docs.map((doc) => {
+      const r = one(doc), o = {};
+      if (!isPlain(r)) return r;
+      if ("_id" in r) o._id = r._id;
+      for (const k of Object.keys(doc)) if (kept.has(k) && k in r) o[k] = r[k];
+      for (const k of Object.keys(spec)) { const top = k.split(".")[0]; if (top in r) o[top] = r[top]; }
+      return Object.assign(o, r);
+    });
+  },
+};
+mingo.Context.prototype.getOperator = function (type, name) {
+  return type === "pipeline" && STAGE_FIXES[name] || builtinOperator.call(this, type, name);
+};
+
 const mingoOptions = (dbName) => ({
   collectionResolver: (name) => storeOf(dbName, name)?.docs || [],
   jsonSchemaValidator: (schema) => (doc) => schemaErrors(schema, doc).length === 0,
@@ -714,6 +750,12 @@ function explainFind(c, verbosity) {
   if (verbosity !== "queryPlanner") {
     out.executionStats = { executionSuccess: true, nReturned: results.length, executionTimeMillis: Math.round(performance.now() - t0),
       totalKeysExamined: plan.stage === "IDHACK" ? (results.length ? 1 : 0) : keys, totalDocsExamined: plan.stage === "IDHACK" ? results.length : examined };
+    const stages = (p) => ({
+      stage: p.stage, ...(p.filter ? { filter: p.filter } : {}), nReturned: results.length,
+      ...(p.stage === "IXSCAN" ? { keyPattern: p.keyPattern, indexName: p.indexName, keysExamined: keys } : /COLLSCAN|FETCH|IDHACK/.test(p.stage) ? { docsExamined: out.executionStats.totalDocsExamined } : {}),
+      ...(p.inputStage ? { inputStage: stages(p.inputStage) } : {}),
+    });
+    out.executionStats.executionStages = stages(plan);
   }
   out.command = { find: c._collName, filter: c._filter || {}, ...(c._proj ? { projection: c._proj } : {}), ...(c._sort ? { sort: c._sort } : {}), $db: c._dbName };
   out.ok = 1;
