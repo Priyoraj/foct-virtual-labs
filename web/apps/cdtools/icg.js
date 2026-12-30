@@ -68,9 +68,18 @@ export function parseProgram(text) {
 
 const leafName = (n) => n.id ?? n.num;
 
+/** t1, t2 ...: a new name for an intermediate result each time, never one that the program itself uses. */
+function temporaries(stmts) {
+  const used = new Set();
+  const walk = (n) => { if (n.id !== undefined) used.add(n.id); for (const k of [n.l, n.r, n.e]) if (k) walk(k); };
+  for (const s of stmts) { if (s.target) used.add(s.target); walk(s.e); }
+  let i = 0;
+  return () => { do i++; while (used.has(`t${i}`)); return `t${i}`; };
+}
+
 // ------------------------------------------------------------------ three-address code etc.
 export function generate(stmts) {
-  let temp = 0;
+  const temp = temporaries(stmts);
   const quads = [];   // { op, a1, a2, res }
   const postfix = [];
   const walk = (n, out) => {
@@ -78,13 +87,13 @@ export function generate(stmts) {
     if (n.op === "minus") {
       const a = walk(n.e, out);
       out.push("minus");
-      const t = `t${++temp}`;
+      const t = temp();
       quads.push({ op: "minus", a1: a, a2: "", res: t });
       return t;
     }
     const a = walk(n.l, out), b = walk(n.r, out);
     out.push(n.op);
-    const t = `t${++temp}`;
+    const t = temp();
     quads.push({ op: n.op, a1: a, a2: b, res: t });
     return t;
   };
@@ -153,7 +162,7 @@ export function dag(stmts) {
     const key = (isNum ? "#" : "@") + name;
     if (index.has(key)) return index.get(key);
     const id = nodes.length;
-    nodes.push({ id, leaf: isNum ? String(name) : assigned.has(name) ? `${name}0` : name, num: isNum, kids: [], labels: [] });
+    nodes.push({ id, leaf: isNum ? String(name) : assigned.has(name) ? `${name}0` : name, num: isNum, of: isNum ? null : name, kids: [], labels: [] });
     index.set(key, id);
     return id;
   };
@@ -187,28 +196,39 @@ export function dag(stmts) {
     nodes[id].labels.push(s.target);
     current.set(s.target, id);
   }
-  // optimised code: each interior node once, named by a variable it computes (or a temporary)
-  let temp = 0;
-  const nameOf = new Map();
-  const code = [];
-  const emitNode = (id) => {
-    if (nameOf.has(id)) return nameOf.get(id);
-    const n = nodes[id];
-    if (n.leaf !== undefined) {
-      // b0 (the value b has when the block starts) is simply b in the code
-      const nm = !n.num && n.leaf.endsWith("0") && assigned.has(n.leaf.slice(0, -1)) ? n.leaf.slice(0, -1) : n.leaf;
-      nameOf.set(id, nm);
-      return nm;
-    }
-    const args = n.kids.map(emitNode);
-    const name = n.labels[0] || `t${++temp}`;
-    code.push(n.op === "minus" ? `${name} = minus ${args[0]}` : `${name} = ${args[0]} ${n.op} ${args[1]}`);
-    nameOf.set(id, name);
-    for (const extra of n.labels.slice(1)) code.push(`${extra} = ${name}`);
-    return name;
+  // Optimised code: each interior node once, in the order the nodes were made, named by a variable it computes (or by a
+  // temporary). A variable is not overwritten while the value it had when the block starts (its leaf) is still to be used.
+  const temp = temporaries(stmts);
+  const code = [], nameOf = new Map(), leafOf = new Map();
+  for (const n of nodes) if (n.leaf !== undefined) { nameOf.set(n.id, n.of ?? n.leaf); if (n.of) leafOf.set(n.of, n.id); }
+  const live = new Set();
+  const need = (id) => { if (!live.has(id)) { live.add(id); nodes[id].kids.forEach(need); } };
+  let copies = [];                       // [variable, node]: a final value still to be stored
+  for (const n of nodes) for (const v of n.labels) { need(n.id); if (n.of !== v) copies.push([v, n.id]); }
+  const inner = nodes.filter((n) => n.leaf === undefined && live.has(n.id));
+  const oldNeeded = (v, rest) => {
+    const leaf = leafOf.get(v);
+    return leaf !== undefined && nameOf.get(leaf) === v && (rest.some((n) => n.kids.includes(leaf)) || copies.some(([w, id]) => id === leaf && w !== v));
   };
-  for (const n of nodes) if (n.labels.length) emitNode(n.id);
-  // a variable whose final value is a leaf (x = y): a copy
-  for (const n of nodes) if (n.leaf !== undefined) for (const lb of n.labels) code.push(`${lb} = ${nameOf.get(n.id) ?? n.leaf}`);
+  const store = (c) => { code.push(`${c[0]} = ${nameOf.get(c[1])}`); copies = copies.filter((x) => x !== c); };
+  inner.forEach((n, i) => {
+    const rest = inner.slice(i + 1), args = n.kids.map((k) => nameOf.get(k));
+    const name = n.labels.find((v) => {
+      // a copy  y = a  goes before a new value of a
+      for (const c of copies) if (c[1] === leafOf.get(v) && c[0] !== v && !oldNeeded(c[0], [n, ...rest])) store(c);
+      return !oldNeeded(v, rest);
+    }) ?? temp();
+    code.push(n.op === "minus" ? `${name} = minus ${args[0]}` : `${name} = ${args[0]} ${n.op} ${args[1]}`);
+    nameOf.set(n.id, name);
+    copies = copies.filter(([v, id]) => !(v === name && id === n.id));
+    for (const c of copies) if (c[1] === n.id && !oldNeeded(c[0], rest)) store(c);
+  });
+  while (copies.length) {
+    const c = copies.find(([v]) => !oldNeeded(v, []));
+    if (c) { store(c); continue; }
+    const v = copies[0][0], t = temp();  // a and b change places: one old value goes into a temporary
+    code.push(`${t} = ${v}`);
+    nameOf.set(leafOf.get(v), t);
+  }
   return { nodes, code, notes: [...new Set(notes)] };
 }

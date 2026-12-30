@@ -277,7 +277,8 @@ export function removeLeftRecursion(g, ff) {
   const order = [...g.nts];
   const taken = new Set([...g.nts, ...g.ts]);
   const immediate = (A) => {
-    const alts = rules.get(A);
+    const alts = rules.get(A).filter((r) => r.length !== 1 || r[0] !== A);
+    if (alts.length < rules.get(A).length) { rules.set(A, alts); steps.push(`${A} → ${A} adds nothing to the language, so it is dropped.`); }
     const rec = alts.filter((r) => r[0] === A), rest = alts.filter((r) => r[0] !== A);
     if (!rec.length) return;
     const A2 = freshName(A, taken);
@@ -308,7 +309,10 @@ export function removeLeftRecursion(g, ff) {
       immediate(Ai);
     });
   }
-  return { grammar: fromRules(g.start, order, rules), steps };
+  const grammar = fromRules(g.start, order, rules);
+  const left = leftRecursion(grammar, firstFollow(grammar)).recursive;
+  if (left.length) steps.push(`Still left recursive: ${left.join(", ")}. The method needs a grammar without ε-productions: rewrite the grammar without them first.`);
+  return { grammar, steps };
 }
 
 // ------------------------------------------------------------------ left factoring
