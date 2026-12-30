@@ -149,9 +149,36 @@ def marker(path, version):
     return path / ".foct-version", version
 
 
+class Checked(Exception):
+    """Ends a step at its version check (--outdated): what is installed is "missing", "old" or "current"."""
+
+
+ONLY_CHECK = False
+
+
 def is_done(path, version):
     m = path / ".foct-version"
-    return m.exists() and m.read_text().strip() == version
+    have = m.read_text().strip() if m.exists() else None
+    if ONLY_CHECK:
+        raise Checked("missing" if have is None else "current" if have == version else "old")
+    return have == version
+
+
+def outdated():
+    """The steps whose installed files are from another version of the labs, such as after a "git pull" (no internet needed;
+    the server asks at every start). Parts that were never installed are not in the list."""
+    global ONLY_CHECK
+    ONLY_CHECK, old = True, []
+    for name, (_, step) in STEPS.items():
+        if name == "compress":
+            continue
+        try:
+            step()
+        except Checked as c:
+            if c.args[0] == "old":
+                old.append(name)
+    ONLY_CHECK = False
+    return old
 
 
 def mark_done(path, version):
@@ -1321,7 +1348,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", help="comma-separated steps: " + ",".join(STEPS))
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--outdated", action="store_true", help="only say which installed steps belong to another version of the labs")
     args = ap.parse_args()
+    if args.outdated:
+        return print(",".join(outdated()))
     if args.list:
         for k, (desc, _) in STEPS.items():
             print(f"  {k:12} {desc}")

@@ -3,10 +3,12 @@
 # Students then open the address printed below in Chrome, Edge or Firefox.
 cd "$(dirname "$0")" || exit 1
 
-if command -v python3 >/dev/null 2>&1; then PY=python3
-elif command -v python >/dev/null 2>&1; then PY=python
-else
-  echo "Python 3 is required (for example: sudo apt install python3)."
+PY=
+for p in python3 python; do
+  if [ -z "$PY" ] && "$p" -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1; then PY=$p; fi
+done
+if [ -z "$PY" ]; then
+  echo "Python 3.8 or newer is required (for example: sudo apt install python3)."
   exit 1
 fi
 

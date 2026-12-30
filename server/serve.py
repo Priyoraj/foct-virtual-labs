@@ -24,6 +24,7 @@ import posixpath
 import re
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -1662,6 +1663,15 @@ def start(server, name):
     return t
 
 
+def outdated_runtimes():
+    """What tools/setup.py has to install again after an update of the labs ("git pull"), as its step names."""
+    try:
+        r = subprocess.run([sys.executable, "-I", str(SETUP_SCRIPT), "--outdated"], capture_output=True, text=True, timeout=20)
+        return [s for s in r.stdout.strip().split(",") if s] if r.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
 def main():
     ap = argparse.ArgumentParser(description="FoCT Virtual Labs LAN server")
     ap.add_argument("--host", default="0.0.0.0", help="address to listen on (default: all)")
@@ -1687,6 +1697,12 @@ def main():
     if missing:
         print("WARNING: some runtimes are missing (%s).\n"
               "         Run  python tools/setup.py  once, with internet, to install them.\n" % ", ".join(missing))
+    elif web_root == DEFAULT_WEB.resolve():
+        old = outdated_runtimes()
+        if old:
+            print("WARNING: these parts of the labs were installed for an older version: %s.\n"
+                  "         Some labs may not work properly. Run this once, with internet, then start the server again:\n"
+                  "         python tools/setup.py --only %s,compress\n" % (", ".join(old), ",".join(old)))
 
     Handler.web_root = web_root
     Handler.verbose = args.verbose
