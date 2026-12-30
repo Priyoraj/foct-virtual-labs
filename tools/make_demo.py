@@ -218,6 +218,22 @@ def patch_notebook(out, base):
         fail("the notebook kernel's hints were not found in " + KERNEL)
 
 
+# Questions that only a lab server answers. In the demo each would be a "404" in the browser's error list, and then the
+# labs go on as if there was no such server: they now do that at once.
+SERVER_QUESTIONS = {
+    "assets/js/foct.js": ("""export async function teacherExamples(lab) {
+  if (examOn()) return [];
+""", """export async function teacherExamples(lab) {
+  return [];          // the online demo has no lab server
+"""),
+    "apps/iot/cloud.js": ("""          const r = await fetch(BASE + "/status", { cache: "no-store" });
+          this.info = r.ok ? await r.json() : null;
+          this.mode = r.ok && this.info && this.info.ok ? "server" : "local";
+""", """          this.mode = "local";          // the online demo has no lab server
+"""),
+}
+
+
 def patch_home(page, base, repo):
     """Demo notice, and the cards of left-out labs marked as such."""
     def sub(old, new):
@@ -239,6 +255,9 @@ def patch_home(page, base, repo):
         f' <a href="{repo}">Source code and set-up guide</a></div></div>\n')
     sub("Over plain HTTP Java runs in basic mode. Use secure mode (HTTPS) for the full Java 21 runtime.",
         "The online demo runs Java in basic mode. The full version adds the complete Java 21 runtime.")
+    page, n = re.subn(r"\n[^\n]*>Works without internet</span>", "", page)      # true of a lab server, not of a website
+    if n != 1:
+        fail(f"index.html: expected one 'Works without internet', found {n}")
 
     status = re.compile(r'fetch\("/__status"\).*?\}\)\.catch\(\(\) => \{\}\);\n', re.S)
     page, n = status.subn("", page)
@@ -352,6 +371,11 @@ def main():
         new = rewrite(text, base, repo, rel.startswith(THIRD_PARTY))
         if rel == "index.html":
             new = patch_home(new, base, repo)
+        if rel in SERVER_QUESTIONS:
+            old, answer = SERVER_QUESTIONS[rel]
+            if new.count(old) != 1:
+                fail(f"{rel}: the question to the lab server was not found")
+            new = new.replace(old, answer)
         if rel in ("index.html", "help.html"):
             if new.count("350+ packages") != 1:
                 fail(f"{rel}: expected '350+ packages' once")
