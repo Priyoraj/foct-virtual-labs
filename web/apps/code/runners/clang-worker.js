@@ -3,7 +3,7 @@
 // C++ headers are slow to parse in WebAssembly, so the standard headers a program includes are
 // turned into a precompiled header (PCH) in the background and reused on later runs.
 import { runClang, Exit } from "/runtimes/clang/bundle.js";
-import { INCLUDE_DIR, RT_C, EH_WRAPPER_CPP } from "./clang-support.js";
+import { INCLUDE_DIR, RT_C, EH_WRAPPER_CPP, turboHeader, voidMain } from "./clang-support.js";
 import { ensureTools, generate, supportC } from "./lexyacc.js";
 
 let rtObject = null;
@@ -78,10 +78,12 @@ async function ensureRuntime() {
 function commonFlags(m) {
   const cpp = m.lang === "cpp";
   return [
-    cpp ? `-std=${m.std || "c++20"}` : `-std=${m.std || "c17"}`,
+    // C with GNU's extensions, as gcc has it without -std
+    cpp ? `-std=${m.std || "c++20"}` : `-std=${(m.std || "c17").replace(/^c/, "gnu")}`,
     m.opt || "-O1",
     ...(m.warnings === false ? [] : ["-Wall"]),
     ...(cpp ? EH_FLAGS : []),
+    ...(cpp ? [] : ["-Wno-error=implicit-int"]),      // main() without int
     "-fno-color-diagnostics",
     "-I.",
     "-isystem", "foct-include",
@@ -134,7 +136,7 @@ async function compile(m) {
     if (!g.ok) { postMessage({ type: "compiled", ok: false, log: g.log, ms: Math.round(performance.now() - t0), generated }); return; }
     const plain = m.files.filter((f) => !/\.(l|lex|y|yacc)$/i.test(f.name));
     const own = new Set(plain.map((f) => f.name));
-    m = { ...m, lang: "c", lexyacc: true, std: (m.std || "c17").replace(/^c/, "gnu"),
+    m = { ...m, lang: "c", lexyacc: true,
       files: [...plain, ...g.files.filter((f) => !own.has(f.name)), { name: "foct_lexyacc.c", text: supportC(m.files) }] };
   }
   const cpp = m.lang === "cpp";
@@ -156,6 +158,10 @@ async function compile(m) {
     postMessage({ type: "compiled", ok: false, log: `No ${m.lang === "cpp" ? ".cpp" : ".c"} source file is open.` });
     return;
   }
+  const turbo = turboHeader(texts);
+  if (turbo) tree["foct_turbo.h"] = turbo;
+  const starter = cpp ? "" : voidMain(texts);
+  if (starter) { tree["foct_main.c"] = starter; sources.push("foct_main.c"); }
   const includes = m.lang === "cpp" ? systemIncludes(texts) : [];
   const key = includes.length ? pchKey(m, includes) : null;
   const pch = key ? pchCache.get(key) : null;
@@ -163,6 +169,8 @@ async function compile(m) {
     m.lang === "cpp" ? "clang++" : "clang",
     ...commonFlags(m),
     ...(withPch ? ["-include-pch", "foct.pch", "-Xclang", "-fno-validate-pch"] : ["-include", "foct-include/foct_compat.h"]),
+    ...(turbo ? ["-include", "foct_turbo.h"] : []),
+    ...(starter ? ["-Dmain=foct_main"] : []),
     ...sources,
     "foct_rt.o",
     ...(cpp ? ["foct_eh.o", "-Lfoct-eh", "-lunwind", "-Wl,--wrap=__main_void"] : []),

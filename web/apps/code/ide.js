@@ -380,14 +380,33 @@ function linkTraceback() {
 }
 
 // ------------------------------------------------------------------ run
+/** Lex & Yacc: the open files that make one program with `main` - scanner (.l), grammar (.y), and any .c/.h files.
+ *  Another scanner or grammar in a tab is another program: together they would clash (yylex, yyparse, main). */
+function lexProgram(all, main) {
+  if (all.some((f) => /%option\s[^\n]*\bprefix\b|%name-prefix|api\.prefix/.test(f.text))) return all;    // made to work together
+  const isL = (f) => /\.(l|lex)$/i.test(f.name), isY = (f) => /\.(y|yacc)$/i.test(f.name);
+  const base = (f) => f.name.replace(/\.\w+$/, "").toLowerCase();
+  const code = (f) => f.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  const hasMain = (f) => /\bmain\s*\(/.test(code(f));
+  const usesHeader = (f) => /#\s*include\s*["<][\w.-]*tab\.h[">]/.test(f.text);
+  const ls = all.filter(isL), ys = all.filter(isY);
+  const partner = (f, others, mine, wanted) => others.find((o) => base(o) === base(f))
+    || wanted && others.filter((o) => !mine.some((m) => m !== f && base(m) === base(o))).sort((a, b) => usesHeader(b) - usesHeader(a))[0];
+  let l, y;
+  if (isL(main)) { l = main; y = partner(l, ys, ls, usesHeader(l) || !hasMain(l)); }
+  else { y = main; l = partner(y, ls, ys, /lex\.yy\.c/.test(y.text) || !/\byylex\s*\([^;{)]*\)\s*\{/.test(code(y))); }
+  const own = [l, y].some((f) => f && hasMain(f));
+  return all.filter((f) => f === l || f === y || !isL(f) && !isY(f) && !(own && /\.c$/i.test(f.name) && hasMain(f)));
+}
+
 function sourceFilesForRun() {
   const all = tabs.map((t) => ({ name: t.name, text: t.model.getValue() }));
   if (LANG.id === "lex") {
-    // every open file is part of the program: scanner (.l), grammar (.y), and any .c/.h files
     const isLY = (n) => /\.(l|lex|y|yacc)$/i.test(n);
-    const main = all.find((f) => f.name === active.name && isLY(f.name)) || all.find((f) => isLY(f.name));
+    const at = all.findIndex((f) => f.name === active.name);          // with a .c file in front: the .l or .y before it
+    const main = all.slice(0, at + 1).reverse().find((f) => isLY(f.name)) || all.find((f) => isLY(f.name));
     if (!main) return { error: "Open or create a .l (lex) or .y (yacc) file to run." };
-    return { files: all, main: main.name };
+    return { files: lexProgram(all, main), main: main.name };
   }
   const isSrc = (n) => LANG.id === "c" ? /\.c$/i.test(n) : LANG.id === "cpp" ? /\.(c|cc|cpp|cxx)$/i.test(n) : LANG.id === "java" ? /\.java$/i.test(n) : /\.py$/i.test(n);
   const hasMain = (f) => LANG.id === "java" ? /\bstatic\s+(final\s+)?void\s+main\s*\(/.test(f.text)

@@ -149,6 +149,10 @@ extern YYSTYPE yylval;
 `;
     }
     Object.assign(made, r.files);
+    // #include "calc.tab.h" is the name that bison gives the header
+    for (const f of files) for (const [, name] of f.text.matchAll(/#\s*include\s*["<]([\w.-]+\.tab\.h)[">]/g)) {
+      if (!(name in all) && !(name in made) && made[hName] !== undefined) made[name] = made[hName];
+    }
   }
   if (ok) {
     for (const l of ls) {
@@ -187,7 +191,7 @@ export function supportC(files) {
   const all = files.filter((f) => /\.(l|lex|y|yacc|c|h)$/i.test(f.name)).map((f) => stripComments(f.text)).join("\n");
   const hasY = files.some((f) => /\.(y|yacc)$/i.test(f.name));
   const err = yyerrorInfo(files);
-  const out = ["/* FoCT Virtual Labs: the defaults that -ll and -ly provide on Linux */", "#include <stdio.h>"];
+  const out = ["/* FoCT Virtual Labs: the defaults that -ll and -ly provide on Linux */", "#undef main", "#include <stdio.h>"];
   if (!defRe("yywrap").test(all)) out.push("int yywrap(void) { return 1; }");
   if (hasY && !err.defined) out.push(`${err.ret} yyerror(const char *s) { fprintf(stderr, "%s\\n", s);${err.ret === "int" ? " return 0;" : ""} }`);
   out.push(hasY ? "int yyparse(void);" : "int yylex(void);");
