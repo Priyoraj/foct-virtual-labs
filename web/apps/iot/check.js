@@ -84,6 +84,7 @@ export class Tester {
   /** The parts' animation (some parts work in it: a second Uno, a moving sensor) every 10 ms of the board's time. */
   frame() {
     const b = this.board;
+    if (b.cycles < this.lastFrame) this.lastFrame = 0;       // (the time was that of an earlier run: the board starts from 0)
     if (b.cycles - this.lastFrame < FREQ / 100) return;
     this.circuit.frame(b.cycles, (b.cycles - this.lastFrame) / FREQ);
     b.endFrame();

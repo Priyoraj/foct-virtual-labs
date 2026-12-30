@@ -10,7 +10,7 @@ export class Console {
     this.queue = [];
     this.raf = 0;
     this.size = 0;
-    this.trimmed = false;
+    this.note = null;
     this.inputEl = null;
     this.inputResolve = null;
     this.onLinkClick = null;
@@ -22,7 +22,7 @@ export class Console {
     this.queue.length = 0;
     this.pre.textContent = "";
     this.size = 0;
-    this.trimmed = false;
+    this.note = null;
   }
 
   /** Append program/system text. kind: out | err | warn | info | ok | in */
@@ -70,18 +70,29 @@ export class Console {
     if (stick) this.scrollToEnd();
   }
 
+  /** Drops the oldest output: whole pieces first, then the beginning of the one that is left, up to the end of a line. */
   trim() {
-    while (this.size > LIMIT * 0.7 && this.pre.firstChild && this.pre.firstChild !== this.inputWrap) {
-      this.size -= this.pre.firstChild.textContent.length;
-      this.pre.firstChild.remove();
+    if (this.note) this.note.remove();
+    let over = this.size - LIMIT * 0.7;
+    while (over > 0) {
+      const first = this.pre.firstChild;
+      if (!first || first === this.inputWrap) break;
+      const piece = first.dataset && first.dataset.kind != null ? first.firstChild : null;
+      if (!piece) { first.remove(); continue; }            // a banner or a picture (not counted in size), or an empty span
+      let n = piece.data.length;
+      if (n > over) {
+        n = piece.data.indexOf("\n", over) + 1 || Math.ceil(over);
+        piece.deleteData(0, n);
+      } else piece.remove();
+      over -= n;
+      this.size -= n;
     }
-    if (!this.trimmed) {
-      this.trimmed = true;
-      const n = document.createElement("span");
-      n.className = "k-sys";
-      n.textContent = "(older output was removed to keep the page fast)";
-      this.pre.prepend(n);
+    if (!this.note) {
+      this.note = document.createElement("span");
+      this.note.className = "k-sys";
+      this.note.textContent = "(older output was removed to keep the page fast)";
     }
+    this.pre.prepend(this.note);
   }
 
   /** A block line in the system font (run banner, compile messages). */

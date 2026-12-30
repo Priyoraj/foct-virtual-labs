@@ -290,7 +290,7 @@ setInterval(examReport, 60000);
 async function loadChecks() {
   try {
     const r = await fetch("checks.txt", { cache: "no-cache" });
-    const text = r.ok ? await r.text() : "";
+    const text = r.ok ? (await r.text()).replace(/\r\n?/g, "\n") : "";      // (Git on Windows writes it with \r\n)
     const parts = {};
     for (const m of text.matchAll(/^### (\S+)\n([\s\S]*?)(?=^### |(?![\s\S]))/gm)) parts[m[1]] = m[2];
     const lib = parts.lib || "";
