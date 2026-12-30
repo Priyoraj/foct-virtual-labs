@@ -51,6 +51,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .link:hover line.wire { stroke: var(--accent); }
 .link .port { font: 10px var(--mono); fill: var(--faint); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .link .led { fill: #2fbf71; }
+.link .led.blocked { fill: #f08c00; }
 .rubber { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 .pkt rect { stroke: rgba(0,0,0,.35); stroke-width: 1; }
 .pkt .flap { fill: none; stroke: rgba(0,0,0,.4); stroke-width: 1; }

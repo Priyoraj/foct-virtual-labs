@@ -92,6 +92,7 @@ function render() {
   const L = $("links"), D = $("devices");
   L.textContent = "";
   D.textContent = "";
+  net.spanningTree();
   for (const link of net.links) {
     const a = link.a.device, b = link.b.device;
     const g = el("g", { class: "link" }, L);
@@ -100,7 +101,8 @@ function render() {
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
     for (const [i, s, d] of [[link.a, a, 1], [link.b, b, -1]]) {
       const ox = s.x + (dx / len) * 34 * d, oy = s.y + (dy / len) * 34 * d;
-      el("circle", { class: "led", cx: ox, cy: oy, r: 3.2 }, g);
+      const led = el("circle", { class: "led" + (i.blocked ? " blocked" : ""), cx: ox, cy: oy, r: i.blocked ? 4.2 : 3.2 }, g);
+      if (i.blocked) el("title", {}, led).textContent = `${s.name} ${i.name} is blocked by the spanning tree: this cable is a spare.`;
       const t = el("text", { class: "port", x: s.x + (dx / len) * 52 * d, y: s.y + (dy / len) * 52 * d - 4 }, g);
       t.textContent = i.name;
     }
@@ -418,6 +420,11 @@ function renderTables() {
     html += `<h4 class="cfg">MAC address table</h4>`;
     html += d.macTable.size ? `<table class="tbl"><tr><th>MAC address</th><th>Port</th></tr>${[...d.macTable].map(([mac, i]) => `<tr><td>${mac}</td><td>${i.name}</td></tr>`).join("")}</table>` : `<p class="muted">Empty. The switch learns source MAC addresses as frames arrive.</p>`;
   }
+  if (d.info.l2 && d.ifaces.some((i) => i.link && !i.peer.device.info.host && !i.peer.device.info.router)) {
+    net.spanningTree();
+    html += `<h4 class="cfg" style="margin-top:14px">Spanning tree</h4><p class="muted">${d.bridge.cost ? `The root is another switch, ${d.bridge.cost} cable${d.bridge.cost > 1 ? "s" : ""} away.` : "This switch is the root."}</p>
+      <table class="tbl"><tr><th>Port</th><th>Role</th><th>State</th></tr>${d.ifaces.filter((i) => i.link).map((i) => `<tr><td>${i.name}</td><td>${{ Root: "root port", Desg: "designated", Altn: "alternate" }[i.role]}</td><td>${i.blocked ? "blocked" : "forwarding"}</td></tr>`).join("")}</table>`;
+  }
   if (d.info.hub) html = `<p class="muted">A hub keeps no tables.</p>`;
   box.innerHTML = html;
 }
@@ -623,7 +630,7 @@ async function exportPng() {
   clone.setAttribute("width", r.width);
   clone.setAttribute("height", r.height);
   const dark = currentTheme() === "dark";
-  const css = `.grid-dot{fill:${dark ? "#3c3a5a" : "#cfcce3"}}.label{font:600 12px sans-serif;fill:${dark ? "#ecebf7" : "#1d1a38"};text-anchor:middle}.sub{font:11px monospace;fill:#777;text-anchor:middle}.link line{stroke:#888;stroke-width:2.5}.link .hit{stroke:transparent}.port{font:10px monospace;fill:#999;text-anchor:middle}.led{fill:#2fbf71}.halo{fill:none;stroke:none}`;
+  const css = `.grid-dot{fill:${dark ? "#3c3a5a" : "#cfcce3"}}.label{font:600 12px sans-serif;fill:${dark ? "#ecebf7" : "#1d1a38"};text-anchor:middle}.sub{font:11px monospace;fill:#777;text-anchor:middle}.link line{stroke:#888;stroke-width:2.5}.link .hit{stroke:transparent}.port{font:10px monospace;fill:#999;text-anchor:middle}.led{fill:#2fbf71}.led.blocked{fill:#f08c00}.halo{fill:none;stroke:none}`;
   const style = document.createElementNS(NS, "style");
   style.textContent = css;
   clone.insertBefore(style, clone.firstChild);
@@ -648,7 +655,8 @@ function help() {
     title: "How to use the network simulator",
     html: `<ul style="padding-left:18px;line-height:1.7;margin:0">
       <li><b>Add devices</b> from the left, <b>connect</b> them with the Cable tool and set IP addresses in <b>Configure</b>.</li>
-      <li>Use a device&rsquo;s <b>Terminal</b>: <code>ipconfig</code>, <code>ping 192.168.1.20</code>, <code>tracert 10.0.3.10</code>, <code>arp -a</code>; on routers <code>show ip route</code>; on switches <code>show mac address-table</code>.</li>
+      <li>Use a device&rsquo;s <b>Terminal</b>: <code>ipconfig</code>, <code>ping 192.168.1.20</code>, <code>tracert 10.0.3.10</code>, <code>arp -a</code>; on routers <code>show ip route</code>; on switches <code>show mac address-table</code> and <code>show spanning-tree</code>.</li>
+      <li>Switches may be joined in a ring: the <b>spanning tree</b> blocks the spare cable (its light turns amber) and uses it when another is removed.</li>
       <li>Packets move along the cables: <span style="color:#f5b300">&#9632;</span> ARP, <span style="color:#2f7bf6">&#9632;</span> ICMP echo request, <span style="color:#22a35a">&#9632;</span> echo reply, <span style="color:#e8590c">&#9632;</span> time exceeded, <span style="color:#d6336c">&#9632;</span> unreachable.</li>
       <li><b>Pause</b> and <b>Step</b> to follow one hop at a time; click a packet in the list below to see its Ethernet, ARP, IP and ICMP headers.</li>
       <li><b>Reset</b> empties ARP caches and MAC tables so you can watch learning happen again.</li>

@@ -1,5 +1,5 @@
 // FoCT NetSim - network model and packet-level simulation.
-// Layers modelled: Ethernet (switch MAC learning, hub repeating), ARP, IPv4 forwarding with
+// Layers modelled: Ethernet (switch MAC learning and spanning tree, hub repeating), ARP, IPv4 forwarding with
 // longest-prefix match, ICMP echo / time-exceeded / unreachable (ping and traceroute), DHCP-free
 // static addressing. Time is measured in abstract "ticks": one tick per cable hop.
 
@@ -63,6 +63,8 @@ export class Iface {
     this.mask = "";
     this.link = null;
     this.up = true;
+    this.blocked = false;      // by the spanning tree (Network.spanningTree), and its port role there
+    this.role = "";
   }
   get ipInt() { return ipToInt(this.ip); }
   get maskInt() { return parseMask(this.mask); }
@@ -118,6 +120,8 @@ export class Network {
     this.seq = 0;
     this.listeners = {};
     this.counts = {};
+    this.tree = false;    // is the spanning tree that of the present cables?
+    this.hubLoops = [];
   }
 
   on(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
@@ -131,6 +135,7 @@ export class Network {
     while (!name && this.devices.some((d) => d.name === label)) label = TYPES[type].label + ++n;
     const d = new Device(this, type, label, x, y);
     this.devices.push(d);
+    this.tree = false;
     this.emit("change");
     return d;
   }
@@ -146,6 +151,7 @@ export class Network {
     if (!a || !b || a.link || b.link || a.device === b.device) return null;
     const l = new Link(a, b);
     this.links.push(l);
+    this.tree = false;
     this.emit("change");
     return l;
   }
@@ -155,6 +161,7 @@ export class Network {
     link.b.link = null;
     this.links = this.links.filter((l) => l !== link);
     this.queue = this.queue.filter((e) => e.link !== link);
+    this.tree = false;
     this.emit("change");
   }
 
@@ -170,6 +177,55 @@ export class Network {
     this.emit("reset");
   }
 
+  // ---------------------------------------------------------------- loops of cables
+  /** The spanning tree (IEEE 802.1D) as the switches settle it, at once instead of after half a minute: the switch with
+   *  the lowest address is the root, every other keeps its shortest way there, each cable has one end that serves it, and
+   *  the remaining ports are blocked. So frames cannot go round a ring of switches for ever, and a spare cable takes over
+   *  when another is removed. Hubs join their cables to one segment. They have nothing against a ring of hubs: there one
+   *  cable is left unused, and problems() says so. */
+  spanningTree() {
+    if (this.tree) return;
+    this.tree = true;
+    const before = this.devices.flatMap((d) => d.ifaces.map((i) => i.blocked)).join();
+    for (const d of this.devices) for (const i of d.ifaces) { i.blocked = false; i.role = ""; }
+    this.hubLoops = [];
+    const group = new Map(this.devices.filter((d) => d.info.hub).map((d) => [d, d]));
+    const top = (d) => { while (group.get(d) !== d) d = group.get(d); return d; };
+    for (const { a, b } of this.links) {
+      if (!a.device.info.hub || !b.device.info.hub) continue;
+      if (top(a.device) !== top(b.device)) { group.set(top(a.device), top(b.device)); continue; }
+      a.blocked = b.blocked = true;
+      this.hubLoops.push([a.device.name, b.device.name]);
+    }
+    const switches = this.devices.filter((d) => d.info.l2), segments = new Map();       // the switch ports that hear each other
+    for (const d of switches) for (const i of d.ifaces) {
+      if (!i.link) continue;
+      const key = group.has(i.peer.device) ? top(i.peer.device) : i.link;
+      if (!segments.has(key)) segments.set(key, []);
+      segments.get(key).push(i);
+    }
+    const id = new Map(switches.map((d) => [d, d.ifaces.map((i) => i.mac).sort()[0]]));
+    const best = new Map(switches.map((d) => [d, { root: id.get(d), cost: 0 }]));
+    const lower = (x, y) => { for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] < y[k]; return false; };
+    const least = (list, key) => list.reduce((m, x) => (!m || lower(key(x), key(m)) ? x : m), null);
+    const offer = (i) => [best.get(i.device).root, best.get(i.device).cost, id.get(i.device), i.device.ifaces.indexOf(i)];
+    for (let again = true; again;) {
+      again = false;
+      for (const ports of segments.values()) {
+        const { root, cost } = best.get(least(ports, offer).device);
+        for (const { device } of ports) if (lower([root, cost + 1], [best.get(device).root, best.get(device).cost])) { best.set(device, { root, cost: cost + 1 }); again = true; }
+      }
+    }
+    for (const ports of segments.values()) { const serves = least(ports, offer); for (const i of ports) { i.role = i === serves ? "Desg" : "Altn"; i.served = serves; } }
+    for (const d of switches) {
+      d.bridge = { id: id.get(d), ...best.get(d) };
+      const ways = d.ifaces.filter((i) => i.link && i.role === "Altn" && i.served.device !== d);
+      const root = d.bridge.cost ? least(ways, (i) => [...offer(i.served), d.ifaces.indexOf(i)]) : null;
+      for (const i of d.ifaces) { if (i === root) i.role = "Root"; i.blocked = i.role === "Altn"; }
+    }
+    if (this.devices.flatMap((d) => d.ifaces.map((i) => i.blocked)).join() !== before) for (const d of switches) d.macTable.clear();
+  }
+
   // ---------------------------------------------------------------- event loop
   schedule(ev) {
     ev.id = ++this.seq;
@@ -178,6 +234,12 @@ export class Network {
   }
 
   timer(delay, fn, device) { this.schedule({ kind: "timer", time: this.time + delay, fn, device }); }
+  /** A timer for an answer that may not come: on a long path it waits on while frames are still under way. */
+  timeout(delay, fn, device, more = 12) {
+    this.timer(delay, () => {
+      if (more && this.queue.some((e) => e.kind === "deliver")) this.timeout(4, fn, device, more - 1); else fn();
+    }, device);
+  }
 
   get idle() { return this.queue.length === 0; }
   get nextTime() { return this.queue.length ? this.queue[0].time : Infinity; }
@@ -205,6 +267,7 @@ export class Network {
   send(iface, frame) {
     const peer = iface.peer;
     if (!peer || !iface.up) return false;
+    this.spanningTree();
     frame.uid ||= ++this.seq;
     const ev = { kind: "deliver", time: this.time + HOP, start: this.time, from: iface, iface: peer, link: iface.link, frame };
     this.schedule(ev);
@@ -257,6 +320,10 @@ export class Network {
   // ---------------------------------------------------------------- checks
   problems() {
     const out = [];
+    this.spanningTree();
+    for (const [a, b] of this.hubLoops) {
+      out.push(a === b ? `${a} is connected to itself.` : `${a} and ${b}: these hubs are joined in a ring. Real hubs would repeat every frame round it for ever (a broadcast storm); here one cable of the ring carries nothing. Remove it, or use switches: they block a spare cable by themselves.`);
+    }
     const seen = new Map();
     for (const d of this.devices) {
       for (const i of d.ifaces) {
@@ -322,15 +389,17 @@ export function layers(fr) {
 function receive(dev, iface, fr) {
   const net = dev.net;
   const t = dev.info;
+  net.spanningTree();
+  if (iface.blocked) return;
   if (t.hub) {
-    for (const o of dev.ifaces) if (o !== iface && o.link) net.send(o, { ...fr, uid: 0 });
+    for (const o of dev.ifaces) if (o !== iface && o.link && !o.blocked) net.send(o, { ...fr, uid: 0 });
     return;
   }
   if (t.l2) {
     dev.macTable.set(fr.src, iface);
     const out = fr.dst === BROADCAST_MAC ? null : dev.macTable.get(fr.dst);
     if (out) { if (out !== iface) net.send(out, { ...fr, uid: 0 }); }
-    else for (const o of dev.ifaces) if (o !== iface && o.link) net.send(o, { ...fr, uid: 0 });
+    else for (const o of dev.ifaces) if (o !== iface && o.link && !o.blocked) net.send(o, { ...fr, uid: 0 });
     return;
   }
   // hosts and routers
@@ -404,7 +473,7 @@ export function sendIp(dev, packet, onFail) {
     net.send(r.iface, frame(r.iface.mac, BROADCAST_MAC, "ARP",
       { op: "request", senderMac: r.iface.mac, senderIp: r.iface.ipInt, targetMac: "00:00:00:00:00:00", targetIp: r.nextHop }));
   }
-  net.timer(ARP_TIMEOUT, () => {
+  net.timeout(ARP_TIMEOUT, () => {
     const left = dev.pending.filter((p) => p.ip === r.nextHop && p.packet === packet);
     if (!left.length) return;
     dev.pending = dev.pending.filter((p) => p.packet !== packet);
@@ -518,7 +587,7 @@ export function ping(dev, target, count = 4, onDone) {
       else dev.print(`Reply from ${intToIp(srcIface.ipInt)}: Destination host unreachable.`);
       advance();
     });
-    net.timer(PING_TIMEOUT, () => {
+    net.timeout(PING_TIMEOUT, () => {
       if (outstanding !== mySeq) return;
       dev.print("Request timed out.");
       advance();
@@ -572,7 +641,7 @@ export function traceroute(dev, target, onDone) {
       dev.print(`${String(ttl).padStart(3)}     *        Destination host unreachable.`);
       finish();
     });
-    net.timer(PING_TIMEOUT, () => {
+    net.timeout(PING_TIMEOUT, () => {
       if (done || !current || current.seq !== seq) return;
       dev.print(`${String(ttl).padStart(3)}     *        Request timed out.`);
       current = null;
@@ -595,7 +664,7 @@ export function runCommand(dev, line, done) {
   if (cmd === "help" || cmd === "?") {
     if (t.host) p("Commands: ipconfig  ping <ip> [-n count]  tracert <ip>  arp -a  arp -d  cls  help");
     else if (t.router) p("Commands: show ip route  show ip interface brief  show arp  ping <ip>  traceroute <ip>  clear arp  help");
-    else if (t.l2) p("Commands: show mac address-table  clear mac address-table  help");
+    else if (t.l2) p("Commands: show mac address-table  clear mac address-table  show spanning-tree  help");
     else p("A hub has no configuration: it repeats every frame to all other ports.");
     return done();
   }
@@ -665,6 +734,19 @@ export function runCommand(dev, line, done) {
     p("----    -----------           -----");
     if (!dev.macTable.size) p("(empty - the switch learns addresses as frames arrive)");
     for (const [mac, i] of dev.macTable) p(`   1    ${mac.padEnd(22)}${i.name}`);
+    return done();
+  }
+  if (t.l2 && cmd === "show" && /^span/.test(args[1] || "")) {
+    dev.net.spanningTree();
+    const b = dev.bridge;
+    p("VLAN0001");
+    p(`  Root ID    Address  ${b.root}${b.cost ? `   Cost ${19 * b.cost}   Port ${dev.ifaces.find((i) => i.role === "Root")?.name}` : "   This bridge is the root"}`);
+    p(`  Bridge ID  Address  ${b.id}`);
+    p("");
+    p("Interface        Role  Sts  Connected to");
+    p("---------------  ----  ---  ------------");
+    for (const i of dev.ifaces) if (i.link) p(`${i.name.padEnd(17)}${i.role}  ${i.blocked ? "BLK" : "FWD"}  ${i.peer.device.name} ${i.peer.name}`);
+    if (!dev.ifaces.some((i) => i.link)) p("(no cable is connected)");
     return done();
   }
   if (t.l2 && cmd === "clear" && args[1] === "mac") { dev.macTable.clear(); p("MAC address table cleared."); return done(); }
