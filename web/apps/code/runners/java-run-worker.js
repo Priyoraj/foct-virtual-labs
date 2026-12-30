@@ -170,19 +170,20 @@ onmessage = async (ev) => {
     } catch (e) {
       // In this runtime, errors the JVM would raise itself stop the program instead of throwing.
       const msg = String((e && e.message) || e);
+      const deep = /call stack|too much recursion/i.test(msg);        // the first in Chrome, the other in Firefox
       // An exception that main() cannot catch: it comes before main(), from a static { } block or a static field's value.
       const java = /could not fetch message/.test(msg) ? "java.lang.ExceptionInInitializerError" : /divide by zero|remainder by zero|division by zero/i.test(msg) ? "java.lang.ArithmeticException: / by zero"
         : /array element access out of bounds|index out of bounds/i.test(msg) ? "java.lang.ArrayIndexOutOfBoundsException"
         : /null pointer|null reference|dereferenc/i.test(msg) ? "java.lang.NullPointerException"
         : /illegal cast|cast/i.test(msg) ? "java.lang.ClassCastException"
-        : /call stack/i.test(msg) ? "java.lang.StackOverflowError"
+        : deep ? "java.lang.StackOverflowError"
         : /memory/i.test(msg) ? "java.lang.OutOfMemoryError" : null;
       if (java) out.push("stderr", `Exception in thread "main" ${java}\n`);
       out.flush();
       post({
         type: "exit", code: java ? 1 : null, ms: Math.round(performance.now() - t0),
         trap: java ? null : msg,
-        note: java ? "Basic Java mode cannot catch this error with try/catch. Open the lab over HTTPS (secure mode) to use the full Java 21 runtime." : null,
+        note: java && !deep ? "Basic Java mode cannot catch this error with try/catch. Open the lab over HTTPS (secure mode) to use the full Java 21 runtime." : null,
       });
       return;
     }

@@ -100,6 +100,10 @@ export async function hintsFor(lang, files, output) {
       return ['Hint: Java programs here cannot start other programs (ProcessBuilder, Runtime.exec): the lab runs inside the browser. ' +
               'The "Possible reasons" and "Possible solutions" lines above are written for a desktop JDK; ignore them.'];
     }
+    if (/Exception in thread "[^"]*" java\.lang\.StackOverflowError/.test(output)) {
+      return ["Hint: a method called itself too often. Most often the recursion has no end: check the condition that stops it. " +
+              "A browser also allows fewer calls inside each other than Java on a PC: about 1,000 in full Java, 5,000 in basic mode."];
+    }
     return [];
   }
   if (/\[system\("[^\n]*"\) is not available in the browser\]/.test(output)) {

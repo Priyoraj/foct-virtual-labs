@@ -68,7 +68,23 @@ function onPong() {
   else bootTimer = setTimeout(startServer, 1000);     // every ping answered, but no ready PONG yet
 }
 
+// Each thread of the JVM is a worker, and a worker that dies takes the JVM with it. That happens when a recursion goes too
+// deep: the browser's stack holds fewer calls than Java's (about 1,100 in Chrome), so the JVM does not get to throw its
+// StackOverflowError. The program ends as if it had, and the page starts a new JVM.
+let dead = false;
+function onDeath(text) {
+  if (dead) return;
+  dead = true;
+  const why = text.replace(/^worker sent an error! (\S+ )?/, "");
+  if (phase !== "ready") return send({ type: "fatal", message: "The Java runtime could not start: " + why });
+  send({ type: "out", stream: "stderr", text: /call stack|recursion/i.test(why)
+    ? 'Exception in thread "main" java.lang.StackOverflowError\n' : "The Java runtime has stopped: " + why + "\n" });
+  send({ type: "exit", code: 1 });
+  send({ type: "restart" });
+}
+
 function onLine(text, isErr) {
+  if (text.startsWith("worker sent an error!")) return onDeath(text);
   if (phase === "boot") {
     if (text.startsWith("JBOX_PONG")) onPong();
     return;
@@ -127,6 +143,13 @@ window.addEventListener("message", (ev) => {
     write(m.text.endsWith("\n") ? m.text : m.text + "\n");
   } else if (m.type === "eof") {
     write("\u0004\n");
+  }
+});
+
+// When its big file does not arrive whole, JavaBox waits for it for ever, and only this event tells
+window.addEventListener("unhandledrejection", (e) => {
+  if (phase === "boot" && !Module) {
+    send({ type: "fatal", message: "The Java runtime could not start: " + ((e.reason && e.reason.message) || e.reason) });
   }
 });
 

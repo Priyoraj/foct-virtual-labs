@@ -217,7 +217,7 @@ export class JdkJavaRunner {
     if (m.type === "progress") this.progress?.(m.value);
     else if (m.type === "ready") { this.engine = "Java " + m.version.split(".")[0] + " (OpenJDK)"; this.resolveReady?.(); }
     else if (m.type === "fatal") this.rejectReady?.(new Error(m.message));
-    else if (m.type === "restart") this.restart();        // a program that System.exit() did not end
+    else if (m.type === "restart") this.restart();        // a program that System.exit() did not end, or a dead JVM
     else if (m.type === "died") { this.current?.finish({ code: m.code }); this.reset(); this.load(); }
     else this.current?.handle(m);
   }
@@ -231,7 +231,7 @@ export class JdkJavaRunner {
     this.frame.title = "Java runtime";
     this.frame.style.display = "none";
     document.body.appendChild(this.frame);
-    this.ready.catch(() => this.reset());
+    this.ready.then(() => this.onReady?.(), () => this.reset());
     return this.ready;
   }
 

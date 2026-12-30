@@ -39,9 +39,9 @@ $("mode").textContent = LANG.runner === "java" || MODE !== "batch" ? "Keyboard i
 
 const con = new Console($("console"));
 // Java: the full OpenJDK 21 needs cross-origin isolation (HTTPS or localhost); otherwise TeaVM.
-const JAVA_FULL = LANG.runner === "java" && cap.isolated && params.get("engine") !== "basic";
-const runner = LANG.runner === "clang" ? new ClangRunner(LANG.id, () => settings)
-  : LANG.runner === "java" ? (JAVA_FULL ? new JdkJavaRunner() : new JavaRunner())
+let javaFull = LANG.runner === "java" && cap.isolated && params.get("engine") !== "basic";
+let runner = LANG.runner === "clang" ? new ClangRunner(LANG.id, () => settings)
+  : LANG.runner === "java" ? (javaFull ? new JdkJavaRunner() : new JavaRunner())
   : new PythonRunner();
 
 let monaco, editor;
@@ -553,14 +553,21 @@ function engineReady() {
 }
 
 function preload() {
-  if (LANG.runner === "java" && !JAVA_FULL && !cap.wasmGC) {
+  if (LANG.runner === "java" && !javaFull && !cap.wasmGC) {
     $("engine").className = "chip bad";
     $("engineText").textContent = "Browser too old for Java";
     con.system("Java needs WebAssembly GC: please use Chrome or Edge 119+, Firefox 120+ or Safari 18.2+.");
     return;
   }
   engineProgress(0);
+  runner.onReady = engineReady;              // full Java starts again after Stop, for example
   runner.load(engineProgress).then(engineReady).catch((e) => {
+    if (javaFull && cap.wasmGC) {            // a broken download or too little memory; TeaVM needs far less of both
+      javaFull = false;
+      runner = new JavaRunner();
+      con.system("Full Java 21 could not start, so Java runs in basic mode for now. Reload the page to try it again.");
+      return preload();
+    }
     $("engine").className = "chip bad";
     $("engineText").textContent = "Failed to load";
     con.exit("✖ " + (e.message || e), false);
@@ -654,7 +661,7 @@ function showHelp() {
         <li>Type input and press <kbd>Enter</kbd>; <kbd>Ctrl</kbd>+<kbd>D</kbd> ends the input (then <code>yywrap()</code> is called). If you leave out <code>main</code>, <code>yywrap</code> or <code>yyerror</code>, the usual <code>-ll</code>/<code>-ly</code> versions are used.</li>
         <li>lex here is flex 2.5.4 and yacc is Berkeley yacc. The first Run on a computer prepares them (about 20 seconds).</li>` : ""}
       ${LANG.id === "cpp" ? "<li>Exceptions (<code>try</code>/<code>catch</code>/<code>throw</code>) work; threads (<code>std::thread</code>) are not available.</li>" : ""}
-      ${LANG.id === "java" ? (JAVA_FULL
+      ${LANG.id === "java" ? (javaFull
         ? "<li>Full Java 21 (OpenJDK) runs in this browser. Console programs only: Swing/AWT windows, JDBC and networking are not available. Stop restarts the Java runtime (a few seconds).</li>"
         : "<li><b>Basic Java mode</b> (plain HTTP): console programs with exceptions, collections and threads work. Files, thread pools and some other library classes are missing. Open the lab in secure mode (HTTPS) for full Java 21.</li>") : ""}
       ${LANG.id === "python" ? "<li>Plots from Matplotlib appear in the Output panel. GUI libraries such as tkinter and turtle are not available.</li>" : ""}

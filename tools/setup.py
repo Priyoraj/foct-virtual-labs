@@ -382,7 +382,7 @@ def fix_javabox_threads(path):
 def setup_javabox():
     """Full OpenJDK 21 in WebAssembly (JavaBox, MIT). Used for Java in secure (HTTPS) mode."""
     dest = WEB / "runtimes" / "javabox"   # also holds our host.html, host.js, FoctServer.java
-    version = "javabox-" + JAVABOX_FILES["javabox-direct.data"][:12] + "+threads"
+    version = "javabox-" + JAVABOX_FILES["javabox-direct.data"][:12] + "+threads2"
     if is_done(dest, version):
         return log("  already installed")
     for name, sha in JAVABOX_FILES.items():
@@ -391,8 +391,11 @@ def setup_javabox():
         if got != sha:
             log(f"  WARNING: {name} differs from the tested build (the upstream demo was updated).")
         shutil.copy2(src, dest / name)
-    if not fix_javabox_threads(dest / "javabox-direct.wasm"):
+    wasm = dest / "javabox-direct.wasm"
+    if not fix_javabox_threads(wasm):
         log("  WARNING: threads were not repaired in this build: Thread.start() may fail in full Java.")
+    # 7L / 0 is "/ by zero" on every PC, but "/ by long zero" in the interpreter that this build uses
+    wasm.write_bytes(wasm.read_bytes().replace(b"/ by long zero\0", b"/ by zero\0\0\0\0\0\0"))
     lic = download("https://raw.githubusercontent.com/bmarti44/javabox/main/LICENSE", "javabox-LICENSE")
     shutil.copy2(lic, dest / "LICENSE")
     mark_done(dest, version)
