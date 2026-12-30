@@ -68,6 +68,7 @@
   <h2 id="saving">Saving your work</h2>
   <div class="note"><b>Nothing is saved on the lab server.</b> Keep your files on your own computer, pen drive or cloud drive.</div>
   <ul>
+    <li id="keep"><b>&ldquo;Insecure download&rdquo;:</b> when the lab&rsquo;s address begins with <code>http://</code>, Chrome and Edge hold back each file a lab saves. Open the browser&rsquo;s download list (the arrow at the top right) and choose <b>Keep</b>; until then the file is not in your Downloads folder. <a href="#secure">Secure mode</a> has no such step. In an exam your teacher gets the file either way.</li>
     <li><b>Code labs:</b> <b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) downloads the file (or, in secure mode in Chrome and Edge, lets you choose where to save it and later saves straight back to it; Firefox always saves to Downloads). <b>Open</b> (<kbd>Ctrl</kbd>+<kbd>O</kbd>) loads a file. The menu has <i>Download all files (.zip)</i>.</li>
     <li><b>Jupyter notebooks:</b> notebooks live in this browser only. Use <i>File &rarr; Download</i> to keep the <code>.ipynb</code>. Use the upload button (&uarr;) to bring a notebook or a data file back.</li>
     <li><b>SQL Lab:</b> <b>Save</b> keeps the open tab's script as a <code>.sql</code> file; <i>Save database</i> keeps the whole database (<code>.sqlite</code> for SQLite, <code>.pgdata.tar.gz</code> for PostgreSQL) so you can open it again later.</li>
@@ -124,7 +125,7 @@
   <ul>
     <li>the <b>full Java 21</b> runtime (instead of basic mode),</li>
     <li>Jupyter notebooks that can read uploaded files and use <code>input()</code>,</li>
-    <li>saving straight back to the same file on your computer,</li>
+    <li>saving straight back to the same file on your computer, without the browser <a href="#keep">holding files back</a>,</li>
     <li>offline caching for faster start-up.</li>
   </ul>
   <h3>Install the lab certificate on a PC (once per PC)</h3>
@@ -143,6 +144,11 @@
     <pre>sudo cp foct-lab-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</pre>
   </div>
   <p>The certificate can only vouch for addresses inside the lab network (private IP ranges and local names), so it cannot be misused to impersonate real websites.</p>
+  <h3>Without a certificate: trust the lab&rsquo;s address (administrators)</h3>
+  <p>A browser policy can treat the lab server&rsquo;s <code>http://</code> address as secure. It brings everything listed above. The connection stays unencrypted, so use it for the lab server&rsquo;s address only. From an elevated command prompt on each PC, with the address and port your lab uses:</p>
+  <pre>reg add "HKLM\SOFTWARE\Policies\Google\Chrome\OverrideSecurityRestrictionsOnInsecureOrigin" /v 1 /t REG_SZ /d "http://192.168.1.10:8080" /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Edge\OverrideSecurityRestrictionsOnInsecureOrigin" /v 1 /t REG_SZ /d "http://192.168.1.10:8080" /f</pre>
+  <p>Restart the browser afterwards.</p>
 
   <h2 id="trouble">Troubleshooting</h2>
   <ul>

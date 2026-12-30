@@ -51,6 +51,7 @@
   let skew = 0;                                                             // server clock - this PC's clock (ms)
   let me = null;                                                            // { token, name, enrolment, folder }
   let serverLock = null, localLock = null;
+  let openedRefused = null;                                                 // see renderCurtain()
   const meKey = () => `foct.exam.me.${state.id}`;
   const loadMe = () => { me = state.id ? ls.get(meKey()) : null; };
   loadMe();
@@ -131,6 +132,7 @@
     if (!state.on) { serverLock = localLock = null; }
     agent = s.agent || { ok: true, ready: true, kiosk: true, problem: "" };
     known = s.known || null;
+    if (openedRefused === null) { const c = curtainFor(); openedRefused = c ? c.kind !== "fullscreen" : !!(s.you && s.you.refused); }
     if (C && isTop) C.update(s.cluster || null);          // the lab's other servers, should this one stop
     render();
     if (isTop && wasOn !== state.on) {
@@ -560,15 +562,27 @@
     // Read the file now: pages often revoke the blob URL right after the click.
     capture(a.getAttribute("download") || "download", fetch(href).then((r) => r.blob()));
   }
+  // Over plain HTTP, Chrome and Edge hold back every file a page saves ("insecure download") until the student keeps it
+  // in the browser's own download list. Said on every page, Jupyter, draw.io and Office included: the first three
+  // times on this PC, then once a visit.
+  let keepAt = 0;
+  function tellKeep(a) {
+    if (window.isSecureContext || !IS_CHROMIUM || !/^(blob:|data:)/.test(a.href || "") || !a.hasAttribute("download")) return;
+    const n = ls.get("foct.keep", 0);
+    if (Date.now() - keepAt < 2000 || (keepAt && n >= 3)) return;       // the same click, or said already
+    keepAt = Date.now();
+    ls.set("foct.keep", n + 1);
+    toast("If the browser holds the file back as not secure: open its download list (top right) and choose Keep.", 9000);
+  }
   const anchorClick = HTMLAnchorElement.prototype.click;
   function ourAnchorClick(...args) {
-    try { captureAnchor(this); } catch { /* never block a download */ }
+    try { captureAnchor(this); tellKeep(this); } catch { /* never block a download */ }
     return anchorClick.apply(this, args);
   }
   HTMLAnchorElement.prototype.click = ourAnchorClick;
   document.addEventListener("click", (e) => {
     const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
-    if (a) captureAnchor(a);
+    if (a) { captureAnchor(a); tellKeep(a); }
   }, true);
 
   // ------------------------------------------------------------ leaving the exam, full screen, editors, screens
@@ -847,6 +861,9 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
   }
   function renderCurtain() {
     const c = curtainFor();
+    // A page that was opened while the server refused the lab's files (exam paused, time up, no helper yet, another lab,
+    // or this PC had not checked in for a while) is empty: when the exam goes on, or is over, it loads again.
+    if (!c && openedRefused) { openedRefused = false; location.reload(); return; }
     if (!c) { if (curtainEl) { curtainEl.remove(); curtainEl = null; } return; }
     addStyle();
     const sig = c.kind + "|" + c.text;
@@ -938,8 +955,8 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", grey, { once: true }); else grey();
   }
 
-  function toast(msg) {
-    if (!isTop) { const api = topApi(); if (api) api.toast(msg); return; }
+  function toast(msg, ms = 3200) {
+    if (!isTop) { const api = topApi(); if (api) api.toast(msg, ms); return; }
     if (msg === lastToast && Date.now() - lastToastAt < 2000) return;
     lastToast = msg;
     lastToastAt = Date.now();
@@ -950,7 +967,7 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
     void toastEl.offsetWidth;            // restart the fade-in
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
   }
 
   let bannerEl = null;

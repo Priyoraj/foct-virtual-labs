@@ -155,6 +155,22 @@ pages. Start the server with `--https`: it creates a **lab certificate authority
 labs are re-imaged for exams. Secure mode adds the full Java 21 runtime, Jupyter file
 access and `input()`, and direct save-back to files.
 
+**Files saved over plain HTTP.** Current Chrome and Edge hold back every file a page saves from an
+address without HTTPS, as an "insecure download", until the student opens the browser's download
+list and chooses *Keep*. The labs say so when it happens, and exam work reaches the teacher all the
+same. Secure mode ends this. So does a browser policy on the lab PCs that treats the lab server's
+address as secure; it also brings everything else secure mode adds, without a certificate, but the
+connection stays unencrypted, so use it for the lab server's address only. From an elevated command
+prompt on each PC, with the server's own address and port:
+
+```bat
+reg add "HKLM\SOFTWARE\Policies\Google\Chrome\OverrideSecurityRestrictionsOnInsecureOrigin" /v 1 /t REG_SZ /d "http://192.168.1.10:8080" /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Edge\OverrideSecurityRestrictionsOnInsecureOrigin" /v 1 /t REG_SZ /d "http://192.168.1.10:8080" /f
+```
+
+Restart the browser; `chrome://policy` and `edge://policy` list it. More servers get `/v 2`, `/v 3`
+and so on. Deleting the values undoes it.
+
 The CA is **name-constrained** to private IP ranges and local host names, so a leaked key cannot
 impersonate public websites. Keep `server/certs/foct-lab-ca.key` on the server only. If the
 university has a real certificate (e.g. for `vlabs.adtu.in`), use

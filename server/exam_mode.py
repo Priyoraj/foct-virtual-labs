@@ -47,7 +47,8 @@ BLOCKED_EXT = {".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", 
                ".msp", ".scr", ".pif", ".lnk", ".dll", ".cpl", ".hta", ".reg", ".sys", ".scf", ".url"}
 WIN_BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
-NAME_RE = re.compile(r"[\w .'\-]{2,80}")
+# Letters of any script. The vowel signs of Bengali, Assamese, Hindi and the other Indian scripts do not count as \w.
+NAME_RE = re.compile("[\\w .'\u2019\\-\u0900-\u0dff\u200c\u200d]{2,80}")
 ENROL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._ \-]{1,39}")
 
 LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter",
@@ -658,9 +659,11 @@ class ExamMode:
             rec["seen"] = time.time()
             rec["ip_now"] = ip
             rec["at"] = self.me
-            rec.pop("stale_logged", None)
-            return {"name": rec["name"], "enrolment": rec["enrolment"], "folder": rec["folder"],
-                    "saved": rec["saved"], "locked": rec.get("locked")}
+            you = {"name": rec["name"], "enrolment": rec["enrolment"], "folder": rec["folder"],
+                   "saved": rec["saved"], "locked": rec.get("locked")}
+            if rec.pop("stale_logged", None):       # its page was opened after a break, before this check-in, and got
+                you["refused"] = True               # none of the lab's files: it loads once more (exam.js)
+            return you
 
     def event(self, token, kind, detail="", count=1, secs=0):
         """A page reports an incident. Returns {"locked": lock or None, "new": locked just now, "who": ...}."""
@@ -733,13 +736,20 @@ class ExamMode:
             if rec.get("locked"):
                 return 403, "The exam is paused on this PC."
             if time.time() - rec["seen"] > STALE:
-                if not rec.get("stale_logged"):
-                    rec["stale_logged"] = True
-                    rec.setdefault("counts", {})["stale"] = rec.get("counts", {}).get("stale", 0) + 1
-                    self._log(rec, "stale", "used the labs without checking in (exam script stopped?)")
-                    self._save()
+                rec.setdefault("stale_logged", time.time())
+                self._note_stale(rec)
                 return 403, "This PC stopped checking in with the exam."
             return None
+
+    def _note_stale(self, rec):
+        """Tell the teacher about a PC that asks for labs without checking in (lock held). A page that is opened again
+        after a break (the PC slept, or was restarted) checks in within a moment, so that does not count."""
+        t = rec.get("stale_logged")
+        if t and t is not True and time.time() - t > 10:
+            rec["stale_logged"] = True
+            rec.setdefault("counts", {})["stale"] = rec.get("counts", {}).get("stale", 0) + 1
+            self._log(rec, "stale", "used the labs without checking in (exam script stopped?)")
+            self._save()
 
     # ------------------------------------------------------------ exam helper (exam-helper.vbs on the PC)
     def _agent_for(self, ip):
@@ -971,6 +981,7 @@ class ExamMode:
             now = time.time()
             counts = {}
             for r in self.students.values():
+                self._note_stale(r)
                 k = re.sub(r"[\s/._-]", "", r["enrolment"])
                 counts[k] = counts.get(k, 0) + 1
             rows = []
