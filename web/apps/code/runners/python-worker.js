@@ -35,7 +35,7 @@ def _foct_readline():
         line = run_sync(js.foctReadLineAsync())
     else:
         line = js.foctReadLineSync()
-    return None if line is None else str(line)
+    return line if isinstance(line, str) else None      # the end of the input: null, which Pyodide gives as jsnull
 
 class _FoctStdin(io.TextIOBase):
     def __init__(self):
@@ -226,7 +226,20 @@ async function loadExtras() {
   extrasAt = Date.now();
 }
 
+// Packages that pandas imports by itself when one of these is used: the program does not name them.
+const PANDAS_NEEDS = [
+  [/\b(?:read_excel|to_excel|ExcelWriter|ExcelFile)\b/, "openpyxl"],
+  [/\.xls\b/, "xlrd"],
+  [/\b(?:read_html|read_xml|to_xml)\b/, "lxml"],
+  [/\bto_markdown\b/, "tabulate"],
+  [/\bto_latex\b|\.style\b/, "jinja2"],
+  [/\b(?:read|to)_(?:parquet|feather)\b/, "pyarrow"],
+  [/\.(?:plot|hist|boxplot)\b/, "matplotlib"],
+  [/["'](?:kendall|spearman|cubic|quadratic|spline|polynomial|pchip|akima|kde|density)["']|\.(?:kde|density)\(/, "scipy"],
+];
+
 async function ensurePackages(code) {
+  if (/\bpandas\b/.test(code)) for (const [re, name] of PANDAS_NEEDS) if (re.test(code)) code += `\nimport ${name}`;
   const msg = (m) => { out?.flush(); post({ type: "info", text: m.trim() + "\n" }); };
   await py.loadPackagesFromImports(code, { messageCallback: msg, errorCallback: msg });
   // Pure-Python packages of the lab are installed on demand, when the program imports them.

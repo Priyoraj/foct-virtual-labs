@@ -954,12 +954,25 @@ def _foct_kernel_hints():
     shell.system = system
     shell.getoutput = getoutput
 
+    def in_lab(name):
+        import json
+        import pyodide_js
+        from pyodide.http import open_url
+        try:
+            if name in json.loads(open_url("/runtimes/pywheels/index.json").read()):
+                return True
+            return any(name in p.get("imports", []) for p in pyodide_js.lockfile.packages.to_py().values())
+        except Exception:
+            return False
+
     def missing_module(self, etype, value, tb, tb_offset=None):
         name = (getattr(value, "name", None) or "").split(".")[0] or "This module"
         if name in ("tkinter", "_tkinter", "turtle"):
             hint = f"{name} needs a desktop window, which a lab in the browser cannot open. For charts, use matplotlib."
         elif name in ("tensorflow", "torch", "torchvision", "keras"):
             hint = f"{name} is too big to run in a browser. For machine learning, use scikit-learn (import sklearn)."
+        elif in_lab(name):
+            hint = f"{name} is part of this lab. A package loads when a cell imports it: add   import {name}   to this cell and run it again."
         else:
             hint = (f"{name} is not part of this lab. Your teacher can add it on the lab server (pure-Python "
                     f"packages); then it loads by itself when imported. When this PC is online, "
@@ -1009,9 +1022,29 @@ def _foct_kernel_hints():
                     names.append(top)
         return names
 
+    # Packages that pandas imports by itself when one of these is used: the cell does not name them.
+    pandas_needs = [
+        (r"\b(?:read_excel|to_excel|ExcelWriter|ExcelFile)\b", "openpyxl"),
+        (r"\.xls\b", "xlrd"),
+        (r"\b(?:read_html|read_xml|to_xml)\b", "lxml"),
+        (r"\bto_markdown\b", "tabulate"),
+        (r"\bto_latex\b|\.style\b", "jinja2"),
+        (r"\b(?:read|to)_(?:parquet|feather)\b", "pyarrow"),
+        (r"\.(?:plot|hist|boxplot)\b", "matplotlib"),
+        (r"[\"'](?:kendall|spearman|cubic|quadratic|spline|polynomial|pchip|akima|kde|density)[\"']|\.(?:kde|density)\(", "scipy"),
+    ]
+
     async def auto_install(lines):
         try:
-            missing = [n for n in imported(lines) if n not in sys.modules and importlib.util.find_spec(n) is None]
+            names = imported(lines)
+            if "pandas" in sys.modules or "pandas" in names:
+                text = "".join(lines)
+                extra = [n for pattern, n in pandas_needs if n not in sys.modules and n not in names and re.search(pattern, text)]
+                if extra:
+                    import pyodide_js
+                    await pyodide_js.loadPackagesFromImports("\n".join("import " + n for n in extra))
+                    names += extra
+            missing = [n for n in names if n not in sys.modules and importlib.util.find_spec(n) is None]
             if missing:
                 index = await (await pyfetch("/runtimes/pywheels/index.json", cache="no-cache")).json()
                 projects = []
@@ -1052,6 +1085,20 @@ def patch_kernel(dest):
     log(f"  notebook hints added to {patched} kernel files")
 
 
+def patch_launcher(dest):
+    """A notebook page opened in a background tab (Ctrl+click) came up without Python: when the kernel is added, the page
+    asks for its list of kernels through a timer that stands still while the page is hidden. Now it asks at once."""
+    n = 0
+    for js in (dest / "build").glob("*.js"):
+        b = js.read_bytes()
+        new = re.sub(rb"(\.changed\.connect\(\(\)=>\{\w+\.)refreshSpecs\(\)", rb"\1requestSpecs()", b)
+        if new != b:
+            js.write_bytes(new)
+            n += 1
+    if not n:
+        raise RuntimeError("JupyterLite changed: could not find where it asks for the list of kernels")
+
+
 def setup_jupyterlite():
     dest = WEB / "apps" / "notebook"
     src = ROOT / "tools" / "jupyterlite"
@@ -1061,6 +1108,7 @@ def setup_jupyterlite():
             stamp.update(p.name.encode())
             stamp.update(p.read_bytes())
     stamp.update(KERNEL_HINTS.encode())              # the notebook hints are part of the build too
+    stamp.update(b"patch_launcher")
     version = f"{JUPYTERLITE_VERSION}-{stamp.hexdigest()[:10]}"
     if is_done(dest, version):
         return log("  already built")
@@ -1094,6 +1142,7 @@ def setup_jupyterlite():
     subprocess.check_call([str(py), "-m", "jupyter", "lite", "build",
                            "--output-dir", str(dest)], cwd=work, env=env)
     patch_kernel(dest)
+    patch_launcher(dest)
     mark_done(dest, version)
 
 

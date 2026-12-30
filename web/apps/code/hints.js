@@ -72,9 +72,13 @@ async function pythonHints(files, output) {
     } else if (TOO_BIG.has(top)) {
       hints.push(`Hint: ${top} is too big to run in a browser. For machine learning, use scikit-learn (import sklearn).`);
     } else if (!own) {
-      const { byName } = await packages();
+      const { byName, byImport } = await packages();
       const imp = byName.get(norm(top));
-      hints.push(imp && imp !== top
+      hints.push(byImport.has(top.toLowerCase())
+        ? (new RegExp(`^\\s*(?:import|from)\\s.*\\b${top}\\b`, "m").test(src)
+          ? `Hint: ${top} is part of this lab, but it could not be loaded from the lab server. Check the network and run again.`
+          : `Hint: ${top} is part of this lab. A package loads when your program imports it, so add   import ${top}   at the top and run again.`)
+        : imp && imp !== top
         ? `Hint: "${top}" is the name pip uses. In Python this package is   import ${imp}`
         : `Hint: ${top} is not part of this lab. Your teacher can add it on the lab server (pure-Python packages); ` +
           `then it loads by itself when your program imports it. If ${top} is your own file, add it with + as ${top}.py.`);
