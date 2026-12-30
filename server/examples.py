@@ -185,23 +185,26 @@ ABOUT = {
     "c": [
         "Programs are C17, compiled by clang to WebAssembly and run inside the browser. Each example is one file, main.c.",
         "The C standard library is there: stdio.h, stdlib.h, string.h, math.h, ctype.h, time.h, limits.h, stdbool.h ...",
-        "Not available: fork, threads, signals, sockets, system(), conio.h, graphics.h, windows.h and dos.h.",
+        "Not available: fork, threads, signals, sockets and graphics.h. Write standard C, without Turbo C's conio.h, dos.h "
+        "and void main(), and without system().",
         "Input: scanf, getchar and fgets read what the student types in the console. Print a prompt before each input.",
         "A program may create, write and read its own files in the current folder.",
     ],
     "cpp": [
         "Programs are C++20, compiled by clang to WebAssembly and run inside the browser. Each example is one file, main.cpp.",
         "The standard library is there: iostream, iomanip, string, vector, map, set, stack, queue, algorithm, memory, "
-        "exceptions, templates ...; write each #include (bits/stdc++.h does not exist here).",
-        "Not available: threads (std::thread), sockets, system(), conio.h, graphics.h and windows.h.",
+        "exceptions, templates ...; write each #include rather than bits/stdc++.h.",
+        "Not available: threads (std::thread), sockets and graphics.h. Write standard C++, without conio.h, windows.h and system().",
         "Input with cin. Print a prompt before each input.",
     ],
     "java": [
         "Java 21. Each example is one file, Main.java: the class with main() is public class Main, and any other "
         "classes go in the same file without the word public.",
         "Input with java.util.Scanner(System.in). Print a prompt before each input.",
-        "Stay with java.lang, java.util and java.io (console and files in the current folder). Avoid threads, "
-        "networking, Swing, AWT or JavaFX windows, and reflection.",
+        "Stay with java.lang and java.util. Threads work: Thread, Runnable, synchronized, wait and notify.",
+        "On PCs that open the labs over plain HTTP these do not work: files, and the thread pools and locks of "
+        "java.util.concurrent.",
+        "Not available: networking, JDBC, Swing, AWT and JavaFX windows. Avoid reflection.",
     ],
     "python": [
         "Python 3.14 (Pyodide) running inside the browser. Each example is one file, main.py.",
@@ -463,11 +466,12 @@ SECTION_ALIASES = {"program": "code", "source": "code", "script": "script", "que
                    "markdown cell": "markdown", "assignments": "statements",
                    "command": "commands", "shell": "commands", "bash": "commands", "steps": "commands"}
 WARN_USES = {   # things a lab does not have, and how to spot them in an example
-    "c": [(r"#\s*include\s*<(conio|graphics|windows|dos|pthread|unistd|sys/\w+)\.h>", "includes <{0}.h>, which the C lab does not have"),
+    "c": [(r"#\s*include\s*<(graphics|pthread|sys/(?:socket|wait|ipc|shm|sem|msg))\.h>", "includes <{0}.h>, which the C lab does not have"),
           (r"\bfork\s*\(", "calls fork(), which only the OS Lab has")],
-    "cpp": [(r"#\s*include\s*<(bits/stdc\+\+|conio|graphics|windows|thread)(\.h)?>", "includes <{0}>, which the C++ lab does not have")],
+    "cpp": [(r"#\s*include\s*<(graphics\.h|thread|(?:iostream|fstream|iomanip)\.h)>", "includes <{0}>, which the C++ lab does not have")],
     "java": [(r"\b(javax\.swing|java\.awt|javafx|java\.net)\b", "uses {0}, which the Java lab does not have"),
-             (r"\bnew\s+Thread\b|\bextends\s+Thread\b|\bimplements\s+Runnable\b", "uses threads, which the Java lab does not run reliably")],
+             (r"\b(FileReader|FileWriter|File(?:In|Out)putStream|RandomAccessFile|java\.nio\.file|ExecutorService|Executors|CompletableFuture|"
+              r"ReentrantLock|CountDownLatch|Semaphore)\b", "uses {0}, which needs full Java: student PCs have it in secure mode (HTTPS) only")],
     "python": [(r"^\s*(?:import|from)\s+(tkinter|turtle|threading|multiprocessing|socket|requests|urllib\.request)\b",
                 "imports {0}, which does not work in the browser")],
     "iot-uno": [(r"#\s*include\s*<(WiFi|HTTPClient|WebServer|PubSubClient|ThingSpeak|ESP32Servo|Preferences)\.h>",
