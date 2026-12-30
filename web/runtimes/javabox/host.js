@@ -96,7 +96,8 @@ function control(msg) {
     case "FOCT_PART": send({ type: "out", stream: "stdout", text: arg }); break;
     case "FOCT_PARTERR": send({ type: "out", stream: "stderr", text: arg }); break;
     case "FOCT_WAIT": send({ type: "stdin-request" }); break;
-    case "FOCT_EXIT": send({ type: "exit", code: arg === "compile" ? "compile" : parseInt(arg, 10) }); break;
+    case "FOCT_EXIT": send({ type: "exit", code: arg === "compile" ? "compile" : parseInt(arg, 10), restart: / restart$/.test(arg) }); break;
+    case "FOCT_RESTART": send({ type: "restart" }); break;
     case "FOCT_ERROR": send({ type: "out", stream: "stderr", text: arg + "\n" }); break;
   }
 }

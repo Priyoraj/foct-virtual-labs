@@ -1,19 +1,11 @@
 // Java support for the browser compiler (javac + TeaVM):
 //  - console input: System.in is routed to the page through foct.Stdin
-//  - java.util.Scanner / InputMismatchException (missing from TeaVM) are provided as foct.*
+//  - java.util.Scanner / InputMismatchException / StringJoiner (missing from TeaVM) are provided as foct.*, and so are
+//    Integer.parseInt() ... with Java's error messages
 //  - System.exit() ends the program cleanly
 // Student sources are rewritten in place, keeping every line number unchanged.
 
 export const SHIMS = {
-  "NeedInput.java": `package foct;
-
-/** Thrown when the program wants more keyboard input than has been typed so far. */
-public final class NeedInput extends Error {
-    public NeedInput() {
-        super("waiting for keyboard input");
-    }
-}
-`,
   "Stdin.java": `package foct;
 
 import java.io.InputStream;
@@ -41,7 +33,8 @@ public final class Stdin extends InputStream {
     int readChar() {
         if (pos < text.length()) return text.charAt(pos++);
         if (eof) return -1;
-        throw new NeedInput();
+        Page.tell("NEED");
+        return -1;       // (not reached)
     }
 
     int availableChars() {
@@ -439,6 +432,112 @@ public final class Sys {
     }
 }
 `,
+  "Page.java": `package foct;
+
+/** Messages to the page (java-run-worker.js), between NUL characters. The page ends the program inside this call: none of
+ *  its finally blocks or catch (Throwable) run any more, as when a real program waits for the keyboard or exits. */
+final class Page {
+    private Page() {}
+
+    static void tell(String what) {
+        System.out.flush();
+        System.err.flush();
+        System.err.print("\\u0000FOCT:" + what + "\\u0000");
+        System.err.flush();
+    }
+}
+`,
+  "Num.java": `package foct;
+
+/** Integer.parseInt("x") ...: in the browser's Java library the error says something else than Java's "For input string",
+ *  or (Double) nothing at all. And the size of a new array, where a negative number ended the program. */
+public final class Num {
+    private Num() {}
+
+    private static NumberFormatException bad(String s, int radix) {
+        return new NumberFormatException(s == null ? "Cannot parse null string: null"
+            : "For input string: \\"" + s + "\\"" + (radix == 10 ? "" : " under radix " + radix));
+    }
+
+    public static int parseInt(String s) { return parseInt(s, 10); }
+    public static int parseInt(String s, int radix) {
+        try { return Integer.parseInt(s, radix); } catch (NumberFormatException e) { throw bad(s, radix); }
+    }
+    public static long parseLong(String s) { return parseLong(s, 10); }
+    public static long parseLong(String s, int radix) {
+        try { return Long.parseLong(s, radix); } catch (NumberFormatException e) { throw bad(s, radix); }
+    }
+    public static double parseDouble(String s) {
+        try { return Double.parseDouble(s.trim()); }
+        catch (NumberFormatException e) { throw s.trim().isEmpty() ? new NumberFormatException("empty String") : bad(s, 10); }
+    }
+    public static float parseFloat(String s) {
+        try { return Float.parseFloat(s.trim()); }
+        catch (NumberFormatException e) { throw s.trim().isEmpty() ? new NumberFormatException("empty String") : bad(s, 10); }
+    }
+    public static Integer integerOf(int n) { return n; }
+    public static Integer integerOf(String s) { return parseInt(s, 10); }
+    public static Integer integerOf(String s, int radix) { return parseInt(s, radix); }
+    public static Long longOf(long n) { return n; }
+    public static Long longOf(String s) { return parseLong(s, 10); }
+    public static Long longOf(String s, int radix) { return parseLong(s, radix); }
+    public static Double doubleOf(double n) { return n; }
+    public static Double doubleOf(String s) { return parseDouble(s); }
+    public static Float floatOf(float n) { return n; }
+    public static Float floatOf(String s) { return parseFloat(s); }
+
+    /** For  5 / 0 : javac works constants out itself, and this one crashes on the zero. (Not final, so no constant.) */
+    public static int ZERO = 0;
+
+    public static int size(int n) {
+        if (n < 0) throw new NegativeArraySizeException(String.valueOf(n));
+        return n;
+    }
+}
+`,
+  "StringJoiner.java": `package foct;
+
+/** java.util.StringJoiner. */
+public final class StringJoiner {
+    private final String separator, prefix, suffix;
+    private StringBuilder text;
+    private String empty;
+
+    public StringJoiner(CharSequence separator) {
+        this(separator, "", "");
+    }
+
+    public StringJoiner(CharSequence separator, CharSequence prefix, CharSequence suffix) {
+        this.separator = separator.toString();
+        this.prefix = prefix.toString();
+        this.suffix = suffix.toString();
+    }
+
+    public StringJoiner setEmptyValue(CharSequence value) {
+        empty = value.toString();
+        return this;
+    }
+
+    public StringJoiner add(CharSequence s) {
+        if (text == null) text = new StringBuilder(); else text.append(separator);
+        text.append(String.valueOf(s));
+        return this;
+    }
+
+    public StringJoiner merge(StringJoiner other) {
+        return other.text == null ? this : add(other.text.toString());
+    }
+
+    public int length() {
+        return toString().length();
+    }
+
+    @Override
+    public String toString() {
+        return text == null ? (empty != null ? empty : prefix + suffix) : prefix + text + suffix;
+    }
+}
+`,
   "InputMismatchException.java": `package foct;
 
 import java.util.NoSuchElementException;
@@ -824,6 +923,14 @@ public final class Scanner implements Closeable, Iterator<String> {
 `,
 };
 
+// System.exit(): in basic mode it tells the page, in the full OpenJDK FoctServer (web/runtimes/javabox)
+export const BASIC_SYS = SHIMS["Sys.java"].replace("System.out.flush();", 'Page.tell("HALT:" + status);');
+export const JDK_SYS = SHIMS["Sys.java"].replace("System.out.flush();", `try {
+            Class.forName("FoctServer", false, Sys.class.getClassLoader()).getMethod("exit", int.class).invoke(null, status);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }`);
+
 // ------------------------------------------------------------------ lexer
 /** Same-length copy of a Java source where comments, strings and chars are blanked out. */
 export function maskJava(src) {
@@ -860,7 +967,7 @@ export function maskJava(src) {
   return out.join("");
 }
 
-const SHIM_TYPES = ["Scanner", "InputMismatchException"];
+const SHIM_TYPES = ["Scanner", "InputMismatchException", "StringJoiner"];
 
 /** Rewrites one student file. Returns { text, shift } where shift adjusts diagnostics columns. */
 export function rewriteJava(src, opts = {}) {
@@ -877,6 +984,11 @@ export function rewriteJava(src, opts = {}) {
     [/\bString\s*\.\s*format\s*\(/g, "foct.Fmt.format("],
     [/\bjava\s*\.\s*util\s*\.\s*Scanner\b/g, "foct.Scanner"],
     [/\bjava\s*\.\s*util\s*\.\s*InputMismatchException\b/g, "foct.InputMismatchException"],
+    [/\bjava\s*\.\s*util\s*\.\s*StringJoiner\b/g, "foct.StringJoiner"],
+    [/\bThread\s*\.\s*(MIN|NORM|MAX)_PRIORITY\b/g, (m, which) => ({ MIN: "1", NORM: "5", MAX: "10" })[which]],
+    [/\b(?:Integer|Long|Double|Float)(\s*(?:\.|::)\s*parse(?:Int|Long|Double|Float))\b/g, (m, call) => `foct.Num${call}`],
+    [/([/%]\s*)0(?![\w.])/g, (m, op) => `${op}foct.Num.ZERO`],
+    [/\b(Integer|Long|Double|Float)(\s*(?:\.|::)\s*)valueOf\b/g, (m, type, dot) => `foct.Num${dot}${type.toLowerCase()}Of`],
   ];
   for (const [re, rep] of rules) {
     for (const m of masked.matchAll(re)) {
@@ -884,7 +996,19 @@ export function rewriteJava(src, opts = {}) {
       edits.push([m.index, m.index + m[0].length, typeof rep === "function" ? rep(...m) : rep]);
     }
   }
-  edits.sort((a, b) => b[0] - a[0]);
+  if (!opts.jdk) {                      // new int[n] -> new int[foct.Num.size(n)], unless n is a number
+    for (const m of masked.matchAll(/\bnew\s+[A-Za-z_][\w.]*\s*(?:<[^<>;]*>)?\s*(?=\[)/g)) {
+      for (let at = m.index + m[0].length; masked[at] === "["; ) {
+        let end = at + 1;
+        for (let deep = 1; end < masked.length && (deep += masked[end] === "[" ? 1 : masked[end] === "]" ? -1 : 0); ) end++;
+        const size = masked.slice(at + 1, end).trim();
+        if (!size) break;
+        if (!/^\d+$/.test(size)) edits.push([at + 1, at + 1, "foct.Num.size("], [end, end, ")"]);
+        at = end + 1;
+      }
+    }
+  }
+  edits.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
   let text = src, code = masked;
   for (const [a, b, rep] of edits) {
     text = text.slice(0, a) + rep + text.slice(b);
@@ -960,13 +1084,6 @@ export function launcherSource(mainClass) {
         int status = 0;
         try {
             ${ref}.main(new String[0]);
-        } catch (foct.NeedInput e) {
-            System.out.flush();
-            System.err.print("\\u0000FOCT:NEED\\u0000");
-            System.err.flush();
-            return;
-        } catch (foct.ExitError e) {
-            status = e.status;
         } catch (Throwable t) {
             System.out.flush();
             System.err.print("Exception in thread \\"main\\" ");

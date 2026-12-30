@@ -1,6 +1,6 @@
 // Java compiler worker: javac + TeaVM (both compiled to WebAssembly) produce a WebAssembly program.
 import { load } from "/runtimes/teavm/compiler.wasm-runtime.js";
-import { SHIMS, rewriteJava, findMainClasses, launcherSource } from "./java-support.js";
+import { SHIMS, BASIC_SYS, rewriteJava, findMainClasses, launcherSource } from "./java-support.js";
 
 const BASE = "/runtimes/teavm/";
 let compiler = null;
@@ -41,6 +41,18 @@ function format(list) {
   }).join("\n");
 }
 
+/** Why a program that is right does not compile here: parts of Java's library that basic mode, or any browser, lacks. */
+function libraryNote(files) {
+  const code = files.map((f) => f.text).join("\n");
+  if (/\b(javax\s*\.\s*swing|java\s*\.\s*awt|javafx)\b/.test(code)) return "windows (Swing, AWT, JavaFX) cannot open in a browser: these labs run console programs.";
+  if (/\bjava\s*\.\s*sql\b/.test(code)) return "JDBC cannot reach a database from a browser. For SQL, use the SQL Lab.";
+  if (/\bjava\s*\.\s*net\b/.test(code)) return "networking is not available to a program in a browser.";
+  const full = "The full Java 21 runtime has them: open the lab over HTTPS (Help > Secure mode).";
+  if (/\b(File(Reader|Writer|InputStream|OutputStream)?|RandomAccessFile|Files|Paths|java\s*\.\s*nio)\b/.test(code)) return `files are not available in basic Java mode. ${full}`;
+  if (/\b(Executors?|ExecutorService|CompletableFuture|CountDownLatch|Semaphore|ReentrantLock|\w*BlockingQueue)\b/.test(code)) return `thread pools and java.util.concurrent's locks are not available in basic Java mode (Thread, synchronized, wait and notify are). ${full}`;
+  return "";
+}
+
 async function compile(files, mainHint) {
   const t0 = performance.now();
   diags = [];
@@ -56,7 +68,7 @@ async function compile(files, mainHint) {
     if (shift) shifts[path] = shift;
     for (const cls of findMainClasses(f.text)) mains.push({ cls, file: f.name });
   }
-  for (const [path, src] of Object.entries(SHIMS)) if (!nameOf[path]) compiler.addSourceFile(path, src);
+  for (const [path, src] of Object.entries({ ...SHIMS, "Sys.java": BASIC_SYS })) if (!nameOf[path]) compiler.addSourceFile(path, src);
   const main = mains.find((m) => m.file === mainHint) || mains[0];
   if (!main) {
     return {
@@ -78,24 +90,30 @@ async function compile(files, mainHint) {
   try {
     ok = compiler.compile();
   } catch (e) {
-    return { ok: false, ms: Math.round(performance.now() - t0), diagnostics: [], log: "javac crashed: " + (e.message || e) };
+    const zero = /divide by zero|unrepresentable/.test(e.message);
+    return {
+      ok: false, crashed: true, ms: Math.round(performance.now() - t0), diagnostics: [],
+      log: zero ? "error: a constant expression of the program divides by zero, or its result is too big. (javac works out constants before the program runs.)\nPut the numbers into variables that are not final: then the program compiles, and the division fails when it runs."
+        : "javac crashed: " + (e.message || e),
+    };
   }
   let list = diags.map(fix);
   if (!ok || list.some((d) => d.severity === "error")) {
-    return { ok: false, ms: Math.round(performance.now() - t0), diagnostics: list, log: format(list) };
+    const why = libraryNote(files);
+    return { ok: false, ms: Math.round(performance.now() - t0), diagnostics: list, log: format(list) + (why ? `\nnote: ${why}` : "") };
   }
   const warnings = list;
   diags = [];
   try {
     ok = await compiler.generateWebAssembly({ outputName: "app", mainClass: "__FoctLauncher", obfuscated: false, strictMode: true });
   } catch (e) {
-    return { ok: false, ms: Math.round(performance.now() - t0), diagnostics: [], log: "TeaVM failed: " + (e.message || e) };
+    return { ok: false, crashed: true, ms: Math.round(performance.now() - t0), diagnostics: [], log: "TeaVM failed: " + (e.message || e) };
   }
   list = diags.map(fix);
   const errors = list.filter((d) => d.severity === "error");
   if (!ok || errors.length) {
     const hint = errors.some((d) => /not found|was not found|can't be found|Method .* not found/i.test(d.message))
-      ? "\nnote: this part of the Java library is not available in the browser runtime (for example Swing, AWT, JDBC, networking or thread pools)."
+      ? `\nnote: ${libraryNote(files) || "this part of the Java library is not available in the browser runtime (for example Swing, AWT, JDBC, networking or thread pools)."}`
       : "";
     return { ok: false, ms: Math.round(performance.now() - t0), diagnostics: errors, log: format(errors) + hint };
   }

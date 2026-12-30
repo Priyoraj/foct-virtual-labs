@@ -5,7 +5,7 @@
 // ctx = { files:[{name,text}], main, settings, console, stdinMode, preset,
 //         onStatus(text), onCompiled({ok, log, ms}), onProgress(fraction) }
 import { StdinHost } from "./stdin.js";
-import { SHIMS, rewriteJava, findMainClasses } from "./java-support.js";
+import { SHIMS, JDK_SYS, rewriteJava, findMainClasses } from "./java-support.js";
 
 const enc = new TextEncoder();
 
@@ -217,6 +217,7 @@ export class JdkJavaRunner {
     if (m.type === "progress") this.progress?.(m.value);
     else if (m.type === "ready") { this.engine = "Java " + m.version.split(".")[0] + " (OpenJDK)"; this.resolveReady?.(); }
     else if (m.type === "fatal") this.rejectReady?.(new Error(m.message));
+    else if (m.type === "restart") this.restart();        // a program that System.exit() did not end
     else if (m.type === "died") { this.current?.finish({ code: m.code }); this.reset(); this.load(); }
     else this.current?.handle(m);
   }
@@ -240,6 +241,13 @@ export class JdkJavaRunner {
     this.ready = null;
   }
 
+  /** A new JVM (some seconds), when threads of the last program are left in this one. */
+  restart() {
+    const next = this.current;           // started meanwhile, but this JVM has not got to it
+    this.reset();
+    this.load().then(() => { if (next && this.current === next) next.start(); }, () => {});
+  }
+
   async run(ctx) {
     this.stopped = false;
     await this.load(ctx.onProgress);
@@ -253,8 +261,7 @@ export class JdkJavaRunner {
       return { compiled: false };
     }
     const files = src.map((f) => ({ name: f.name, text: rewriteJava(f.text, { jdk: true }).text }));
-    files.push({ name: "foct/Sys.java", text: SHIMS["Sys.java"] }, { name: "foct/ExitError.java", text: SHIMS["ExitError.java"] });
-    const win = this.frame.contentWindow;
+    files.push({ name: "foct/Sys.java", text: JDK_SYS }, { name: "foct/ExitError.java", text: SHIMS["ExitError.java"] });
     return new Promise((resolve) => {
       const diags = [];
       let compiled = false;
@@ -277,20 +284,22 @@ export class JdkJavaRunner {
           else if (m.type === "stdin-request") {
             const line = await ctx.console.readLine();
             if (this.current !== cur) return;
-            win.postMessage(line === null ? { type: "eof" } : { type: "stdin", text: line }, location.origin);
+            this.frame.contentWindow.postMessage(line === null ? { type: "eof" } : { type: "stdin", text: line }, location.origin);
           } else if (m.type === "exit") {
             if (m.code === "compile") {
               ctx.onCompiled({ ok: false, log: formatDiags(diags) });
               finish({ compiled: false });
             } else {
               finish({ compiled: true, code: m.code, ms: Math.round(performance.now() - t0) });
+              if (m.restart) this.restart();
             }
           }
         },
       };
       this.current = cur;
       void compiled;
-      win.postMessage({ type: "run", main: main.cls, files }, location.origin);
+      cur.start = () => this.frame.contentWindow.postMessage({ type: "run", main: main.cls, files }, location.origin);
+      cur.start();
     });
   }
 
@@ -357,6 +366,11 @@ export class JavaRunner {
     ctx.onStatus("Compiling…");
     const c = await this.compile(ctx.files.filter((f) => f.name.endsWith(".java")), ctx.main);
     ctx.onCompiled(c);
+    if (c.crashed) {                 // a compiler that crashed does not compile the next program either: a new one
+      this.compiler.terminate();
+      this.ready = null;
+      this.load();
+    }
     if (!c.ok || this.stopped) return { compiled: c.ok, stopped: this.stopped };
     ctx.onStatus("Running…");
     return new Promise((resolve) => {

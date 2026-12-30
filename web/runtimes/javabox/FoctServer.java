@@ -13,6 +13,10 @@ import java.util.*;
  *   page -> JVM : "FOCT_RUN <mainClass> <files>\n" then per file "FOCT_FILE <name> <bytes>\n" + bytes
  *                 keyboard lines while a program runs; a line holding only \u0004 means end of input
  *   JVM -> page : lines starting with \u0001 are control messages, everything else is program output
+ *
+ * One JVM runs one program after the other. As with a JVM of its own, a program is over when main() and all its
+ * threads that are no daemons have ended, or at System.exit(). If threads of it are left then (daemons), the page
+ * starts a new JVM: "FOCT_EXIT <status> restart".
  */
 public class FoctServer {
     static final InputStream RAW_IN = System.in;
@@ -27,6 +31,7 @@ public class FoctServer {
         String line;
         while ((line = readLine()) != null) {
             if (line.startsWith("FOCT_RUN ")) {
+                running = true;
                 try {
                     run(line);
                 } catch (Throwable t) {
@@ -34,6 +39,8 @@ public class FoctServer {
                     RAW_OUT.println(C + "FOCT_ERROR " + t);
                     RAW_OUT.println(C + "FOCT_EXIT 1");
                 }
+                running = false;
+                if (exitGuard != null) { exitGuard.interrupt(); exitGuard = null; }
                 RAW_OUT.flush();
             } else if (line.equals("FOCT_PING")) {
                 RAW_OUT.println(C + "FOCT_READY " + System.getProperty("java.version"));
@@ -107,6 +114,7 @@ public class FoctServer {
         final ByteArrayOutputStream line = new ByteArrayOutputStream();
         LineOut(boolean err) { this.err = err; }
         @Override public synchronized void write(int b) {
+            if (over) return;
             if (b == '\n') {
                 (err ? RAW_ERR : RAW_OUT).println(line.toString(StandardCharsets.UTF_8));
                 line.reset();
@@ -115,6 +123,7 @@ public class FoctServer {
             }
         }
         @Override public synchronized void flush() {
+            if (over) return;
             if (line.size() > 0) {
                 RAW_OUT.println(C + (err ? "FOCT_PARTERR " : "FOCT_PART ") + line.toString(StandardCharsets.UTF_8));
                 line.reset();
@@ -132,7 +141,7 @@ public class FoctServer {
         int pos;
         boolean eof;
         boolean fill() throws IOException {
-            if (eof) return false;
+            if (eof || over) return false;
             progOut.flush();
             progErr.flush();
             RAW_OUT.println(C + "FOCT_WAIT");
@@ -196,6 +205,8 @@ public class FoctServer {
         RAW_OUT.println(C + "FOCT_COMPILED " + (System.currentTimeMillis() - t0));
         RAW_OUT.flush();
 
+        over = false;
+        resetNames();
         progOut = new PrintStream(new LineOut(false), true, StandardCharsets.UTF_8);
         progErr = new PrintStream(new LineOut(true), true, StandardCharsets.UTF_8);
         System.setIn(new ProgramIn());
@@ -208,26 +219,97 @@ public class FoctServer {
             m.setAccessible(true);
             m.invoke(null, (Object) new String[0]);
         } catch (InvocationTargetException e) {
-            Throwable cause = e.getCause();
-            Integer exit = exitStatus(cause);
-            if (exit != null) {
-                status = exit;
-            } else {
-                progOut.flush();
-                trimTrace(cause);
-                progErr.print("Exception in thread \"main\" ");
-                cause.printStackTrace(progErr);
-                status = 1;
-            }
+            status = failed(e.getCause());
+        } catch (LinkageError e) {                       // such as an exception in a static { } block
+            status = failed(e);
         } catch (NoSuchMethodException e) {
             progErr.println("error: no  public static void main(String[] args)  in class " + mainClass);
             status = 1;
         }
+        waitForThreads();
+        finish(status, !threads(true).isEmpty());
+        restoreStreams();
+    }
+
+    /** The uncaught exception of main(), as the JVM shows it. */
+    static int failed(Throwable t) {
+        if (over || isExit(t)) return 0;
+        progOut.flush();
+        trimTrace(t);
+        progErr.print("Exception in thread \"main\" ");
+        t.printStackTrace(progErr);
+        return 1;
+    }
+
+    // ------------------------------------------------------------------ the end of a program
+    static final Thread MAIN = Thread.currentThread();
+    static volatile boolean over = true;       // after the end nothing that the program still does shows
+
+    /** The threads of the program that still run, except main (and idle ones of the common pool): those that keep a
+     *  program going, or the daemons too. */
+    static List<Thread> threads(boolean daemonsToo) {
+        Thread[] all = new Thread[MAIN.getThreadGroup().activeCount() + 32];
+        int n = MAIN.getThreadGroup().enumerate(all);
+        List<Thread> out = new ArrayList<>();
+        for (Thread t : Arrays.copyOf(all, n)) {
+            boolean idle = t instanceof java.util.concurrent.ForkJoinWorkerThread && t.getState() != Thread.State.RUNNABLE;
+            if (t != MAIN && !idle && (daemonsToo || !t.isDaemon())) out.add(t);
+        }
+        return out;
+    }
+
+    static void waitForThreads() {
+        for (List<Thread> left; !over && !(left = threads(false)).isEmpty(); ) {
+            try { left.get(0).join(100); } catch (InterruptedException e) { /* meant for main(), which has ended */ }
+        }
+    }
+
+    /** Tells the page once that the program has ended. */
+    static synchronized void finish(int status, boolean restart) {
+        if (over) return;
         progOut.flush();
         progErr.flush();
-        restoreStreams();
-        RAW_OUT.println(C + "FOCT_EXIT " + status);
+        over = true;
+        RAW_OUT.println(C + "FOCT_EXIT " + status + (restart ? " restart" : ""));
         RAW_OUT.flush();
+    }
+
+    /** System.exit() in the program (foct.Sys, which then throws foct.ExitError): no finally block or other thread shows
+     *  anything any more. If main() does not end by that (it catches Throwable, or another thread called), a new JVM starts. */
+    public static void exit(int status) throws InterruptedException {
+        boolean alone = Thread.currentThread() == MAIN && threads(true).isEmpty();
+        finish(status, !alone);
+        if (!alone) return;
+        Thread guard = new Thread(MAIN.getThreadGroup().getParent(), () -> {
+            try {
+                Thread.sleep(700);
+                if (running) RAW_OUT.println(C + "FOCT_RESTART");
+                RAW_OUT.flush();
+            } catch (InterruptedException e) { /* the program has ended */ }
+        });
+        guard.setDaemon(true);
+        guard.start();
+        exitGuard = guard;
+    }
+    static volatile Thread exitGuard;
+    static volatile boolean running;
+
+    /** Thread-0, pool-1 and Timer-0 again for the next program, as in a JVM of its own. */
+    static void resetNames() {
+        try {
+            Class<?> u = Class.forName("sun.misc.Unsafe");
+            java.lang.reflect.Field f = u.getDeclaredField("theUnsafe");
+            f.setAccessible(true);
+            Object unsafe = f.get(null);
+            Method base = u.getMethod("staticFieldBase", java.lang.reflect.Field.class), offset = u.getMethod("staticFieldOffset", java.lang.reflect.Field.class);
+            Method putInt = u.getMethod("putIntVolatile", Object.class, long.class, int.class), get = u.getMethod("getObject", Object.class, long.class);
+            java.lang.reflect.Field next = Class.forName("java.lang.Thread$ThreadNumbering").getDeclaredField("next");
+            putInt.invoke(unsafe, base.invoke(unsafe, next), offset.invoke(unsafe, next), 0);
+            for (String[] c : new String[][] {{"java.util.concurrent.Executors$DefaultThreadFactory", "poolNumber", "1"}, {"java.util.Timer", "nextSerialNumber", "0"}}) {
+                java.lang.reflect.Field n = Class.forName(c[0]).getDeclaredField(c[1]);
+                ((java.util.concurrent.atomic.AtomicInteger) get.invoke(unsafe, base.invoke(unsafe, n), offset.invoke(unsafe, n))).set(Integer.parseInt(c[2]));
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) { /* then the numbers go on */ }
     }
 
     /** Hide the reflection/launcher frames below the student's main(). */
@@ -248,17 +330,8 @@ public class FoctServer {
         }
     }
 
-    /** System.exit(n) in student code is rewritten to throw foct.ExitError (see the IDE). */
-    static Integer exitStatus(Throwable t) {
-        for (; t != null; t = t.getCause()) {
-            if (t.getClass().getName().equals("foct.ExitError")) {
-                try {
-                    return t.getClass().getField("status").getInt(t);
-                } catch (ReflectiveOperationException e) {
-                    return 0;
-                }
-            }
-        }
-        return null;
+    static boolean isExit(Throwable t) {
+        for (; t != null; t = t.getCause()) if (t.getClass().getName().equals("foct.ExitError")) return true;
+        return false;
     }
 }

@@ -44,7 +44,7 @@ CLANG_PATCH = "fastwrite1+eh34"
 WASI_SDK = "34"
 MONACO_VERSION = "0.57.0"
 DRAWIO_VERSION = "32.7.4"
-TEAVM_BASE = "https://teavm.org/playground/3/"
+TEAVM_BASE = "https://teavm.org/playground/4/"
 OFFICE_ZIP = "https://codeload.github.com/ranuts/document/zip/refs/heads/gh-pages"
 SQLJS_VERSION = "1.16.0"
 PGLITE_VERSION = "0.5.16"
@@ -308,19 +308,19 @@ def setup_monaco():
 
 def setup_teavm():
     dest = WEB / "runtimes" / "teavm"
-    version = "playground-3+renames"
+    version = "playground-4+fixed"
     if is_done(dest, version):
         return log("  already installed")
     fresh_dir(dest)
-    for f in ["compiler.wasm", "compiler.wasm-runtime.js", "compiler.wasm-deobfuscator.wasm",
-              "compile-classlib-teavm.bin", "runtime-classlib-teavm.bin"]:
-        src = download(TEAVM_BASE + f, "teavm-" + f)
-        shutil.copy2(src, dest / f)
-    # Make Throwable.getMessage(), Object.getClass()/wait()/notify() ... visible to javac.
+    for f in ["compiler.wasm", "compiler.wasm-runtime.js", "compile-classlib-teavm.bin", "runtime-classlib-teavm.bin"]:
+        shutil.copy2(download(TEAVM_BASE + f, "teavm4-" + f), dest / f)
+    # names and lines for stack traces: one file for all programs, kept with TeaVM's own page
+    shutil.copy2(download(TEAVM_BASE + "wasm-gc/ui.wasm-deobfuscator.wasm", "teavm4-deobfuscator.wasm"), dest / "compiler.wasm-deobfuscator.wasm")
     sys.path.insert(0, str(ROOT / "tools"))
     import javasdk
-    n = javasdk.fix_archive(dest / "compile-classlib-teavm.bin")
-    log(f"  repaired {n} library classes for javac")
+    javasdk.fix_archive(dest / "compile-classlib-teavm.bin")     # what javac still does not see (getMessage() ... in older builds)
+    javasdk.fix_runtime(dest / "runtime-classlib-teavm.bin")     # threads, and messages of errors
+    log("  repaired the Java library: threads, error messages")
     mark_done(dest, version)
 
 
@@ -332,10 +332,56 @@ JAVABOX_FILES = {  # build tested with FoCT Virtual Labs (Nov 2026)
 }
 
 
+def fix_javabox_threads(path):
+    """In this build of OpenJDK a new thread does not wait until the thread that starts it has finished setting it up
+    (OpenJDK does, in thread_native_entry of os_linux.cpp). If the new one was faster, it died at once: "Exception in
+    thread "Thread-0" java.lang.NullPointerException". This puts the wait back: the new thread says INITIALIZED instead
+    of RUNNABLE, and goes on when the other one has set RUNNABLE. Returns False if the build is another one."""
+    def leb(n):
+        out = b""
+        while True:
+            c, n = n & 127, n >> 7
+            out += bytes([c | (128 if n else 0)])
+            if not n:
+                return out
+
+    def read_leb(p):
+        n = shift = 0
+        while True:
+            c = b[p]
+            p, n, shift = p + 1, n | (c & 127) << shift, shift + 7
+            if not c & 128:
+                return n, p
+    b = path.read_bytes()
+    # lock; thread->osthread()->set_state(RUNNABLE); notify; unlock
+    old = bytes.fromhex("20011082012002" "4102" "360200200110ac012001106f0b")
+    new = bytes.fromhex("20011082012002" "4101" "360200200110ac012001106f0b"
+                        "03402002fe10020041014604402002410142c0843dfe010200"      # while (state == INITIALIZED) wait, for
+                        "1a0c010b0b")                                             # at most a millisecond at a time
+    if b.count(old) != 1:
+        return False
+    at, p = b.index(old), 8
+    while True:                                 # the sections of the module, up to the code
+        size, body = read_leb(p + 1)
+        if b[p] == 10:
+            break
+        p = body + size
+    _, q = read_leb(body)
+    while True:                                 # its functions, up to the one with the pattern
+        n, start = read_leb(q)
+        if start <= at < start + n:
+            break
+        q = start + n
+    func = b[start:at] + new + b[at + len(old):start + n]
+    code = b[body:q] + leb(len(func)) + func + b[start + n:body + size]
+    path.write_bytes(b[:p] + b"\x0a" + leb(len(code)) + code + b[body + size:])
+    return True
+
+
 def setup_javabox():
     """Full OpenJDK 21 in WebAssembly (JavaBox, MIT). Used for Java in secure (HTTPS) mode."""
     dest = WEB / "runtimes" / "javabox"   # also holds our host.html, host.js, FoctServer.java
-    version = "javabox-" + JAVABOX_FILES["javabox-direct.data"][:12]
+    version = "javabox-" + JAVABOX_FILES["javabox-direct.data"][:12] + "+threads"
     if is_done(dest, version):
         return log("  already installed")
     for name, sha in JAVABOX_FILES.items():
@@ -344,6 +390,8 @@ def setup_javabox():
         if got != sha:
             log(f"  WARNING: {name} differs from the tested build (the upstream demo was updated).")
         shutil.copy2(src, dest / name)
+    if not fix_javabox_threads(dest / "javabox-direct.wasm"):
+        log("  WARNING: threads were not repaired in this build: Thread.start() may fail in full Java.")
     lic = download("https://raw.githubusercontent.com/bmarti44/javabox/main/LICENSE", "javabox-LICENSE")
     shutil.copy2(lic, dest / "LICENSE")
     mark_done(dest, version)

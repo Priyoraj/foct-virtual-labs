@@ -656,7 +656,7 @@ function showHelp() {
       ${LANG.id === "cpp" ? "<li>Exceptions (<code>try</code>/<code>catch</code>/<code>throw</code>) work; threads (<code>std::thread</code>) are not available.</li>" : ""}
       ${LANG.id === "java" ? (JAVA_FULL
         ? "<li>Full Java 21 (OpenJDK) runs in this browser. Console programs only: Swing/AWT windows, JDBC and networking are not available. Stop restarts the Java runtime (a few seconds).</li>"
-        : "<li><b>Basic Java mode</b> (plain HTTP): most console programs work, but errors such as division by zero or a bad array index stop the program instead of being caught by <code>try/catch</code>, and some library classes are missing. Open the lab in secure mode (HTTPS) for full Java 21.</li>") : ""}
+        : "<li><b>Basic Java mode</b> (plain HTTP): console programs with exceptions, collections and threads work. Files, thread pools and some other library classes are missing. Open the lab in secure mode (HTTPS) for full Java 21.</li>") : ""}
       ${LANG.id === "python" ? "<li>Plots from Matplotlib appear in the Output panel. GUI libraries such as tkinter and turtle are not available.</li>" : ""}
     </ul>`,
   });

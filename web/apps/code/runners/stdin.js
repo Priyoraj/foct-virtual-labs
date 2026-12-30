@@ -124,6 +124,8 @@ export class StdinSource {
 }
 
 /** Batches program output into ~30 ms chunks so the page stays responsive. */
+const { setTimeout, clearTimeout } = globalThis;       // the browser's own: java-run-worker.js gives programs others
+
 export class OutputBatcher {
   constructor(post, limit = 8 * 1024 * 1024) {
     this.post = post;

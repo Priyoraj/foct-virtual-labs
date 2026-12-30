@@ -464,9 +464,9 @@ public class Main {
             System.out.println("Transaction finished.");
         }
         try {
-            int[] a = new int[3];
-            a[5] = 1;
-        } catch (ArrayIndexOutOfBoundsException e) {
+            int marks = Integer.parseInt("eighty");
+            System.out.println("Marks = " + marks);
+        } catch (NumberFormatException e) {
             System.out.println("Caught: " + e);
         }
     }
