@@ -44,6 +44,13 @@ window.ICON_SERVICE_PATH = null;
       const file = ui.getCurrentFile();
       if (file && file.isModified() && (file.saveDraftThread || file.foctDraft)) file.saveDraft();
     });
+    window.addEventListener("storage", (e) => {           // another tab looks for drafts: this one is open here (below)
+      const file = ui.getCurrentFile(), key = file && file.foctSaved;
+      if (!key || e.key !== ".draft-alive-check" || !e.newValue) return;
+      ui.getDatabaseItem(key, (item) => {
+        if (item) ui.setDatabaseItem(key, JSON.stringify({ ...JSON.parse(item.data), aliveCheck: e.newValue }));
+      });
+    });
   }
 
   // When its first menu is asked for
@@ -117,9 +124,31 @@ window.ICON_SERVICE_PATH = null;
   // - a diagram that was opened from this PC, or saved to it, has a draft too until it is saved again
   // - what the student gave up (Discard changes) is not offered again
   // - the list has the diagrams' names, the newest first, and a diagram that comes back has its name
+  // - over plain HTTP, Chrome and Edge hold a download back until the student keeps it. So a diagram that was downloaded
+  //   stays here for an hour as well, and opens as the saved diagram that it is
+  const HOUR = 36e5, saveFile = App.prototype.saveFile;
+  App.prototype.saveFile = function (force, done) {
+    const file = this.getCurrentFile();
+    return saveFile.call(this, force, (...all) => {
+      if (file === this.getCurrentFile() && file.constructor === LocalFile && !file.fileHandle && !file.isModified()) {
+        const data = file.getDraftData(), now = Date.now();
+        file.foctSaved = file.foctSaved || `.draft_${Editor.guid()}`;
+        if (!this.isDiagramDataEmpty(data)) {
+          this.setDatabaseItem(file.foctSaved, JSON.stringify(
+            { type: "draft", created: now, modified: now, saved: now, data, title: file.getTitle() }));
+        }
+      }
+      if (done) done(...all);
+    });
+  };
   const unsaved = DrawioFile.prototype.addUnsavedStatus;
   DrawioFile.prototype.addUnsavedStatus = function () {
     unsaved.apply(this, arguments);
+    if (this.foctSaved) {                        // it was changed again: soon there is a newer draft
+      const key = this.foctSaved;
+      this.foctSaved = "";
+      setTimeout(() => this.ui.removeDatabaseItem(key), 3 * EditorUi.draftSaveDelay);
+    }
     if (this.getMode() !== App.MODE_DEVICE || this.foctDraft) return;
     this.foctDraft = setTimeout(() => {
       this.foctDraft = 0;
@@ -137,7 +166,11 @@ window.ICON_SERVICE_PATH = null;
   App.prototype.filterDrafts = function (path, guid, done) {
     const look = (then) => filter.call(this, path, guid, (found) => {
       const e = noOpening() && exam();           // drafts from before the exam stay closed
-      left = e ? found.filter((d) => d.modified + (e.skew || 0) >= e.since * 1000) : found;
+      left = found.filter((d) => {
+        const old = d.saved && Date.now() - d.saved > HOUR;
+        if (old) this.removeDatabaseItem(d.key);
+        return !old && (!e || d.modified + (e.skew || 0) >= e.since * 1000);
+      });
       then(left.sort((a, b) => b.modified - a.modified));
     });
     // Other tabs mark the drafts of the diagrams that are open there. They need a moment for it.
@@ -145,8 +178,12 @@ window.ICON_SERVICE_PATH = null;
   };
   const openDraft = App.prototype.loadDraft;
   App.prototype.loadDraft = function (data, done) {
-    const name = this.defaultFilename;
-    this.defaultFilename = (left.find((d) => d.data === data) || {}).title || name;
+    const name = this.defaultFilename, draft = left.find((d) => d.data === data) || {};
+    if (draft.saved) {
+      this.createFile(draft.title || name, data, null, null, () => { this.getCurrentFile().foctSaved = draft.key; }, null, null, true);
+      return;
+    }
+    this.defaultFilename = draft.title || name;
     try {
       openDraft.call(this, data, () => {
         this.getCurrentFile().saveDraft();       // before the old one goes

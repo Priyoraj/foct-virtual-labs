@@ -38,9 +38,10 @@ home page has a *Clear my lab data* button for shared PCs:
   themselves every 15 seconds.
 * **Office** makes a copy of the open file, a finished `.docx`, `.xlsx` or `.pptx`, 5 to 15 seconds after a
   change (a file of 30 MB once a minute), and offers it on its start page (*Go on where you stopped*) for a
-  week or until the file is saved. Where the browser only downloads files, it stays an hour longer, in case
-  the browser held the download back.
+  week or until the file is saved.
 * **draw.io** keeps a new diagram, or one from the PC, a second after each change, and opens it again.
+* Where the browser only downloads files (Firefox, and all of them over plain HTTP), both keep a saved file an hour
+  longer, in case the browser held the download back.
 The one exception is an exam with sign-in (see [Exam mode](#exam-mode)): the students' exam work is
 then sent to the server for the teacher.
 
