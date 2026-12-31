@@ -91,8 +91,8 @@ files. Runtime files are fetched again only after `tools/setup.py` installs a ne
 
 For a 90-PC lab, put the server on a wired gigabit port of the lab's main switch, not Wi-Fi. On a
 PC's first visit a lab downloads up to 50 MB (C 29 MB, C++ 39 MB, Python 21 MB, Jupyter 49 MB,
-R 15 MB, Office 19 MB; R's packages come when a program first uses them, ggplot2 9 MB and the whole
-tidyverse 56 MB). If 90 PCs open Jupyter for the first time together, this takes about 40 seconds on
+R 15 MB, Office 19 MB, draw.io 8 MB; R's packages come when a program first uses them, ggplot2 9 MB and
+the whole tidyverse 56 MB). If 90 PCs open Jupyter for the first time together, this takes about 40 seconds on
 gigabit. In a test, the server sent 90 simultaneous clients about 885 MB/s, so the network is the
 limit, not the server.
 
@@ -108,6 +108,18 @@ same machine, so these numbers show what the server software can do, not the net
 | Open the home page, empty caches | 10 s, no errors |
 | An exam for 3 minutes: 500 exam helpers checking in every 3 s, students polling every 8 s and sending work every minute (40,000 requests) | no errors; median reply 6 to 11 ms, 99% under 0.7 s; all 500 signed in |
 | Similarity check of 500 students (C and Python) | 31 s; the report opens in under a second |
+
+Office and draw.io, with the files that save themselves (December 2026, on a laptop with a Ryzen Z1):
+
+| Test (500 PCs at the same moment) | Result |
+|---|---|
+| Open Office, empty caches (59 files, 9.5 GB in all) | all done in 13 s, no errors; already cached: 6 s |
+| Open draw.io, empty caches (17 files, 3.8 GB in all) | 5 s, no errors |
+| An exam in which every PC has an unsaved Word file (most 40 KB, some 500 KB, every tenth 3 MB) and a diagram and sends both every minute, while the teacher downloads the submissions again and again (28,000 requests) | no errors; median reply 2 to 3 ms, 99% under 50 ms; the server used 97 MB of memory and about one processor core |
+| The teacher collects | all 1,000 newest files there after 8 s, each compared byte for byte |
+| The power fails: all 500 students sign in again within 10 seconds | everybody has all files back, unchanged |
+| The same exam on two linked servers | no errors; both servers have all files |
+| Similarity check of 500 Word files (about 800 words each) | 6 s |
 
 What made 500 work:
 * Windows queues only about 200 incoming connections; the server now asks for 4096, so a lab
@@ -130,7 +142,9 @@ is how the server enforces the exam's rules. For 500 PCs:
 
 Test your own network before the first big exam:
 `python tools/loadtest.py lab --pcs 500 --lab c --server http://<server>:8080` from a PC in the lab,
-and `python tools/loadtest.py exam --pcs 500` on the server PC (it refuses to run during an exam).
+and `python tools/loadtest.py exam --pcs 500` on the server PC (it refuses to run during an exam). With
+`--work office` the students have unsaved Office files and diagrams, the teacher collects them, and
+after a power cut all sign in again.
 
 ## Requirements
 
@@ -486,7 +500,9 @@ marking easier.
 * **Collect work and end exam** does a final collection and then ends exam mode.
 * The last exam's submissions stay downloadable after the exam.
 * On the server PC the same folders are kept in `submissions/<Exam title>/`.
-* Only the latest version of each file is kept.
+* Only the latest version of each file is kept. While you have a student's file open in Word on the server PC,
+  Windows does not let it be replaced: the newer version is then stored beside it, as `<name> (newer).docx`,
+  and takes its place after you close it.
 * If the same enrolment number signs in on a second PC, that PC gets its own folder, so nothing is overwritten, and the roster marks it "2 PCs".
 * **Signing in again on the same PC** (after a restart or a power cut, say, when the exam browser
   starts without the student's drafts):
@@ -769,6 +785,7 @@ tools/make_captures.py     makes the Packet Analyzer's example captures
 tools/make_oslab.py        builds the OS Lab's Linux (Alpine packages, checked; v86's 9p format; initramfs)
 tools/make_linuxlab.py     builds the Linux Lab's machine (Red Hat style layout, rpm database and CD; tools/linuxlab/)
 tools/loadtest.py          simulates many PCs opening a lab, or taking an exam, to test a server and its network
+tools/check_exam.py        checks that every lab starts when it is the only one in an exam (GitHub runs it)
 tools/make_demo.py         builds the online demo (the labs without exam mode) for GitHub Pages
 tools/demo/isolate.js      in the online demo: what full Java 21 needs and GitHub Pages does not send
 .github/workflows/demo.yml builds and publishes the online demo after every change to main

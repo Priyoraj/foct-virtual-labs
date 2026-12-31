@@ -188,12 +188,12 @@ python server/serve.py --https    (also serve secure mode on port 8443)</pre>
       <li>Runtimes are downloaded again only after <code>tools/setup.py</code> installs a new version.</li>
       <li>After the PCs are re-imaged, open each lab once on every PC before class.</li>
     </ul>
-    <p><b>Very large labs (up to 500 PCs):</b> the server was tested with 500 simulated PCs at once. Opening the C lab together took 38&nbsp;seconds with empty caches and 13 with full ones. A 3-minute exam with 500 exam helpers and students sending work had no errors, with replies in about 10&nbsp;ms. The limit is the network: one gigabit link needs about 2&nbsp;minutes to send the C lab to 500 PCs with empty caches, and in an exam every PC fetches its lab once at the start.</p>
+    <p><b>Very large labs (up to 500 PCs):</b> the server was tested with 500 simulated PCs at once. Opening the C lab together took 38&nbsp;seconds with empty caches and 13 with full ones. A 3-minute exam with 500 exam helpers and students sending work had no errors, with replies in about 10&nbsp;ms. Nor had one in which all 500 had unsaved Office files and diagrams: all of them were collected in 8&nbsp;seconds, and after a power cut everybody had their files back. The limit is the network: one gigabit link needs about 2&nbsp;minutes to send the C lab to 500 PCs with empty caches, and in an exam every PC fetches its lab once at the start.</p>
     <ul>
       <li>Best: one server per lab room (about 100 PCs each), wired to that room&rsquo;s switch, joined into a <a href="#cluster">lab cluster</a>.</li>
       <li>Or one server with a 10&nbsp;Gb/s link, on a switch whose uplinks are 10&nbsp;Gb/s too.</li>
       <li>Let students sign in over a few minutes rather than all at once.</li>
-      <li>To test your own network, run <code>python tools/loadtest.py lab --pcs 500 --lab c --server http://&lt;server&gt;:8080</code> from a lab PC, and <code>python tools/loadtest.py exam --pcs 500</code> on the server PC when no exam is running.</li>
+      <li>To test your own network, run <code>python tools/loadtest.py lab --pcs 500 --lab c --server http://&lt;server&gt;:8080</code> from a lab PC, and <code>python tools/loadtest.py exam --pcs 500</code> on the server PC when no exam is running (with <code>--work office</code>: unsaved Office files and diagrams).</li>
     </ul>
     <p id="packages"><b>Adding Python packages during a class or an exam:</b> on the server PC, open <code>http://localhost:8080/__packages</code> (or <i>Python packages</i> on the exam control page), type the name used with <code>pip install</code> and press <b>Add</b>. The server downloads it from PyPI with the packages it needs. Students then just <code>import</code> it, in the Python IDE and in Jupyter: pages that are already open install it at their next run or cell, during an exam too, with no internet on the students&rsquo; PCs.</p>
     <ul>
