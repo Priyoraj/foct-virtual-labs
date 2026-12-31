@@ -31,19 +31,20 @@ Students open one address on the lab network and get these labs, which the home 
 | **Diagrams (draw.io)** | ✅ Full | Self-hosted draw.io 33.0, offline, with 154 ready-made templates (not in exams); cloud storage disabled; saves/exports to the student's PC. |
 
 **Student files are never stored on the server.** Every app saves to and opens from the
-student's own computer (download, or the browser's "Save as" picker in secure mode). Unsaved work is
-kept in the browser on that PC, so a reload, a crash or a power cut loses a few seconds at most, and the
-home page has a *Clear my lab data* button for shared PCs:
+student's own computer (download, or the browser's "Save as" picker in secure mode). The one exception
+is an exam with sign-in (see [Exam mode](#exam-mode)): the students' exam work is then sent to the
+server for the teacher.
+
+Unsaved work is kept in the browser on that PC, so a reload, a crash or a power cut loses a few seconds
+at most, and the home page has a *Clear my lab data* button for shared PCs:
 * Code and the other labs' files are drafts that come back when the lab is opened, notebooks save
   themselves every 15 seconds.
 * **Office** makes a copy of the open file, a finished `.docx`, `.xlsx` or `.pptx`, 5 to 15 seconds after a
   change (a file of 30 MB once a minute), and offers it on its start page (*Go on where you stopped*) for a
   week or until the file is saved.
 * **draw.io** keeps a new diagram, or one from the PC, a second after each change, and opens it again.
-* Where the browser only downloads files (Firefox, and all of them over plain HTTP), both keep a saved file an hour
-  longer, in case the browser held the download back.
-The one exception is an exam with sign-in (see [Exam mode](#exam-mode)): the students' exam work is
-then sent to the server for the teacher.
+* Where the browser only downloads files (Firefox, and all of them over plain HTTP), Office and draw.io keep a
+  saved file for an hour as well, in case the browser held the download back.
 
 ## Online demo
 
