@@ -152,6 +152,10 @@ Linux/macOS: `./start-server.sh`. Options: `python server/serve.py --port 80 --h
 LAN may use; `--mqtt-port 0` leaves the broker off). To try the labs on one PC only, start the server with
 `--host 127.0.0.1`: the labs and the broker then answer on that PC alone.
 
+**Updating:** run `git pull` in the project folder and start the server again. When an update brings a new
+version of a runtime, or a new lab, the server window says so and shows the command to run once, with
+internet, such as `python tools/setup.py --only webr,rpackages,compress`.
+
 **Run at boot (Windows):** Task Scheduler → *Create task* → trigger *At startup* → action
 `start-server.bat` (start in the project folder).
 

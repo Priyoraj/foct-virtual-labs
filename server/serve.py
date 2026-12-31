@@ -1668,12 +1668,16 @@ def start(server, name):
 
 
 def outdated_runtimes():
-    """What tools/setup.py has to install again after an update of the labs ("git pull"), as its step names."""
+    """What tools/setup.py has to install again after an update of the labs ("git pull"), and what it never has installed,
+    as lists of its step names."""
     try:
         r = subprocess.run([sys.executable, "-I", str(SETUP_SCRIPT), "--outdated"], capture_output=True, text=True, timeout=20)
-        return [s for s in r.stdout.strip().split(",") if s] if r.returncode == 0 else []
+        if r.returncode == 0:
+            old, missing = r.stdout.split("\n")[:2]
+            return [s.strip().split(",") if s.strip() else [] for s in (old, missing)]
     except (OSError, subprocess.SubprocessError):
-        return []
+        pass
+    return [], []
 
 
 def main():
@@ -1702,11 +1706,15 @@ def main():
         print("WARNING: some runtimes are missing (%s).\n"
               "         Run  python tools/setup.py  once, with internet, to install them.\n" % ", ".join(missing))
     elif web_root == DEFAULT_WEB.resolve():
-        old = outdated_runtimes()
+        old, new = outdated_runtimes()
         if old:
             print("WARNING: these parts of the labs were installed for an older version: %s.\n"
                   "         Some labs may not work properly. Run this once, with internet, then start the server again:\n"
                   "         python tools/setup.py --only %s,compress\n" % (", ".join(old), ",".join(old)))
+        if new:
+            print("NOTE: these parts of the labs are not installed: %s.\n"
+                  "      To add them, run this once, with internet, then start the server again:\n"
+                  "      python tools/setup.py --only %s,compress\n" % (", ".join(new), ",".join(new)))
 
     Handler.web_root = web_root
     Handler.verbose = args.verbose

@@ -27,13 +27,20 @@ function fromWebR(m) {
   else if (m.type === "system" && m.data.type === "console.error") console.error(m.data.data);
 }
 self.postMessage = fromWebR;
-importScripts(WEBR + "webr-worker.js");
-const toWebR = self.onmessage;
+let toWebR = null;
+try {
+  importScripts(WEBR + "webr-worker.js");
+  toWebR = self.onmessage;
+} catch (e) { console.warn(e); }
 
 let StdinSource, OutputBatcher, isSame, R_INSTEAD, rPackages, rPackagesNow;
 async function init(cfg) {
   interrupt = cfg.interrupt;
   try {
+    if (!toWebR) {
+      throw new Error("its files did not come from the server. Check the network and reload the page. If that does not " +
+                      "help, tell your teacher.");
+    }
     ({ StdinSource, OutputBatcher, isSame } = await import("./stdin.js"));
     ({ R_INSTEAD, rPackages, rPackagesNow } = await import("./r-packages.js"));
     if (JSPI) watchForR();
