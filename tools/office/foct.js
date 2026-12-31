@@ -611,9 +611,17 @@ function contents() {
   try { return new Uint8Array(w.Asc.editor.asc_nativeGetFileData().subarray(0, size)); } finally { delete w.native; }
 }
 
+// Whether nothing was changed. In the file is also the time of its last change, and that is always the present one.
+const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g;
 function same(a, b) {
   if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    const from = Math.max(i % 2, i - 38), [x, y] = [a, b].map((data) => new TextDecoder("utf-16le").decode(data.subarray(from, i + 40)));
+    const time = [...x.matchAll(TIME)].find((m) => from + 2 * m.index <= i && i < from + 2 * (m.index + 20));
+    if (!time || y.slice(time.index, time.index + 20).search(TIME) !== 0) return false;
+    i = from + 2 * (time.index + 20) - 1;
+  }
   return true;
 }
 
@@ -700,8 +708,11 @@ export async function save(converter, data, fileName, format, option) {
     if (saved && whole) {
       inTurn(async () => {
         Object.assign(d, { data: whole, saved: true, back: false });
-        const now = Date.now(), about = { id: d.id, name: `${name}.${to}`, words: d.words, at: now, saved: now };
-        await (saved.method === "download" && to === d.ending ? put(about, file) : drop(d.id));
+        const now = Date.now(), about = { id: d.id, name: `${name}.${to}`, at: now, saved: now };
+        if (saved.method === "download" && to === d.ending) {
+          about.words = d.words = await firstWords(file, to).catch(() => "");
+          await put(about, file);
+        } else await drop(d.id);
         if (d.from) { await drop(d.from); d.from = ""; }
         dispatchEvent(new CustomEvent("foct-copy", { detail: 0 }));
       });
