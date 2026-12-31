@@ -474,6 +474,10 @@ function sourceFilesForRun() {
 }
 
 async function run() {
+  if (running && LANG.session) {                          // Prolog waits at its prompt: load the program again
+    runner.stop();
+    while (running) await new Promise((r) => setTimeout(r, 20));
+  }
   if (running) return;
   const sel = sourceFilesForRun();
   if (sel.error) { toast(sel.error, "bad"); return; }
@@ -497,7 +501,7 @@ async function run() {
       onProgress: engineProgress,
       onCompiled: (c) => {
         if (c.log && c.log.trim()) showCompileLog(c.log, c.ok);
-        if (c.ok) con.system(`Compiled in ${(c.ms / 1000).toFixed(1)} s`);
+        if (c.ok) con.system(`${LANG.session ? "Loaded" : "Compiled"} in ${(c.ms / 1000).toFixed(1)} s`);
         else con.exit("✖ Compilation failed — fix the errors above (click a message to jump to the line).", false);
       },
     });
@@ -546,7 +550,7 @@ function stop() {
 }
 
 function setRunning(on) {
-  $("btnRun").hidden = on;
+  $("btnRun").hidden = on && !LANG.session;
   $("btnStop").hidden = !on;
   document.body.classList.toggle("is-running", on);
 }

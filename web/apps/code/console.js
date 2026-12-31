@@ -178,10 +178,12 @@ export class Console {
     this.root.scrollTop = this.root.scrollHeight;
   }
 
-  /** Ask the student for one line of input. Resolves with "text\n", or null for end-of-input. */
-  readLine() {
+  /** Ask the student for one line of input. Resolves with "text\n", or null for end-of-input. The line stays in the
+   *  output, unless echo is false. */
+  readLine(echo = true) {
     this.flush();
     this.cancelInput();
+    this.echo = echo;
     return new Promise((resolve) => {
       const wrap = document.createElement("span");
       wrap.className = "con-input-wrap";
@@ -231,7 +233,7 @@ export class Console {
     this.inputWrap.remove();
     this.inputEl = this.inputWrap = null;
     if (value === null) this.write("^D\n", "info");
-    else this.write(value, "in");
+    else if (this.echo) this.write(value, "in");
     this.flush();
     resolve(value);
   }

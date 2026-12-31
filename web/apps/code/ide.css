@@ -54,6 +54,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .out-pane { display: flex; flex-direction: column; }
 .out-pane .console { flex: 1; min-height: 0; }
 
+/* Prolog's buttons: suggested queries, the next answer */
+.pl-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0 0 0 8px; }
+.pl-buttons.keep { display: flex; margin: 8px 0 10px; }
+.pl-buttons .btn { font-family: var(--mono); font-size: .8rem; }
+
 /* Waveforms of Verilog (waves.js) */
 .waves { display: flex; flex-direction: column; }
 .waves.empty > .wv-bar, .waves.empty > .wv-main, .waves:not(.empty) > .wv-none { display: none; }

@@ -95,6 +95,22 @@ LANGS.verilog = {
     : /\.s?v$/i.test(n) ? `module ${n.replace(/\.\w+$/, "").replace(/\W/g, "_")}();\n\nendmodule\n` : ""),
 };
 
+const PROLOG_HELLO = `% A small family. Run loads the program; then type queries at the ?- prompt,
+% or click one of these:
+%   ?- parent(gita, X).
+%   ?- grandparent(X, Z).
+
+parent(gita, ravi).
+parent(gita, meena).
+parent(ravi, asha).
+
+grandparent(X, Z) :- parent(X, Y), parent(Y, Z).
+`;
+LANGS.prolog = {
+  id: "prolog", name: "Prolog", title: "AI with Prolog", monaco: "prolog", ext: ".pl", main: "main.pl", own: "./prolog.js", interpreted: true, session: true,
+  accept: ".pl,.pro,.prolog,.plt,.txt,.csv,.dat", runner: "prolog", template: PROLOG_HELLO, snippet: "findall", newFile: () => "",
+};
+
 function guard(n) {
   return n.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 }
@@ -114,6 +130,7 @@ export function monacoLanguageFor(name, fallback) {
   if (/\.(l|lex)$/.test(n)) return "lex";
   if (/\.(y|yacc)$/.test(n)) return "yacc";
   if (/\.(v|sv|vh|svh)$/.test(n)) return "systemverilog";
+  if (/\.(pl|pro|prolog|plt)$/.test(n)) return "prolog";
   if (n.endsWith(".py")) return "python";
   if (n.endsWith(".r")) return "r";
   if (n.endsWith(".java")) return "java";

@@ -46,6 +46,7 @@ PYODIDE_VERSION = "314.0.6"          # must match jupyterlite-pyodide-kernel
 H2_VERSION = "2.6.260"               # the database for JDBC programs of the Java lab
 PHP_VERSION = "3.1.73"               # @php-wasm/web-8-4: PHP 8.4 for browsers (WordPress Playground), Web Programming lab
 IVERILOG_VERSION = "12.0.0-rc.1"      # iverilog-wasm: Icarus Verilog 12 for the Digital Design lab
+SWIPL_VERSION = "8.3.1"              # swipl-wasm (its own number): SWI-Prolog 10 for the Prolog lab
 WEBLIBS = {   # npm package -> version, files for web/runtimes/weblibs: libraries that web pages load, and the lab's parser
     "acorn": ("8.19.0", ["dist/acorn.mjs"]), "jquery": ("3.7.1", ["dist/jquery.min.js"]),
     "bootstrap": ("5.3.8", ["dist/css/bootstrap.min.css", "dist/js/bootstrap.bundle.min.js"]), "angular": ("1.8.3", ["angular.min.js"]),
@@ -452,6 +453,18 @@ def setup_iverilog():
         safe_extract_tar(tf, dest, strip="package/", only=["wasm/", "COPYING", "NOTICE"])
         safe_extract_tar(tf, dest, strip="package/dist/", only=["driver.js"])
     mark_done(dest, f"iverilog-{IVERILOG_VERSION}")
+
+
+def setup_swipl():
+    """SWI-Prolog compiled to WebAssembly (BSD-2-Clause), for Prolog in the code IDE."""
+    dest = WEB / "runtimes" / "swipl"
+    if is_done(dest, f"swipl-wasm-{SWIPL_VERSION}"):
+        return log("  already installed")
+    fresh_dir(dest)
+    with tarfile.open(npm_tarball("swipl-wasm", SWIPL_VERSION), "r:gz") as tf:
+        safe_extract_tar(tf, dest, strip="package/dist/swipl/", only=["swipl-web.js", "swipl-web.wasm", "swipl-web.data"])
+        safe_extract_tar(tf, dest, strip="package/", only=["LICENSE.txt"])
+    mark_done(dest, f"swipl-wasm-{SWIPL_VERSION}")
 
 
 def setup_weblibs():
@@ -1918,6 +1931,7 @@ STEPS = {
     "weblibs": ("jQuery, Bootstrap, Vue ... for the Web Programming lab", setup_weblibs),
     "mongo": ("MongoDB lab engine (mingo)", setup_mongo),
     "iverilog": ("Verilog compiler and simulator (Icarus Verilog)", setup_iverilog),
+    "swipl": ("Prolog (SWI-Prolog)", setup_swipl),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),
     "wiregasm": ("Wireshark packet dissection for the Packet Analyzer (Wiregasm)", setup_wiregasm),

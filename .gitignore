@@ -24,6 +24,7 @@
 /web/runtimes/php/
 /web/runtimes/weblibs/
 /web/runtimes/iverilog/
+/web/runtimes/swipl/
 /web/vendor/monaco/
 /web/apps/circuit/
 /web/apps/drawio/
