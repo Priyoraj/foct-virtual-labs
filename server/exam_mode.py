@@ -16,6 +16,7 @@ the teacher's; EXAMPLE_STUBS below), and the teacher's options add more safeguar
   - the teacher can lock or unlock a student and send a message to every screen.
 Only the Python standard library is used.
 """
+import base64
 import csv
 import hashlib
 import io
@@ -38,8 +39,9 @@ STUDENT_MAX = 300 * 1024 * 1024        # everything one student sends in one exa
 # their lab drafts (up to RESTORE_MAX each) go back to the page, which puts them back into the labs.
 EARLIER = "Earlier work until"
 RESTORE_MAX = 1024 * 1024
-DRAFT_DIRS = ("C", "C++", "Java", "Python", "Lex & Yacc", "SQL", "MongoDB", "SPICE", "Network", "OS Lab", "Linux Lab", "System Software",
-              "8086 Lab", "IoT Lab")
+OFFICE_MAX = 10 * 1024 * 1024          # Word, Excel and PowerPoint files have pictures in them
+DRAFT_DIRS = ("C", "C++", "Java", "Python", "R", "Lex & Yacc", "SQL", "MongoDB", "SPICE", "Network", "OS Lab", "Linux Lab", "System Software",
+              "8086 Lab", "IoT Lab", "Diagrams", "Office")
 GRACE = 120                            # seconds after the exam ends during which late uploads still count
 STALE = 45                             # seconds without a check-in before a signed-in PC loses the labs
 EVENTS_KEPT = 300                      # per student; the counters keep counting
@@ -647,12 +649,16 @@ class ExamMode:
         latest = {}
         for rel, size in rec["files"].items():
             path = rel.split("/", 1)[1] if rel.startswith(EARLIER) and "/" in rel else rel
-            if path.split("/", 1)[0] in DRAFT_DIRS and size <= RESTORE_MAX:
+            top = path.split("/", 1)[0]
+            if top in DRAFT_DIRS and size <= (OFFICE_MAX if top == "Office" else RESTORE_MAX):
                 latest[path] = rel
         restore = []
         for path, rel in latest.items():
             try:
-                restore.append({"path": path, "data": (home / rel).read_text(encoding="utf-8")})
+                if path.startswith("Office/"):
+                    restore.append({"path": path, "base64": base64.b64encode((home / rel).read_bytes()).decode("ascii")})
+                else:
+                    restore.append({"path": path, "data": (home / rel).read_text(encoding="utf-8")})
             except (OSError, UnicodeDecodeError):
                 pass
         return restore

@@ -9,7 +9,9 @@
 // CSV from an open sheet at all), so the sheet or document is read through the editor instead.
 // Print: the editor opens the browser's print window itself once it is told the address of the finished PDF.
 // Files are saved the way every lab does it, so in an exam the teacher gets a copy.
+// Until then, a copy of the open file is kept in this browser (copies.js).
 import { examOn, saveToDisk } from "/assets/js/foct.js";
+import { answer, drop, put, store } from "./copies.js";
 
 // The lab's fonts, for the converter. Gives back which characters each family has.
 let fonts = null;
@@ -546,13 +548,18 @@ function isWhole(data) {
 }
 
 export async function open(converter, file) {
-  const { FS } = await converter.initialize(), ending = (/\.(\w+)$/.exec(file.name)?.[1] || "").toLowerCase();
+  const { FS } = await converter.initialize(), ending = (/\.(\w+)$/.exec(file.name)?.[1] || "").toLowerCase(), before = kept;
   if (!OPENS.includes(ending)) {
     throw new Error(ending ? `Office does not open .${ending} files, only those of Word, Excel and PowerPoint, OpenDocument, .csv and .txt.`
       : "its name has no ending such as .docx, so Office cannot tell what it is.");
   }
   const broken = `the file is damaged, or it is not really a .${ending} file. Copy or download it again.`;
   let from = `/working/open.${ending}`, data = new Uint8Array(await file.arrayBuffer()), extra = "";
+  if (file.foctCopy?.raw) {        // a copy from the moment when the page was closed
+    kept = file.foctCopy.kept || {};
+    data = await mend(data, ending);
+    kept = before;
+  }
   const run = (to, more) => {
     FS.writeFile("/working/params.xml", converter.createConversionParams(from, to, more));
     try { converter.executeConversion("/working/params.xml"); } catch (e) {
@@ -582,8 +589,87 @@ export async function open(converter, file) {
   let bin = FS.readFile(run("/working/open.bin", extra));
   await keep(ending, data).catch((e) => console.warn("Nothing kept:", e));
   if (/^xls/.test(ending)) bin = await addPivots(bin, FS.readFile(from)).catch((e) => { console.warn("Pivot tables:", e); return bin; });
-  return { fileName: file.name, type: converter.getDocumentType(ending), bin, media: converter.readMediaFiles() };
+  const type = converter.getDocumentType(ending);
+  opened(converter, file.name, type, file.foctCopy);
+  return { fileName: file.name, type, bin, media: converter.readMediaFiles() };
 }
+
+// ---- Copies. A few seconds after a change, the open file is also put into this browser, made the way it would be saved.
+// The copy goes when the file is saved, or when another one is opened in its place.
+const ENDING = { word: "docx", cell: "xlsx", slide: "pptx" };
+let doc = null, next = null, queue = Promise.resolve();
+const inTurn = (work) => (queue = queue.then(work).catch((e) => {
+  console.warn("No copy was made:", e);
+  if (doc) doc.every = 60000;                 // no room, or the browser keeps nothing: do not try all the time
+}));
+
+// The open file as the editor holds it. It hands this to programs that its maker builds around it.
+function contents() {
+  const w = editorWindow();
+  let size = 0;
+  w.native = { Save_End: (_, n) => { size = n; } };
+  try { return new Uint8Array(w.Asc.editor.asc_nativeGetFileData().subarray(0, size)); } finally { delete w.native; }
+}
+
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// Its first words: every new file has the same name.
+async function firstWords(file, ending) {
+  const part = { docx: "word/document.xml", xlsx: "xl/sharedStrings.xml", pptx: "ppt/slides/slide1.xml" }[ending];
+  const found = (await new Zip(file).text(part)).slice(0, 1e6).matchAll(/<(?:[wa]:)?t(?: [^>]*)?>([^<]+)</g);
+  let text = "";
+  for (const m of found) { text += ` ${m[1]}`; if (text.length > 200) break; }
+  return new DOMParser().parseFromString(`<x>${text}</x>`, "text/xml").documentElement.textContent.replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+// copy(true): the page is closing. What has to wait for something would come too late then: the copy is mended when it
+// is opened.
+async function copy(closing) {
+  const d = doc, start = performance.now();
+  if (!d || !editorWindow() || !editor().isDocumentModified()) return;
+  d.looked = start;
+  const data = contents();
+  if (d.data && same(d.data, data)) return;
+  let file = convert(d.converter, data, "copy", d.ending);
+  d.every = Math.max(5000, 40 * (performance.now() - start), file.length / 500);      // large files less often
+  const about = { id: d.id, name: `${d.name}.${d.ending}`, words: d.words, at: Date.now() };
+  if (closing) return put({ ...about, raw: true, kept }, file);
+  file = await mend(file, d.ending);
+  about.words = d.words = await firstWords(file, d.ending).catch(() => "");
+  await put(about, file);
+  Object.assign(d, { data, saved: false });
+  if (d.from) { await drop(d.from); d.from = ""; }
+  dispatchEvent(new CustomEvent("foct-copy", { detail: about.at }));
+}
+
+setInterval(() => {
+  const now = performance.now();
+  if (!doc || now - doc.looked < doc.every) return;
+  if (now - doc.typed > 1000 || now - doc.looked > 3 * doc.every) inTurn(() => copy());      // rather between two words
+}, 1000);
+addEventListener("beforeunload", () => { copy(true).catch((e) => console.warn("No copy was made:", e)); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) inTurn(() => copy()); });
+window.__foctKeep = () => inTurn(() => copy());        // exam.js and cluster.js, before they take what is kept here
+answer(() => doc && (doc.from || doc.id));
+
+function opened(converter, name, type, from) {                  // from: the copy that it was, if it comes back
+  const old = doc;                            // it is closed now: saved, or its changes were given up
+  doc = null;
+  if (old && !old.saved) inTurn(() => drop(old.id));
+  next = { converter, name: name.replace(/\.[^.]*$/, ""), words: from?.words || "", ending: ENDING[type], from: from?.id, back: !!from,
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, data: null, saved: false, every: 5000, looked: performance.now(), typed: 0 };
+}
+
+window.foctOfficeReady = () => {              // the editor shows the file
+  doc = next;
+  store().catch(() => {});
+  for (const kind of ["keydown", "pointerdown"]) editorWindow().addEventListener(kind, () => { if (doc) doc.typed = performance.now(); }, true);
+  if (doc.back) editor().foctUnsaved();       // tools/setup.py: without a change, Ctrl+S would do nothing
+};
 
 let printed = "";
 export async function save(converter, data, fileName, format, option) {
@@ -595,6 +681,7 @@ export async function save(converter, data, fileName, format, option) {
     }
     const x2t = await converter.initialize();
     const name = converter.sanitizeFileName(fileName).replace(/\.[^/.]+$/, ""), to = format.toLowerCase();
+    const d = doc, whole = d && !print && !/^(pdf|csv|txt)$/.test(to) && contents();
     let file;
     if (to === "csv") file = csv();
     else if (to === "txt") file = txt();
@@ -609,7 +696,17 @@ export async function save(converter, data, fileName, format, option) {
       return { err_code: 0, url: printed };
     }
     const type = { mime: converter.getMimeTypeFromExtension(to), description: converter.getFileDescription(to) };
-    return { err_code: await saveToDisk(`${name}.${to}`, new Blob([file], { type: type.mime }), type) ? 0 : 1 };   // 1: cancelled
+    const saved = await saveToDisk(`${name}.${to}`, new Blob([file], { type: type.mime }), type);
+    if (saved && whole) {
+      inTurn(async () => {
+        Object.assign(d, { data: whole, saved: true, back: false });
+        const now = Date.now(), about = { id: d.id, name: `${name}.${to}`, words: d.words, at: now, saved: now };
+        await (saved.method === "download" && to === d.ending ? put(about, file) : drop(d.id));
+        if (d.from) { await drop(d.from); d.from = ""; }
+        dispatchEvent(new CustomEvent("foct-copy", { detail: 0 }));
+      });
+    } else if (d && d.back) setTimeout(() => { if (doc === d) editor().foctUnsaved(); }, 500);
+    return { err_code: saved ? 0 : 1 };       // 1: cancelled
   } catch (e) {
     console.error("Saving failed:", e);
     alert(print ? `The file could not be printed: ${e && e.message || e}` : `The file could not be saved: ${e && e.message || e}`);

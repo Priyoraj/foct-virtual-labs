@@ -1070,6 +1070,25 @@ def patch_office(dest):
     for ed, picker in (("word", "this.hHb.RVc(AscCommon.lA.EG),"), ("slide", "this.EMb.v3c(AscCommon.rA.Sx),"),
                        ("cell", "a.IS_NATIVE_EDITOR||this.Dj.u4f(d);")):
         sub(dest / "sdkjs" / ed / "sdk-all.js", [(picker, "")])
+    # A file that comes back from its copy (tools/office/copies.js) is not saved yet, but the editors only save what was
+    # changed since it was opened. Their history has a mark that says so in any case, until the next save: foctUnsaved()
+    # sets it, and lets the editor look again. Such a save has no changes to send, and then the editor sends another message
+    # than usual. What stands in for its server here did not know that one, and the editor waited for an answer for good.
+    for ed, look in (("word", r"(\w+\.prototype)\.([\w$]+) = function \(\) \{\s*if \(\w+\.HAVE\(\) === true\) \{\s*this\.([\w$]+)\(true\);"
+                              r"\s*\} else \{\s*this\.\3\(false\);\s*\}\s*this\.[\w$]+\(\);\s*\}(?=;)"),
+                     ("slide", r"(\w+\.prototype)\.([\w$]+)=function\(\)\{!0===\w+\.HAVE\(\)\?this\.([\w$]+)\(!0\):this\.\3\(!1\),this\.[\w$]+\(\)\}"),
+                     ("cell", r"(\w+\.prototype)\.([\w$]+)=function\(\)\{this\.[\w$]+\(AscCommon\.History\.HAVE\(\)\)\}")):
+        history = (dest / "sdkjs" / ed / "sdk-all.js").read_text(encoding="utf-8")
+        found = re.findall(r"([\w$]+)(?::|=)function\((\w)\)\{[^{}]{0,120}?return-1===this\.[\w$]+&&null===\2&&!1===this\.([\w$]+)\?", history)
+        js = dest / "sdkjs" / ed / "sdk-all-min.js"
+        s = js.read_text(encoding="utf-8")
+        s, n = re.subn(look.replace("HAVE", re.escape(found[0][0]) if found else "none"),
+                       lambda m: f"{m[0]},{m[1]}.foctUnsaved=function(){{AscCommon.History.{found[0][2]}=!0;this.{m[2]}()}}", s)
+        message = re.search(r'case ?"clientLog":\s*\w+\.sdkLog\?\.verbose\("clientLog", ?(\w+)\.level', s)
+        s, k = re.subn(r'case ?"saveChanges":(?=\s*\(\w+ ?= ?new )', lambda m: f'case"unLockDocument":if(!{message[1]}.isSave)break;{m[0]}', s)
+        if len(found) != 1 or n != 1 or k != 1:
+            raise RuntimeError(f"office patch: the mark for unsaved files was not found in {ed}")
+        js.write_text(s, encoding="utf-8")
     for js in (dest / "assets").glob("index-*.js"):
         # The page was blank but for four buttons, and it kept them above an open file, cut in half, with a second scroll
         # bar. Its start page and its bar are now tools/office/start.html, .css and .js.
@@ -1096,6 +1115,7 @@ def patch_office(dest):
              'const{removeLoading:e}=$A();try{lA({fileName:"New_Document"+A,file:void 0}),await V2(),await q2(),await WA();'
              'const{fileName:i,file:t}=sA();await XA({file:t,fileName:i,isNew:!t})}finally{e()}};'),
             ("events:{onAppReady:", "events:{onDocumentStateChange:e=>window.foctOfficeState(e),onAppReady:"),
+            ("onDocumentReady:()=>{", "onDocumentReady:()=>{window.foctOfficeReady(),"),      # for the copies of the open file
             # Sheets on a PC in India read 05/08/2026 as 5 August, write 12,34,567 and use the Rupee. Before, all were American.
             ("lang:window.navigator.language", 'lang:"en",region:/^Asia\\/(Kolkata|Calcutta)$/.test(Intl.DateTimeFormat()'
              '.resolvedOptions().timeZone)?"en-IN":window.navigator.language'),
@@ -1127,7 +1147,7 @@ def patch_office(dest):
         ("  <body>\n", "  <body>\n" + (ROOT / "tools" / "office" / "start.html").read_text(encoding="utf-8")),
     ])
     (dest / "img" / "64.png").unlink()
-    for name in ("foct.js", "start.js"):
+    for name in ("foct.js", "start.js", "copies.js"):
         shutil.copy2(ROOT / "tools" / "office" / name, dest / name)
     (dest / "templates").mkdir(exist_ok=True)
     for f in (ROOT / "tools" / "office").glob("blank.*"):

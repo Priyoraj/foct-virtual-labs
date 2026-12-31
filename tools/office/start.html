@@ -11,6 +11,7 @@
     <button class="btn btn-ghost" data-new=".pptx">New presentation</button>
     <button class="btn btn-ghost" data-open>Open a file</button>
   </div>
+  <span class="copied" id="copied" title="If this page closes before you save the file, open Office again in this browser: your file is offered there."></span>
 </header>
 <main id="start">
   <section class="hero">
@@ -61,6 +62,12 @@
       </svg>
     </div>
   </section>
+  <section class="wrap left" id="left" hidden>
+    <h2>Go on where you stopped</h2>
+    <ul></ul>
+    <button class="btn btn-ghost" data-more hidden></button>
+    <p>Copies that this browser kept, for a week or until you save the file. On a shared PC, delete yours before you leave.</p>
+  </section>
   <div class="wrap">
     <h2>What would you like to do?</h2>
     <div class="cards">
@@ -90,7 +97,7 @@
       </button>
     </div>
     <ul class="tips">
-      <li><b>Save often.</b> <kbd>Ctrl</kbd>+<kbd>S</kbd> puts the file on this computer. What is not saved is lost when this page is closed.</li>
+      <li><b>Save your file.</b> <kbd>Ctrl</kbd>+<kbd>S</kbd> puts it on this computer. Until then this browser keeps a copy, and offers it here if the page was closed.</li>
       <li><b>PDF and printing.</b> <i>File &rarr; Download as</i> makes a PDF. The printer button prints.</li>
       <li><b>The first time takes longer.</b> The editor loads once. After that, files open in a few seconds.</li>
     </ul>

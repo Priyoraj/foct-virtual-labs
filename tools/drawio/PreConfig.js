@@ -12,5 +12,8 @@ urlParams['offline'] = '1';
 urlParams['stealth'] = '1';
 urlParams['gapi'] = '0'; urlParams['db'] = '0'; urlParams['od'] = '0';
 urlParams['gh'] = '0'; urlParams['gl'] = '0'; urlParams['tr'] = '0';
-urlParams['mode'] = urlParams['mode'] || 'device';
 urlParams['pwa'] = '0';                        // no service worker: see service-worker.js
+// draw.io starts when the page and its program are there. Now it also waits for PostConfig.js, which changes what it does
+// at the start: before an exam's rules were in place, it could have opened a draft from before the exam.
+const foctStart = checkAllLoaded;
+checkAllLoaded = () => { if (window.foctReady) foctStart(); };

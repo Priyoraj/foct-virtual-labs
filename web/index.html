@@ -271,7 +271,7 @@
       <ol>
         <li><strong>Nothing is stored on the lab server.</strong> Programs run inside this browser. (In an exam, after you sign in, your work is sent to your teacher.)</li>
         <li>Use <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) to keep a file on this computer or your pen drive, and <strong>Open</strong> to continue later.</li>
-        <li>Unsaved code is kept in this browser as a draft, so an accidental refresh does not lose it.</li>
+        <li>Unsaved work is kept in this browser, Office files and diagrams too, so an accidental refresh does not lose it.</li>
         <li>On a shared lab PC, use <strong>Clear my lab data</strong> before you leave.</li>
       </ol>
     </div>
@@ -354,7 +354,7 @@ fetch("/__status").then((r) => r.ok ? r.json() : null).then((s) => {
 document.getElementById("clearData").onclick = async () => {
   const yes = await modal({
     title: "Clear your lab data from this PC?",
-    html: "<p>This removes unsaved drafts, notebooks kept in this browser, diagrams and settings of FoCT Virtual Labs on <strong>this computer only</strong>. Files you saved to your computer or pen drive are not touched.</p>",
+    html: "<p>This removes unsaved drafts, notebooks and copies of Office files kept in this browser, diagrams and settings of FoCT Virtual Labs on <strong>this computer only</strong>. Files you saved to your computer or pen drive are not touched.</p>",
     actions: [{ label: "Cancel", value: false }, { label: "Clear data", value: true, danger: true }],
   });
   if (!yes) return;

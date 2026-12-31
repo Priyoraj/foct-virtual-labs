@@ -40,9 +40,13 @@ window.ICON_SERVICE_PATH = null;
         if (ui.scratchpad) ui.loadScratchpad(true);
       }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    window.addEventListener("beforeunload", () => {       // the last second's changes
+      const file = ui.getCurrentFile();
+      if (file && file.isModified() && (file.saveDraftThread || file.foctDraft)) file.saveDraft();
+    });
   }
 
-  // When a menu is asked for, for draw.io may have started before this file came
+  // When its first menu is asked for
   const get = Menus.prototype.get, ready = new WeakSet();
   Menus.prototype.get = function (name) {
     const ui = this.editorUi, menu = get.apply(this, arguments);
@@ -68,11 +72,14 @@ window.ICON_SERVICE_PATH = null;
 
   // ---- Save proposes a file. Where the browser cannot write to the disk itself (Firefox, and all over plain HTTP),
   // draw.io proposes the browser's own storage: such a diagram stays on the PC, and in an exam the teacher does not get
-  // it. In an exam that choice is gone.
+  // it. In an exam that choice is gone. And a new diagram that was downloaded is saved: draw.io went on calling it
+  // unsaved, and its draft would come back every time.
   const Save = SaveDialog;
   SaveDialog = function (ui, title, save, off, data, type, base64, mode, ...more) {
     if (exam()) off = [...(off || []), App.MODE_BROWSER];
-    const dialog = new Save(ui, title, save, off, data, type, base64, mode, ...more);
+    const first = !data && !type && !ui.mode && !EditorUi.nativeFileSupport;
+    const done = (name, where, ...rest) => save(name, first && where === "download" ? App.MODE_DEVICE : where, ...rest);
+    const dialog = new Save(ui, title, done, off, data, type, base64, mode, ...more);
     const where = [...dialog.container.querySelectorAll("select")]
       .find((s) => s.querySelector('option[value="download"]'));
     if (where && where.value === App.MODE_BROWSER && mode !== App.MODE_BROWSER) {
@@ -84,7 +91,7 @@ window.ICON_SERVICE_PATH = null;
   SaveDialog.prototype = Save.prototype;
 
   // ---- In an exam without opening files, what this browser keeps stays closed too: diagrams, libraries, the
-  // scratchpad, and drafts from before the exam. It all comes back afterwards.
+  // scratchpad, and drafts from before the exam (below). It all comes back afterwards.
   const read = StorageFile.getFileContent, list = StorageFile.listFiles;
   StorageFile.getFileContent = function (ui, title, success, error) {
     const file = ui.getCurrentFile();
@@ -104,11 +111,60 @@ window.ICON_SERVICE_PATH = null;
     this.setModified(false);                     // the exam's scratchpad does not take the place of the student's own
     if (success) success();
   };
-  const drafts = App.prototype.filterDrafts;
-  App.prototype.filterDrafts = function (path, guid, done) {
-    return drafts.call(this, path, guid, (found) => {
-      const e = noOpening() && exam();
-      done(e ? found.filter((d) => d.modified + (e.skew || 0) >= e.since * 1000) : found);
-    });
+
+  // ---- Drafts: a second after each change draw.io keeps a new diagram in this browser. When it starts, it opens the one
+  // that is left, or shows a list if there are several. Here:
+  // - a diagram that was opened from this PC, or saved to it, has a draft too until it is saved again
+  // - what the student gave up (Discard changes) is not offered again
+  // - the list has the diagrams' names, the newest first, and a diagram that comes back has its name
+  const unsaved = DrawioFile.prototype.addUnsavedStatus;
+  DrawioFile.prototype.addUnsavedStatus = function () {
+    unsaved.apply(this, arguments);
+    if (this.getMode() !== App.MODE_DEVICE || this.foctDraft) return;
+    this.foctDraft = setTimeout(() => {
+      this.foctDraft = 0;
+      if (this.ui.getCurrentFile() === this && this.isModified()) this.saveDraft();
+    }, EditorUi.draftSaveDelay);
   };
+  const loaded = App.prototype.fileLoaded;
+  App.prototype.fileLoaded = function (file) {
+    const old = this.getCurrentFile();
+    if (old && old !== file) old.removeDraft();
+    return loaded.apply(this, arguments);
+  };
+  let left = [];
+  const filter = App.prototype.filterDrafts;
+  App.prototype.filterDrafts = function (path, guid, done) {
+    const look = (then) => filter.call(this, path, guid, (found) => {
+      const e = noOpening() && exam();           // drafts from before the exam stay closed
+      left = e ? found.filter((d) => d.modified + (e.skew || 0) >= e.since * 1000) : found;
+      then(left.sort((a, b) => b.modified - a.modified));
+    });
+    // Other tabs mark the drafts of the diagrams that are open there. They need a moment for it.
+    look((found) => (found.length ? setTimeout(() => look(done), 300) : done(found)));
+  };
+  const openDraft = App.prototype.loadDraft;
+  App.prototype.loadDraft = function (data, done) {
+    const name = this.defaultFilename;
+    this.defaultFilename = (left.find((d) => d.data === data) || {}).title || name;
+    try {
+      openDraft.call(this, data, () => {
+        this.getCurrentFile().saveDraft();       // before the old one goes
+        if (done) done();
+      });
+    } finally { this.defaultFilename = name; }
+  };
+  const Drafts = DraftDialog;
+  DraftDialog = function (...all) {
+    const dialog = new Drafts(...all), when = { dateStyle: "medium", timeStyle: "short" };
+    for (const o of dialog.container.querySelector("select").options) {
+      const d = left[o.value];
+      if (d) o.text = `${d.title || all[0].defaultFilename}, ${new Date(d.modified).toLocaleString([], when)}`;
+    }
+    return dialog;
+  };
+  DraftDialog.prototype = Drafts.prototype;
+
+  window.foctReady = true;                       // see PreConfig.js
+  checkAllLoaded();
 })();

@@ -428,36 +428,107 @@
     return [...back];
   }
 
-  // Jupyter notebooks live in IndexedDB; take the ones changed since the exam started.
-  async function readNotebooks() {
-    const DB = "JupyterLite Storage - /apps/notebook/";
+  // The records of a store in one of this browser's databases, or the one with that key. Looking does not make a database.
+  const opened = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  async function stored(name, store, key) {
     try {
-      if (!indexedDB.databases || !(await indexedDB.databases()).some((d) => d.name === DB)) return [];
-      const db = await new Promise((res, rej) => { const r = indexedDB.open(DB); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      if (!indexedDB.databases || !(await indexedDB.databases()).some((d) => d.name === name)) return [];
+      const db = await opened(indexedDB.open(name));
       try {
-        if (!db.objectStoreNames.contains("files")) return [];
-        const all = await new Promise((res, rej) => {
-          const r = db.transaction("files", "readonly").objectStore("files").getAll();
-          r.onsuccess = () => res(r.result || []);
-          r.onerror = () => rej(r.error);
-        });
-        const start = (state.since || 0) * 1000 - skew;
-        const files = [];
-        for (const f of all) {
-          if (!f || f.type === "directory" || !f.path || Date.parse(f.last_modified || 0) < start) continue;
-          let data;
-          if (f.type === "notebook") data = JSON.stringify(f.content, null, 1) + "\n";
-          else if (f.format === "base64") data = Uint8Array.from(atob(f.content || ""), (c) => c.charCodeAt(0));
-          else data = typeof f.content === "string" ? f.content : JSON.stringify(f.content, null, 1);
-          files.push({ path: `Jupyter/${f.path}`, data });
-        }
-        return files;
+        return db.objectStoreNames.contains(store) ? await opened(db.transaction(store, "readonly").objectStore(store).getAll(key)) || [] : [];
       } finally {
         db.close();
       }
     } catch {
       return [];
     }
+  }
+  const examStart = () => (state.since || 0) * 1000 - skew;
+
+  // Jupyter notebooks live in IndexedDB; take the ones changed since the exam started.
+  async function readNotebooks() {
+    const files = [];
+    for (const f of await stored("JupyterLite Storage - /apps/notebook/", "files")) {
+      if (!f || f.type === "directory" || !f.path || Date.parse(f.last_modified || 0) < examStart()) continue;
+      let data;
+      try {
+        if (f.type === "notebook") data = JSON.stringify(f.content, null, 1) + "\n";
+        else if (f.format === "base64") data = Uint8Array.from(atob(f.content || ""), (c) => c.charCodeAt(0));
+        else data = typeof f.content === "string" ? f.content : JSON.stringify(f.content, null, 1);
+      } catch { continue; }
+      files.push({ path: `Jupyter/${f.path}`, data });
+    }
+    return files;
+  }
+
+  // Files that are open in Office or draw.io and not saved yet: Office's copies (tools/office/copies.js), draw.io's drafts.
+  // tag: when each was made. The ones that were sent already are left out.
+  async function readCopies(sent) {
+    const files = [], names = new Set();
+    const path = (folder, name) => {              // two new documents have the same name
+      const dot = name.lastIndexOf("."), at = dot > 0 ? dot : name.length;
+      let p = `${folder}/${name}`;
+      for (let n = 2; names.has(p.toLowerCase()); n++) p = `${folder}/${name.slice(0, at)} (${n})${name.slice(at)}`;
+      names.add(p.toLowerCase());
+      return p;
+    };
+    const copies = (await stored("foct-office", "copies")).filter((c) => c.at >= examStart());
+    for (const c of copies.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const p = path("Office", c.name), tag = `${c.id} ${c.at}`;
+      if (sent[p] === tag) continue;
+      const [f] = await stored("foct-office", "files", c.id);
+      if (f) files.push({ path: p, tag, data: f.file });
+    }
+    const drafts = [];
+    for (const d of await stored("database", "objects")) {
+      if (!d || !String(d.key).startsWith(".draft_")) continue;
+      try { drafts.push({ key: d.key, ...JSON.parse(d.data) }); } catch { /* not a draft */ }
+    }
+    for (const d of drafts.filter((x) => x.modified >= examStart()).sort((a, b) => a.created - b.created)) {
+      const p = path("Diagrams", `${String(d.title || "Untitled Diagram").replace(/(\.(drawio|xml|svg|png|html))+$/i, "")}.drawio`), tag = `${d.key} ${d.modified}`;
+      if (sent[p] !== tag) files.push({ path: p, tag, data: String(d.data || "") });
+    }
+    return files;
+  }
+
+  // After signing in again, those files go back to where the two labs keep them, and each offers them when it opens (like the
+  // other labs: only where this browser has nothing of its own from this exam).
+  async function storeIn(name, version, stores, records) {      // stores: { name: its key }, records: { store: [record] }
+    const r = indexedDB.open(name, version);
+    r.onupgradeneeded = () => {
+      for (const [s, keyPath] of Object.entries(stores)) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath });
+    };
+    const db = await opened(r);
+    try {
+      await new Promise((res, rej) => {
+        const t = db.transaction(Object.keys(records), "readwrite");
+        for (const [s, list] of Object.entries(records)) for (const x of list) t.objectStore(s).put(x);
+        t.oncomplete = () => res();
+        t.onabort = () => rej(t.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+  async function putCopiesBack(files) {
+    const back = [], now = Date.now();
+    const from = (folder, kind) => (Array.isArray(files) ? files : []).filter((f) => f && typeof f.path === "string" && f.path.startsWith(folder) && typeof f[kind] === "string");
+    try {
+      const office = from("Office/", "base64");
+      if (office.length && !(await stored("foct-office", "copies")).some((c) => c.at >= examStart())) {
+        const copies = office.map((f, i) => ({ id: `${now + i}-back`, name: f.path.slice(7), at: now }));
+        await storeIn("foct-office", 1, { copies: "id", files: "id" }, { copies,
+          files: copies.map((c, i) => ({ id: c.id, at: now, file: Uint8Array.from(atob(office[i].base64), (x) => x.charCodeAt(0)) })) });
+        back.push("Office");
+      }
+      const diagrams = from("Diagrams/", "data");
+      if (diagrams.length && !(await stored("database", "objects")).some((d) => String(d.key).startsWith(".draft_") && JSON.parse(d.data).modified >= examStart())) {
+        await storeIn("database", 2, { objects: "key", files: "title", filesInfo: "title" }, { objects: diagrams.map((f, i) => ({ key: `.draft_${now + i}-back`,
+          data: JSON.stringify({ type: "draft", created: now + i, modified: now, data: f.data, title: f.path.slice(9) }) })) });
+        back.push("Diagrams");
+      }
+    } catch { /* this browser stores nothing */ }
+    return back;
   }
 
   async function send(path, body, again = true) {
@@ -506,7 +577,7 @@
   const beforeMove = () => (collecting() ? Promise.race([syncWork(0), new Promise((r) => setTimeout(r, 4000))]) : null);
 
   let syncing = null;
-  function syncWork(collect) {      // send changed drafts and notebooks; tell the server when a collection is done
+  function syncWork(collect) {      // send changed drafts, notebooks and unsaved files; tell the server when a collection is done
     if (!collecting()) return Promise.resolve();
     const run = (syncing || Promise.resolve()).then(async () => {
       if (!collecting()) return;
@@ -518,9 +589,11 @@
         if (draftHash(list) !== base[k]) files.push(...list);           // changed during this exam
       }
       files.push(...await readNotebooks());
+      if (window.__foctKeep) await Promise.race([window.__foctKeep(), new Promise((r) => setTimeout(r, 8000))]);   // Office: a new copy
+      files.push(...await readCopies(sent));
       let ok = true, count = 0;
       for (const f of files) {
-        const h = typeof f.data === "string" ? hash(f.data) : hash(Array.from(f.data.subarray(0, 4096)).join(",") + f.data.length);
+        const h = f.tag || (typeof f.data === "string" ? hash(f.data) : hash(Array.from(f.data.subarray(0, 4096)).join(",") + f.data.length));
         if (sent[f.path] === h) continue;
         try {
           await send(f.path, f.data);
@@ -1069,7 +1142,7 @@ html.foct-exam .foct-bar::after { background: linear-gradient(90deg, #dc2626, #f
       for (const [k, list] of Object.entries(readDrafts())) base[k] = draftHash(list);
       ls.set(baseKey, base);
     }
-    const back = putBack(j.restore);     // after the base: work put back counts as this exam's work
+    const back = [...putBack(j.restore), ...await putCopiesBack(j.restore)];     // after the base: work put back counts as this exam's work
     // The server keeps what it had in "Earlier work until ...": send the latest of everything again.
     ls.del(`foct.exam.sent.${state.id}`);
     me = { token: j.token, name: j.name, enrolment: j.enrolment, folder: j.folder, saved: null, sig: j.sig || "" };

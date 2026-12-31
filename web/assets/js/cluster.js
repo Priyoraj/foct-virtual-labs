@@ -55,7 +55,17 @@
   // Labs whose work all lives in this browser's storage move after a countdown; in the others what runs now (a
   // Linux machine, a notebook's kernel, an open document) starts again on the other server, so the student decides.
   const LIGHT = /^\/($|index\.html|help\.html|apps\/(code|mongo|spice|netsim|cdtools|iot|sql)\/)/;
-  const DBS = ["JupyterLite Storage - /apps/notebook/", "foct-mongo-lab", "foct-i8086"];
+  const DBS = ["JupyterLite Storage - /apps/notebook/", "foct-mongo-lab", "foct-i8086", "foct-office", "database"];
+  // Not all of the last two: of Office's copies the newest, for the other server takes 64 MB in all, and of draw.io's
+  // database the drafts.
+  async function chosen(db) {                    // -> which records of a store go along
+    if (db.name === "database") return (store, key) => store === "objects" && String(key).startsWith(".draft_");
+    if (db.name !== "foct-office") return () => true;
+    const files = await req(db.transaction("files", "readonly").objectStore("files").getAll()), ids = new Set();
+    let room = 24 * 1024 * 1024;
+    for (const f of files.sort((a, b) => b.at - a.at)) if (f.file.length <= room) { room -= f.file.length; ids.add(f.id); }
+    return (store, key) => ids.has(key);
+  }
 
   function moveSoon(target, why) {
     if (!isTop || !target || st.moving || (st.banner && st.banner.target === target)) return;
@@ -120,6 +130,7 @@
     st.moving = true;
     hideBanner();
     try { if (window.__foctExamApi && window.__foctExamApi.beforeMove) await window.__foctExamApi.beforeMove(); } catch { /* go anyway */ }
+    try { if (window.__foctKeep) await Promise.race([window.__foctKeep(), new Promise((r) => setTimeout(r, 5000))]); } catch { /* go anyway */ }
     const payload = { from: own(), at: Date.now(), ls: {}, idb: [] };
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -144,6 +155,11 @@
       form.appendChild(i);
     }
     document.documentElement.appendChild(form);
+    // Office and draw.io have the browser ask whether to leave unsaved work behind. It goes along, and in an exam the
+    // page moves by itself: nobody may be there to answer.
+    for (const w of [window, ...Array.from({ length: window.length }, (_, i) => window[i])]) {
+      try { w.onbeforeunload = null; } catch { /* a frame of another address */ }
+    }
     form.submit();
   }
 
@@ -178,12 +194,12 @@
   async function dumpDb(dbName) {
     const db = await req(indexedDB.open(dbName));
     try {
-      const out = { name: dbName, version: db.version, stores: [] };
+      const out = { name: dbName, version: db.version, stores: [] }, goes = await chosen(db);
       for (const sn of Array.from(db.objectStoreNames)) {
         const os = db.transaction(sn, "readonly").objectStore(sn);
         const keys = await req(os.getAllKeys()), vals = await req(db.transaction(sn, "readonly").objectStore(sn).getAll());
         const records = [];
-        for (let i = 0; i < keys.length; i++) records.push([await enc(keys[i]), await enc(vals[i])]);
+        for (let i = 0; i < keys.length; i++) if (goes(sn, keys[i])) records.push([await enc(keys[i]), await enc(vals[i])]);
         out.stores.push({ name: sn, keyPath: os.keyPath, autoIncrement: os.autoIncrement, records,
                           indexes: Array.from(os.indexNames).map((n) => { const ix = os.index(n); return { name: n, keyPath: ix.keyPath, unique: ix.unique, multiEntry: ix.multiEntry }; }) });
       }

@@ -83,8 +83,8 @@
     <li><b>Circuit simulator:</b> <i>File &rarr; Save As</i> downloads a <code>.txt</code> circuit file; <i>File &rarr; Open File</i> loads it.</li>
     <li><b>8086 Lab:</b> your programs are the editor&rsquo;s tabs, kept in this browser; <b>Save</b> keeps one on your computer, and <i>Download the program</i> gives the .EXE or .COM file. In the DOS machine the tabs are the files of C:, and C:&rsquo;s other files (what MASM, LINK and your programs make) are kept in this browser too.</li>
     <li><b>IoT Lab:</b> your programs are the editor&rsquo;s tabs, kept in this browser with the board and the circuit of each; <b>Save</b> keeps the open program on your computer (its circuit stays in this browser), and on the Uno <i>Download the program</i> gives the <code>.hex</code> file for a real board.</li>
-    <li><b>Office:</b> <kbd>Ctrl</kbd>+<kbd>S</kbd> or <i>File &rarr; Download as</i> saves <code>.docx</code>, <code>.xlsx</code>, <code>.pptx</code> or PDF, a sheet as CSV and a document as plain text. A file in an old format, such as <code>.doc</code>, is saved in the new one. The printer button prints.</li>
-    <li><b>Diagrams:</b> <i>File &rarr; Save as</i> / <i>Export as</i> (PNG, SVG, PDF) saves to your computer.</li>
+    <li><b>Office:</b> <kbd>Ctrl</kbd>+<kbd>S</kbd> or <i>File &rarr; Download as</i> saves <code>.docx</code>, <code>.xlsx</code>, <code>.pptx</code> or PDF, a sheet as CSV and a document as plain text. A file in an old format, such as <code>.doc</code>, is saved in the new one. The printer button prints. Until you save, this browser keeps a copy of your file every few seconds. If the page or the PC stops, open Office again in the same browser: the copy waits under <b>Go on where you stopped</b>, for a week.</li>
+    <li><b>Diagrams:</b> <i>File &rarr; Save as</i> / <i>Export as</i> (PNG, SVG, PDF) saves to your computer. An unsaved diagram is kept in this browser and opens again by itself; <i>File &rarr; New</i> starts an empty one.</li>
     <li>Unsaved code is kept as a draft in this browser, every tab of it, so a refresh does not lose it. On a shared PC, press <b>Clear my lab data</b> on the home page before you leave.</li>
   </ul>
 
@@ -156,7 +156,7 @@ reg add "HKLM\SOFTWARE\Policies\Microsoft\Edge\OverrideSecurityRestrictionsOnIns
     <li><b>&ldquo;Update browser&rdquo; on the home page:</b> use a current Chrome, Edge or Firefox (2024 or newer).</li>
     <li><b>The program waits forever:</b> it is probably waiting for input &mdash; type in the Output panel. Use <b>Stop</b> to end a program that loops forever.</li>
     <li><b>Out of memory / blank page:</b> close other tabs; the Office and Java labs need a PC with at least 4&nbsp;GB of RAM.</li>
-    <li><b>Lost work:</b> open the same lab on the same PC and browser: the last draft is restored automatically.</li>
+    <li><b>Lost work:</b> open the same lab on the same PC and browser: the last draft is restored automatically. Office lists it on its start page, under <b>Go on where you stopped</b>.</li>
     <li><b>Copy and paste do not work and the page has a red &ldquo;EXAM MODE&rdquo; frame:</b> the lab is in exam mode. Your teacher ends it after the exam, and the page returns to normal by itself.</li>
     <li><b>&ldquo;Exam paused on this PC&rdquo;:</b> the exam found the developer tools open or a protection changed, you left the exam window too often, or your teacher paused you. Close the developer tools and undo any changes; the page unlocks by itself when everything is normal, or your teacher lets you back in. Work you did before is safe.</li>
     <li><b>&ldquo;Run the exam helper first&rdquo;:</b> this exam needs the FoCT exam helper. Open <i>FoCT exam helper</i> on the desktop, or download it from the page and open it (choose <i>Keep</i> and <i>Run</i> if Windows asks). It closes other programs, so save your work in them first, and then opens the exam in its own full-screen window. Your PC goes back to normal when the exam ends.</li>
@@ -214,7 +214,7 @@ python server/serve.py --https    (also serve secure mode on port 8443)</pre>
     <p id="cluster"><b>Several lab servers as one (a lab cluster):</b> on each server PC, open <code>http://localhost:8080/__cluster</code> (or <i>Lab servers</i> on the exam control page). List the other servers, then press <b>Make a new key</b> on one of them, copy it, and paste it on the others with <b>Use this key</b>. Allow the servers through each other&rsquo;s firewall and keep their clocks right. The page shows whether every server is up, runs the same version of the labs, how many PCs it has, and its exam.</p>
     <ul>
       <li><b>Exams</b> run on all the servers at once: starting, changing, ending, adding time, messages and locks on any server apply to all. Students sign in on any server. Every file they send is kept on at least two servers, and <b>Download submissions</b> on any server has everyone&rsquo;s work.</li>
-      <li><b>When a server stops</b> (a power cut, say), nothing needs doing: within about 20&nbsp;seconds its pages move to another server with their work. In an exam the student stays signed in and the exam helper follows; in a class, labs whose work all lives in the browser move after a countdown, and the others (OS, Linux, System Software and 8086 Labs, Jupyter, Office) ask first, because what runs in them starts again.</li>
+      <li><b>When a server stops</b> (a power cut, say), nothing needs doing: within about 20&nbsp;seconds its pages move to another server with their work. In an exam the student stays signed in and the exam helper follows; in a class, labs whose work all lives in the browser move after a countdown, and the others (OS, Linux, System Software and 8086 Labs, Jupyter, Office, Diagrams) ask first, because what runs in them starts again.</li>
       <li><b>Spreading PCs:</b> when a server has as many PCs as it takes (100 by default), browsers that have not used it before go to the server with the most room, and stay there. A browser that has used a server stays with it, because its work is there.</li>
       <li><b>Switching a server off</b> during a class or an exam: press <b>Move PCs off this server</b> first, and <b>Take PCs again</b> when it is back.</li>
       <li>The servers also share the Python packages, the teachers&rsquo; examples and the IoT Lab&rsquo;s cloud (channels and MQTT).</li>
@@ -227,7 +227,7 @@ python server/serve.py --https    (also serve secure mode on port 8443)</pre>
     <p><b>Collecting the students&rsquo; work:</b> leave <i>Students sign in with their name and enrolment no.</i> ticked.</p>
     <ul>
       <li>Each student enters these once.</li>
-      <li>Their lab work, every file they save or download, and files they hand in with <b>Submit files</b> then reach the server PC by themselves.</li>
+      <li>Their lab work, files that are open in Office and Diagrams and not saved yet, every file they save or download, and files they hand in with <b>Submit files</b> then reach the server PC by themselves.</li>
       <li>The control page lists who has signed in.</li>
       <li><b>Download submissions (.zip)</b> asks every PC for its latest work, then saves <i>Exam&nbsp;title</i>.zip to your Downloads folder: one folder per student, named <i>Name_Enrolment</i>, and a roster.csv.</li>
       <li>The same folders are kept on the server PC in <code>submissions</code>.</li>

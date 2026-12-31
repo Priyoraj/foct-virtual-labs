@@ -31,8 +31,16 @@ Students open one address on the lab network and get these labs, which the home 
 | **Diagrams (draw.io)** | ✅ Full | Self-hosted draw.io 33.0, offline, with 154 ready-made templates (not in exams); cloud storage disabled; saves/exports to the student's PC. |
 
 **Student files are never stored on the server.** Every app saves to and opens from the
-student's own computer (download, or the browser's "Save as" picker in secure mode). Unsaved code is
-kept as a browser draft on that PC, and the home page has a *Clear my lab data* button for shared PCs.
+student's own computer (download, or the browser's "Save as" picker in secure mode). Unsaved work is
+kept in the browser on that PC, so a reload, a crash or a power cut loses a few seconds at most, and the
+home page has a *Clear my lab data* button for shared PCs:
+* Code and the other labs' files are drafts that come back when the lab is opened, notebooks save
+  themselves every 15 seconds.
+* **Office** makes a copy of the open file, a finished `.docx`, `.xlsx` or `.pptx`, 5 to 15 seconds after a
+  change (a file of 30 MB once a minute), and offers it on its start page (*Go on where you stopped*) for a
+  week or until the file is saved. Where the browser only downloads files, it stays an hour longer, in case
+  the browser held the download back.
+* **draw.io** keeps a new diagram, or one from the PC, a second after each change, and opens it again.
 The one exception is an exam with sign-in (see [Exam mode](#exam-mode)): the students' exam work is
 then sent to the server for the teacher.
 
@@ -370,9 +378,9 @@ student with the server their PC uses. Incident counts add up across servers.
   again there only if the page has not got there).
 * In a class the page says so and moves after a 30-second countdown in the labs whose work all
   lives in the browser (the code labs, SQL, MongoDB, SPICE, NetSim, the compiler tools and IoT). The
-  OS, Linux, System Software and 8086 Labs, Jupyter and the Office suite ask first, because what runs
-  in them starts again on the other server. Drafts and tabs, Jupyter notebooks, MongoDB databases
-  and the 8086 DOS drive go along; the Linux Lab's machine does not.
+  OS, Linux, System Software and 8086 Labs, Jupyter, draw.io and the Office suite ask first, because what
+  runs in them starts again on the other server. Drafts and tabs, Jupyter notebooks, unsaved Office
+  files and diagrams, MongoDB databases and the 8086 DOS drive go along; the Linux Lab's machine does not.
 * A student who reloads a page whose server has stopped gets the browser's error page: they open
   another server's address, and in an exam the page offers *Continue as <name>*, with their work.
 
@@ -443,6 +451,9 @@ server PC by itself:
   firewall, cron, exports and the commands each user typed, refreshed every minute) and the text of
   the three terminals (`terminal-*.txt`) arrive like the other labs' work. The similarity check compares
   the answers only.
+* **Files that are open in Office and draw.io and not saved yet**: the copies described at the top, as
+  `Office/<name>.docx` (`.xlsx`, `.pptx`) and `Diagrams/<name>.drawio`, also at most once a minute and when you
+  collect.
 * **Every file the student saves or downloads** from a lab, including Office documents, draw.io
   diagrams and circuits.
 * **Files the student hands in with Submit files**, for example from their Downloads folder.
@@ -464,6 +475,7 @@ marking easier.
   <Name>_<Enrolment no.>/
     _student.txt
     C/q1.c, C/q2.c, SQL/q3.sql, Jupyter/<notebook>.ipynb ...   lab work, one file per tab
+    Office/..., Diagrams/...          files that were open and not saved
     Saved files/...                   files the student saved or downloaded
     Submitted files/...               files handed in with Submit files
     Earlier work until 12.47/...      what was received before the student signed in again
@@ -481,7 +493,8 @@ marking easier.
     student's details.
   * Their lab work goes back into the labs: C, C++, Java, Python, R, Lex & Yacc, SQL, MongoDB, SPICE,
     NetSim, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab and the IoT Lab, each lab only if it has nothing in that browser, so newer work there is never
-    replaced. The student sees "Welcome back ... Your earlier work is back in: C, Java".
+    replaced. The student sees "Welcome back ... Your earlier work is back in: C, Java". Unsaved files of
+    Office (up to 10 MB each) and draw.io come back in the same way.
   * Jupyter notebooks and saved or handed-in files stay in that folder; the student does not get
     them back.
   * Anything typed in the last minute before the power went off had not reached the server yet.
@@ -532,8 +545,8 @@ are on by default.
   *Let the Packet Analyzer open its sample captures* keeps those for a Packet Analyzer exam); the
   pages hide their examples menus.
 * No opening files from the PC or a pen drive (Open buttons, Office's "Open a file", Jupyter
-  upload, file pickers). *Submit files* still works. In draw.io, what the browser itself keeps from
-  before the exam (diagrams, libraries, the scratchpad, unsaved drafts) stays closed too.
+  upload, file pickers). *Submit files* still works. What the browser itself keeps from before the exam
+  stays closed too: Office's copies, and draw.io's diagrams, libraries, scratchpad and drafts.
 * No browser right-click menu, developer-tools keys (F12, Ctrl+Shift+I/J/C), view source (Ctrl+U)
   or printing (Ctrl+P, and printouts come out blank).
 * Leaving the exam window (another program, browser tab or window) is noted with its length.
@@ -758,11 +771,11 @@ tools/make_demo.py         builds the online demo (the labs without exam mode) f
 tools/demo/isolate.js      in the online demo: what full Java 21 needs and GitHub Pages does not send
 .github/workflows/demo.yml builds and publishes the online demo after every change to main
 tools/jupyterlite/         JupyterLite's settings, the welcome notebooks, and r-extension.js, which brings in the R kernel
-tools/drawio/              for draw.io: its settings (PreConfig.js), its templates, saving and exams (PostConfig.js), and
-                           what removes its service worker from a PC (service-worker.js)
+tools/drawio/              for draw.io: its settings (PreConfig.js), its templates, saving, drafts and exams
+                           (PostConfig.js), and what removes its service worker from a PC (service-worker.js)
 tools/office/              for the office suite: its start page (start.html, .css, .js), blank files, English texts,
-                           opening, saving, PDFs and printing (foct.js), equations, emoji and Indian scripts
-                           (letters.js)
+                           opening, saving, PDFs and printing (foct.js), the copies of unsaved files
+                           (copies.js), equations, emoji and Indian scripts (letters.js)
 web/index.html, help.html  portal and help
 web/assets/js/exam.js      exam mode in every page (clipboard block, watermark, sign-in, sending work)
 web/assets/js/cluster.js   in every page: notices a stopped server and moves the page, with its work, to another one
