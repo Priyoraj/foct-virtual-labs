@@ -6,12 +6,59 @@ function __foct_start__ ()
   page_output_immediately (true);
   warning ("off", "Octave:gnuplot-graphics");
   warning ("off", "Octave:possible-matlab-short-circuit-operator");         # | and & in conditions: normal in MATLAB
+  missing_function_hook ("__foct_missing__");
   ## a first figure that nobody sees: what is slow or warns only once is over before a program runs
   s = warning ("off", "all");
   h = figure ("visible", "off");
   plot (0, 0);
   close (h);
   warning (s);
+end
+%%%% __foct_missing__.m
+## What Octave adds to "'name' undefined": why a function is not there.
+function text = __foct_missing__ (name, varargin)
+  parts = {"statistics", "fcnnpredict fcnntrain libsvmread libsvmwrite svmpredict svmtrain";
+           "communications", "bchdeco bchenco gdet gdiag gexp gf gfilter ginv ginverse glog glu gprod grank greshape gsqrt gsum gsumsq rsdec rsenc";
+           "signal", "__ultrwin__ cl2bp"; "optim", "__bfgsmin"; "geometry", "mexclipper polybool_mrf"; "miscellaneous", "partint text_waitbar";
+           "image", "__custom_gaussian_smoothing__ __text_to_pixels__ graycomatrix_old rotate_scale"; "control", "__control_slicot_functions__"};
+  text = "";
+  for k = 1:rows (parts)
+    if (any (strcmp (name, strsplit (parts{k,2}, " "))) || (k == rows (parts) && strncmp (name, "__sl_", 5)))
+      text = sprintf ("This function belongs to a part of the package %s that is written in C++ or Fortran. That part does not exist for browsers.", parts{k,1});
+      return;
+    endif
+  endfor
+  try
+    text = __unimplemented__ (name);
+  catch
+  end_try_catch
+end
+%%%% ginput.m
+function varargout = ginput (varargin)
+  error ("ginput: a click into a figure cannot be read in this lab. Write the points into the program, or ask for them with input ().");
+end
+%%%% waitforbuttonpress.m
+function b = waitforbuttonpress ()
+  b = 1;
+  pause ();
+end
+%%%% uicontrol.m
+function h = uicontrol (varargin)
+  error ("uicontrol: windows with buttons and fields (GUIDE, uicontrol) are not possible in this lab. input (), inputdlg (), menu () and questdlg () ask the user.");
+end
+%%%% listdlg.m
+## [SELECTED, OK] = listdlg ("ListString", TEXTS, ...): a choice from a list, by its number
+function [k, ok] = listdlg (varargin)
+  texts = {}; ask = "Select a number: "; k = []; ok = 0;
+  for i = 1:2:numel (varargin) - 1
+    if (strcmpi (varargin{i}, "ListString")) texts = varargin{i+1}; endif
+    if (strcmpi (varargin{i}, "PromptString")) ask = [varargin{i+1} " "]; endif
+  endfor
+  if (ischar (texts)) texts = cellstr (texts); endif
+  for i = 1:numel (texts) printf ("  [%2d] %s\n", i, texts{i}); endfor
+  k = str2num (input (ask, "s"));
+  k = k(k >= 1 & k <= numel (texts) & k == fix (k));
+  ok = ! isempty (k);
 end
 %%%% __foct_tell__.m
 function __foct_tell__ (text)

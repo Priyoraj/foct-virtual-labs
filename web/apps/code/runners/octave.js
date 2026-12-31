@@ -123,6 +123,7 @@ export class OctaveRunner {
       if (f) text = text.replace(/ near line \d+, column \d+$/, "");
       if (frames.length > 1) text += "\ncalled from\n" + frames.map((x) => `    ${x.name} at line ${x.line}${x.column > 0 ? ` column ${x.column}` : ""}`).join("\n");
     }
+    if (/\b(UMFPACK|CHOLMOD|CXSPARSE|SPQR)\b/.test(text)) text += "\nThis part of Octave, for sparse matrices, does not exist for browsers. Write full:  x = full (A) \\ b";
     if (place) ctx.showLog(`${place}error: ${text}`); else ctx.console.write(`error: ${text}\n`, "err");
   }
 
