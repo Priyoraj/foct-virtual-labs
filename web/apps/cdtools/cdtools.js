@@ -68,6 +68,9 @@ function persist() {
     }));
   } catch {}
 }
+let typed = 0;                                         // what is typed is kept at once, not only when a button is pressed
+for (const kind of ["input", "change"]) document.addEventListener(kind, () => { clearTimeout(typed); typed = setTimeout(() => { typed = 0; persist(); }, 400); });
+window.addEventListener("pagehide", () => { if (typed) persist(); });
 
 // ------------------------------------------------------------------ FIRST / FOLLOW / LL(1)
 let gState = null;

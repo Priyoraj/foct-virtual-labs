@@ -1744,7 +1744,7 @@ async function idbDo(mode, fn) {
   const d = await idb();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = d.transaction("kv", mode);
+      const tx = d.transaction("kv", mode, mode === "readwrite" ? { durability: "strict" } : undefined);
       const req = fn(tx.objectStore("kv"));
       tx.oncomplete = () => resolve(req && req.result);
       tx.onerror = () => reject(tx.error);

@@ -105,7 +105,7 @@ async function snapshotGet(key) {
 async function snapshotPut(key, buffer) {
   try {
     const d = await db();
-    const tx = d.transaction("snapshots", "readwrite");
+    const tx = d.transaction("snapshots", "readwrite", { durability: "strict" });
     tx.objectStore("snapshots").clear();                 // one snapshot: the current Linux's
     tx.objectStore("snapshots").put(buffer, key);
     await new Promise((resolve) => { tx.oncomplete = tx.onerror = tx.onabort = resolve; });

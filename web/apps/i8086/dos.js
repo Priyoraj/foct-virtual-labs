@@ -500,7 +500,7 @@ async function loadSaved(key) {
 }
 async function saveFiles(key, files) {
   try {
-    const d = await db(), tx = d.transaction("dos", "readwrite");
+    const d = await db(), tx = d.transaction("dos", "readwrite", { durability: "strict" });
     tx.objectStore("dos").put(files, key);
     await new Promise((r) => { tx.oncomplete = tx.onerror = tx.onabort = r; });
   } catch { /* private window or no space */ }

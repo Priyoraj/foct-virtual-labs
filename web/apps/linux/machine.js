@@ -41,7 +41,7 @@ function db() {
 async function tx(stores, mode, work) {          // -> the result of the request work() returns, when all is written
   const d = await db();
   return new Promise((resolve, reject) => {
-    const t = d.transaction(stores, mode);
+    const t = d.transaction(stores, mode, mode === "readwrite" ? { durability: "strict" } : undefined);
     const req = work(t);
     t.oncomplete = () => resolve(req ? req.result : undefined);
     t.onerror = t.onabort = () => reject(t.error || new Error("the browser's storage did not answer"));

@@ -1,5 +1,8 @@
 // FoCT Virtual Labs - shared helpers (theme, toasts, dialogs, local files, system check)
 
+import { ready, forget } from "./keep.js";
+
+const cameBack = await ready;            // after a power cut: the labs read their drafts when they are complete again
 const THEME_KEY = "foct.theme";
 
 export function initTheme() {
@@ -248,10 +251,11 @@ export function inputMode(cap = systemCheck()) {
 // ------------------------------------------------------------------ privacy on shared lab PCs
 export async function clearLabData() {
   try { localStorage.clear(); } catch {}
+  try { await forget(); } catch {}
   try { sessionStorage.clear(); } catch {}
   try {
     if (indexedDB.databases) {
-      const dbs = await indexedDB.databases();
+      const dbs = (await indexedDB.databases()).filter((d) => d.name !== "foct-keep");
       await Promise.all(dbs.map((d) => new Promise((res) => {
         const r = indexedDB.deleteDatabase(d.name);
         r.onsuccess = r.onerror = r.onblocked = () => res();
@@ -342,3 +346,4 @@ export function examplesHidden(lab, key) {
 }
 
 initTheme();
+if (cameBack) setTimeout(() => toast("Your last changes from before the computer or the browser stopped are back.", "ok", 6000), 500);

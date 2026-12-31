@@ -39,7 +39,7 @@ const db = {
     } catch { return new Map(); }
   },
   async put(name, entries) {                             // [[key, bytes or null]]
-    try { const s = (await this.get()).transaction(name, "readwrite").objectStore(name); for (const [k, v] of entries) if (v) s.put(v, k); else s.delete(k); } catch { /* private window */ }
+    try { const s = (await this.get()).transaction(name, "readwrite", { durability: "strict" }).objectStore(name); for (const [k, v] of entries) if (v) s.put(v, k); else s.delete(k); } catch { /* private window */ }
   },
 };
 const saveSite = () => store.set(STATE, { cookies: [...site.cookies], local: site.localStorage });
