@@ -25,6 +25,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import tempfile
 import threading
 import time
@@ -186,6 +187,35 @@ def safe_relpath(path):
     if len(rel) > 240 or Path(rel).suffix.lower() in BLOCKED_EXT or rel.startswith("_student"):
         return None
     return rel
+
+
+def put_in_place(tmp, target, patience=5.0):
+    """os.replace, but patient: Windows refuses it while somebody reads the target (the submissions zip, a virus
+    scanner)."""
+    end, wait = time.monotonic() + patience, 0.02
+    while True:
+        try:
+            return os.replace(tmp, target)
+        except PermissionError:
+            if time.monotonic() + wait > end:
+                raise
+            time.sleep(wait)
+            wait = min(0.5, 2 * wait)
+
+
+def move_file(src, dst):
+    """Into another folder. For the same reason a file that somebody is reading is copied instead."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(src, dst)
+    except PermissionError:
+        shutil.copyfile(src, dst)
+
+
+def beside(rel):
+    """Where a newer version goes while the older one cannot be replaced: 'Office/Report (newer).docx'."""
+    p = Path(rel)
+    return p.with_name(f"{p.stem} (newer){p.suffix}").as_posix()
 
 
 def clean_student(name, enrolment):
@@ -356,7 +386,7 @@ class ExamMode:
                 tmp.write_text(state, encoding="utf-8")
                 os.replace(tmp, self.state_file)
             except OSError:
-                pass
+                self._dirty = True                    # again in a moment
             if folder:
                 try:
                     folder.mkdir(parents=True, exist_ok=True)
@@ -364,7 +394,7 @@ class ExamMode:
                     tmp.write_text(roster, encoding="utf-8")
                     os.replace(tmp, folder / ".exam.json")
                 except OSError:
-                    pass
+                    self._dirty = True
 
     def _new_folder(self, title):
         base = safe_name(title, fallback="Exam " + time.strftime("%Y-%m-%d %H-%M"))
@@ -625,8 +655,7 @@ class ExamMode:
                 gone[rel] = now                             # the other lab servers move their copies too
                 file_t.pop(rel, None)
                 try:
-                    (home / name / rel).parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(home / rel, home / name / rel)
+                    move_file(home / rel, home / name / rel)
                 except OSError:
                     continue                                # gone already: nothing to keep
                 rec["files"][f"{name}/{rel}"] = size
@@ -944,7 +973,12 @@ class ExamMode:
                         raise ValueError("The upload was cut off.")
                     f.write(chunk)
                     left -= len(chunk)
-            os.replace(tmp, target)
+            try:
+                put_in_place(tmp, target)
+            except PermissionError:                         # for longer: the teacher has it open in Word, say
+                rel = beside(rel)
+                target = target.with_name(rel.rsplit("/", 1)[-1])
+                put_in_place(tmp, target)
         except BaseException:
             try:
                 os.unlink(tmp)
@@ -956,6 +990,15 @@ class ExamMode:
             rec["files"][rel] = length
             rec.setdefault("file_t", {})[rel] = now
             rec.setdefault("gone", {}).pop(rel, None)
+            spare = beside(rel)
+            if spare in rec["files"]:                       # the file could be replaced again
+                try:
+                    os.unlink(target.with_name(spare.rsplit("/", 1)[-1]))
+                    del rec["files"][spare]
+                    rec["file_t"].pop(spare, None)
+                    rec["gone"][spare] = now
+                except OSError:
+                    pass
             rec["saved"] = rec["seen"] = now
             rec["at"] = self.me
             self._save()
@@ -1075,11 +1118,22 @@ class ExamMode:
                            f"Name: {r['name']}\r\nEnrolment no.: {r['enrolment']}\r\nPC: {r['pc']}\r\n"
                            f"Signed in: {stamp(r['first'])}\r\nLast saved: {stamp(r['saved'])}\r\n"
                            f"Exam: {s['title']}\r\nAlerts:\r\n{alerts}\r\n")
-                if not folder.is_dir():
-                    continue
-                for f in sorted(folder.rglob("*")):
-                    if f.is_file() and not f.name.startswith((".upload-", ".exam")):
-                        z.write(f, f"{top}/{r['folder']}/{f.relative_to(folder).as_posix()}")
+                done = set()
+                for _ in range(3):                    # once, but for a student whose files move just now (_set_aside)
+                    moved = False
+                    for f in sorted(folder.rglob("*")) if folder.is_dir() else []:
+                        path = f"{top}/{r['folder']}/{f.relative_to(folder).as_posix()}"
+                        if path in done or f.name.startswith((".upload-", ".exam")) or not f.is_file():
+                            continue
+                        try:                          # read at once, not while it is packed: see put_in_place
+                            entry, data = zipfile.ZipInfo.from_file(f, path, strict_timestamps=False), f.read_bytes()
+                        except FileNotFoundError:
+                            moved = True
+                            continue
+                        z.writestr(entry, data, zipfile.ZIP_DEFLATED, 6)
+                        done.add(path)
+                    if not moved:
+                        break
         size = out.tell()
         out.seek(0)
         return out, size, f"{top}.zip"
@@ -1253,8 +1307,7 @@ class ExamMode:
             moved = next((e for e in theirs if e.startswith(EARLIER) and e.split("/", 1)[-1] == rel2 and e not in r["files"]), None)
             try:
                 if moved and safe_relpath(moved) == moved:
-                    (home / moved).parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(home / rel2, home / moved)
+                    move_file(home / rel2, home / moved)
                     r["files"][moved] = r["files"][rel2]
                     file_t[moved] = float(theirs[moved][1])
                 else:
@@ -1465,7 +1518,7 @@ class ExamMode:
                 if t <= (r.get("file_t") or {}).get(rel, 0):
                     os.unlink(tmp)
                     return False
-                os.replace(tmp, target)
+                put_in_place(tmp, target, 0.2)          # or else at the next comparison of the servers
                 try:
                     os.utime(target, (t, t))
                 except OSError:

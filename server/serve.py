@@ -814,6 +814,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or -1)
             rel = EXAM.upload(token, urllib.parse.unquote(self.headers.get("X-FoCT-Path", "")), length, self.rfile)
         except PermissionError as e:
+            if e.errno:                              # from Windows, not from the exam: the student stays signed in
+                return self.refuse(503, "The file could not be stored now. It is sent again in a minute.")
             return self.refuse(403, str(e))
         except (ValueError, OSError) as e:
             return self.refuse(400, str(e) or "Upload failed.")
