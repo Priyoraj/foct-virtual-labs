@@ -12,9 +12,9 @@ Exam mode is left out: it needs the lab server. Full Java 21 needs a cross-origi
 which tools/demo/isolate.js sees to. Four parts are made smaller, to stay under GitHub Pages' 1 GB:
 - the files of the Linux machines (OS, System Software and Linux Labs) are stored as zstd, well
   under half their size; the emulator, v86, unpacks them itself;
-- the biggest files of the C compiler and of Java are stored as gzip (PACKED), and the browser
-  unpacks them;
-- Python comes without its packages' test suites and without BIG_PACKAGES;
+- the biggest program files (of the C compiler, Java, Office and the Packet Analyzer) are stored as
+  gzip (PACKED), and the browser unpacks them;
+- Python comes without its packages' test suites and without SKIPPED_PACKAGES;
 - draw.io comes without its source code, which it does not use.
 
 The lab itself (./web) is not changed. Besides Python this needs the zstd program (GitHub's
@@ -56,24 +56,32 @@ LINUX = ["runtimes/oslab/linux", "runtimes/linuxlab/linux"]
 KERNEL = "apps/notebook/extensions/@jupyterlite/pyodide-kernel-extension/static"
 TEXT = {".html", ".js", ".mjs", ".css", ".json"}
 
-# Big Python packages for other fields; the packages that need one of them are left out too
-BIG_PACKAGES = {"rasterio", "fiona", "libgdal", "pyproj",                                       # maps
-                "phispy", "pysam",                                                              # genetics
-                "astropy", "astropy-iers-data", "yt", "sisl",                                   # astronomy, physics
-                "coolprop", "traits", "casadi", "sparseqr", "libngspice",                       # engineering
-                "pymupdf", "psycopg-c", "rateslib"}                                             # PDF, PostgreSQL, finance
+# Python packages that stay out of the demo, and those that need one of them: a browser cannot connect to a PostgreSQL
+# server, no package needs libgdal, and the licence of rateslib does not allow others to publish it
+SKIPPED_PACKAGES = {"psycopg-c", "libgdal", "rateslib"}
 
-# Big files stored as gzip: what loads each of them, and the change there. Visitors download no more than before, for
+# Big files stored as gzip: what loads each of them, and the changes there. Visitors download no more than before, for
 # GitHub Pages packs what it sends anyway.
 CLANG, JAVA = "runtimes/clang/", "runtimes/javabox/"
-PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js",
-           'new URL("./llvm.core.wasm", import.meta.url))',
-           'new URL("./llvm.core.wasm.gz", import.meta.url)).then(unpacked)'),
-          (CLANG + "llvm-resources.tar", CLANG + "bundle.js",
-           'new URL("./llvm-resources.tar", import.meta.url))',
-           'new URL("./llvm-resources.tar.gz", import.meta.url)).then(unpacked)'),
-          (JAVA + "javabox-direct.data", JAVA + "javabox-direct.mjs",
-           "await fetch(packageName)", 'await fetch(packageName+".gz").then(unpacked)')]
+OFFICE, PACKETS = "apps/office/wasm/x2t/", "runtimes/wiregasm/"
+PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js", {
+               'new URL("./llvm.core.wasm", import.meta.url))':
+               'new URL("./llvm.core.wasm.gz", import.meta.url)).then(unpacked)'}),
+          (CLANG + "llvm-resources.tar", CLANG + "bundle.js", {
+               'new URL("./llvm-resources.tar", import.meta.url))':
+               'new URL("./llvm-resources.tar.gz", import.meta.url)).then(unpacked)'}),
+          (JAVA + "javabox-direct.data", JAVA + "javabox-direct.mjs", {
+               "await fetch(packageName)": 'await fetch(packageName+".gz").then(unpacked)'}),
+          # These two have a second place: when the download breaks off, they try once more
+          (OFFICE + "x2t.wasm", OFFICE + "x2t.js", {
+               "fetch(binaryFile, fetchOptions).then((response) => {\n      //":
+               "fetch(binaryFile + '.gz', fetchOptions).then(unpacked).then((response) => {\n      //",
+               "fetch(binaryFile, fetchOptions).then((response) => {\n        if":
+               "fetch(binaryFile + '.gz', fetchOptions).then(unpacked).then((response) => {\n        if"}),
+          (PACKETS + "wiregasm.wasm", PACKETS + "wiregasm.mjs", {
+               "fetch(binaryFile, { credentials: 'same-origin' })": "fetch(binaryFile + '.gz').then(unpacked)",
+               "await readAsync(binaryFile)":
+               "await fetch(binaryFile + '.gz').then(unpacked).then((r) => r.arrayBuffer())"})]
 UNPACKED = """
 // FoCT Virtual Labs online demo: this file is stored as gzip
 function unpacked(r) {
@@ -130,7 +138,7 @@ def copy_site(out):
 
 def trim_python(out):
     """Pyodide without what the demo does not offer: files its package list does not name (no lab can load them), the
-    packages' test suites, BIG_PACKAGES and what needs them. Returns how many packages are left."""
+    packages' test suites, SKIPPED_PACKAGES and what needs them. Returns how many packages are left."""
     folder = out / "runtimes" / "pyodide"
     lock_file = folder / "pyodide-lock.json"
     lock = json.loads(lock_file.read_text(encoding="utf-8"))
@@ -138,7 +146,7 @@ def trim_python(out):
     def norm(name):
         return re.sub(r"[-_.]+", "-", name).lower()
     packages = {norm(p["name"]): p for p in lock["packages"].values()}
-    gone = {n for n in packages if n in BIG_PACKAGES or re.search(r"(^|-)tests?$", n)}
+    gone = {n for n in packages if n in SKIPPED_PACKAGES or re.search(r"(^|-)tests?$", n)}
     while True:
         more = {n for n, p in packages.items() if n not in gone and any(norm(d) in gone for d in p.get("depends", []))}
         if not more:
@@ -218,20 +226,23 @@ def pack_big(out):
         return len(data), len(small)
     with ThreadPoolExecutor(len(PACKED)) as pool:
         sizes = list(pool.map(pack, [name for name, *_ in PACKED]))
-    for loader in dict.fromkeys(by for _, by, *_ in PACKED):
+    for loader in dict.fromkeys(by for _, by, _ in PACKED):
         text, saved = (out / loader).read_bytes().decode("utf-8"), 0
-        for (name, by, old, new), (before, after) in zip(PACKED, sizes):
-            if by == loader:
+        for (name, by, changes), (before, after) in zip(PACKED, sizes):
+            if by != loader:
+                continue
+            for old, new in changes.items():
                 if text.count(old) != 1:
                     fail(f"{loader}: did not find once what loads {name}")
-                text, saved = text.replace(old, new), saved + before - after
+                text = text.replace(old, new)
+            saved += before - after
         if loader.startswith(CLANG):                    # it counts the bytes that arrive, to show its progress
             text, n = re.subn(r"\bvar totalSize = (\d+);", lambda m: f"var totalSize = {int(m[1]) - saved};", text)
             if n != 1:
                 fail(f"{loader}: did not find the size of all its files once")
         (out / loader).write_bytes((text + UNPACKED).encode("utf-8"))
     before, after = (sum(s) / 2**20 for s in zip(*sizes))
-    log(f"  C compiler and Java: {len(PACKED)} files packed, {before:.0f} MB -> {after:.0f} MB")
+    log(f"  biggest program files: {len(PACKED)} files packed, {before:.0f} MB -> {after:.0f} MB")
 
 
 def own_files(out):

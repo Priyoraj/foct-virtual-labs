@@ -46,10 +46,11 @@ draw.io. Only exam mode is left out: it needs the lab server.
 * **Full Java 21** needs a cross-origin isolated page, which GitHub Pages does not offer. In the demo a
   small service worker (`tools/demo/isolate.js`) sees to that. Phones, tablets and browsers without
   service workers run Java in basic mode.
-* **Size:** GitHub Pages publishes at most 1 GB. The Linux machines' files and the biggest files of the
-  C compiler and of Java are stored compressed, draw.io comes without its source code, and Python leaves
-  out some big packages for other fields (maps, genetics, astronomy …: `BIG_PACKAGES` in
-  `tools/make_demo.py`).
+* **Size:** GitHub Pages publishes at most 1 GB. The Linux machines' files and the biggest program files
+  (of the C compiler, Java, Office and the Packet Analyzer) are stored compressed, draw.io comes without
+  its source code, and Python without its packages' test suites. The lab's Python packages are all
+  there but a few (`SKIPPED_PACKAGES` in `tools/make_demo.py`): a browser cannot connect to PostgreSQL,
+  and the licence of rateslib does not allow others to publish it.
 * **Traffic:** GitHub Pages is meant for up to 100 GB a month, and the first start of full Java, for
   example, is a download of about 50 MB. For daily classes, set up a lab server.
 
@@ -815,9 +816,11 @@ To move the lab to another server, copy the whole folder (after setup) — no in
 FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, OS Lab, Linux Lab, System Software Lab, 8086 Microprocessor Lab, IoT Lab, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
 It is released under the [MIT License](LICENSE). The MIT License covers this code only.
 
-Third-party components keep their licences: Pyodide (MPL-2.0), JupyterLite/JupyterLab
-(BSD-3-Clause), LLVM/Clang (Apache-2.0 with LLVM exception), YoWASP packaging (ISC), JavaBox (MIT),
-OpenJDK (GPL-2.0 with Classpath Exception), TeaVM (Apache-2.0), Monaco (MIT), draw.io (Apache-2.0),
+Third-party components keep their licences: Pyodide (MPL-2.0) and its Python packages (each file contains
+its licence; [PyMuPDF](https://github.com/pymupdf/pymupdf) is AGPL-3.0,
+[InSpice](https://github.com/Innovoltive/InSpice) GPL-3.0, [healpy](https://github.com/healpy/healpy)
+GPL-2.0), JupyterLite/JupyterLab (BSD-3-Clause), LLVM/Clang (Apache-2.0 with LLVM exception), YoWASP
+packaging (ISC), JavaBox (MIT), OpenJDK (GPL-2.0 with Classpath Exception), TeaVM (Apache-2.0), Monaco (MIT), draw.io (Apache-2.0),
 sql.js (MIT), SQLite (public domain), mingo (MIT), acorn (MIT), flex (BSD), Berkeley yacc (public domain),
 Graphviz (EPL) via viz.js (MIT), PGlite (Apache-2.0 / PostgreSQL Licence), ngspice (BSD-3-Clause
 and others), EEcircuit-engine (MIT), uPlot (MIT), CircuitJS (GPL-2.0), Wireshark compiled to
