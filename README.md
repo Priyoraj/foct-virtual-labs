@@ -49,8 +49,8 @@ draw.io. Only exam mode is left out: it needs the lab server.
 * **Size:** GitHub Pages publishes at most 1 GB. The Linux machines' files and the biggest program files
   (of the C compiler, Java, Office and the Packet Analyzer) are stored compressed, draw.io comes without
   its source code, and Python without its packages' test suites. The lab's Python packages are all
-  there but a few (`SKIPPED_PACKAGES` in `tools/make_demo.py`): a browser cannot connect to PostgreSQL,
-  and the licence of rateslib does not allow others to publish it.
+  there but psycopg, as a browser cannot connect to PostgreSQL. rateslib, whose licence does not allow
+  others to publish it, comes from Pyodide's own server when a program imports it.
 * **Traffic:** GitHub Pages is meant for up to 100 GB a month, and the first start of full Java, for
   example, is a download of about 50 MB. For daily classes, set up a lab server.
 

@@ -33,6 +33,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from setup import PYODIDE_VERSION
+
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 REPO = "https://github.com/Priyoraj/foct-virtual-labs"
@@ -57,8 +59,11 @@ KERNEL = "apps/notebook/extensions/@jupyterlite/pyodide-kernel-extension/static"
 TEXT = {".html", ".js", ".mjs", ".css", ".json"}
 
 # Python packages that stay out of the demo, and those that need one of them: a browser cannot connect to a PostgreSQL
-# server, no package needs libgdal, and the licence of rateslib does not allow others to publish it
-SKIPPED_PACKAGES = {"psycopg-c", "libgdal", "rateslib"}
+# server, and no package needs libgdal
+SKIPPED_PACKAGES = {"psycopg-c", "libgdal"}
+# The licence of rateslib does not allow others to publish it. So the demo has no copy: when a program imports it, the
+# browser gets it from Pyodide's own server, where the author of rateslib looks after it
+FROM_PYODIDE = {"rateslib"}
 
 # Big files stored as gzip: what loads each of them, and the changes there. Visitors download no more than before, for
 # GitHub Pages packs what it sends anyway.
@@ -138,7 +143,8 @@ def copy_site(out):
 
 def trim_python(out):
     """Pyodide without what the demo does not offer: files its package list does not name (no lab can load them), the
-    packages' test suites, SKIPPED_PACKAGES and what needs them. Returns how many packages are left."""
+    packages' test suites, SKIPPED_PACKAGES and what needs them, and the files of FROM_PYODIDE. Returns how many
+    packages are left."""
     folder = out / "runtimes" / "pyodide"
     lock_file = folder / "pyodide-lock.json"
     lock = json.loads(lock_file.read_text(encoding="utf-8"))
@@ -153,6 +159,9 @@ def trim_python(out):
             break
         gone |= more
     lock["packages"] = {k: p for k, p in lock["packages"].items() if norm(p["name"]) not in gone}
+    for p in lock["packages"].values():
+        if norm(p["name"]) in FROM_PYODIDE:
+            p["file_name"] = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/{p['file_name']}"
     lock_file.write_text(json.dumps(lock), encoding="utf-8")
     keep = {p["file_name"] for p in lock["packages"].values()} | {"python_stdlib.zip"}
     dropped = [p for p in folder.iterdir() if p.suffix in (".whl", ".metadata", ".zip", ".exe") and p.name not in keep]
