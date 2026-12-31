@@ -21,8 +21,8 @@ if (typeof window === "undefined") {
     window.foctFullJava = !phone && "serviceWorker" in navigator;                          // for the start page
     if (!window.foctFullJava || window.crossOriginIsolated) return;
 
-    // For the code lab and for the frame that Java runs in, not for the whole site: Jupyter and draw.io have service
-    // workers of their own, and Jupyter takes any that it finds on its page for its own.
+    // For the code lab and for the frame that Java runs in, not for the whole site: Jupyter has a service worker of its
+    // own, and takes any that it finds on its page for that one.
     const me = document.currentScript.src;
     const installed = Promise.all(["apps/code/", "runtimes/javabox/"].map(async (folder) => {
       const r = await navigator.serviceWorker.register(me, { scope: new URL(folder, me).href });

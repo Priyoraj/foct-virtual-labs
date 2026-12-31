@@ -29,8 +29,10 @@ import sys
 import tarfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,7 +46,7 @@ CLANG_VERSION = "22.0.0-git20542-10"
 CLANG_PATCH = "fastwrite1+eh34"
 WASI_SDK = "34"
 MONACO_VERSION = "0.57.0"
-DRAWIO_VERSION = "32.7.4"
+DRAWIO_VERSION = "33.0.9"
 TEAVM_BASE = "https://teavm.org/playground/4/"
 OFFICE_ZIP = "https://codeload.github.com/ranuts/document/zip/refs/heads/gh-pages"
 SQLJS_VERSION = "1.16.0"
@@ -688,34 +690,83 @@ def setup_circuit():
     mark_done(dest, CIRCUITJS_VERSION + "+nosw1")
 
 
+# Pictures that some templates take from draw.io's server on the internet, and what they get in place of them: shapes and
+# pictures that come with draw.io (pieces of a cell's style).
+PEOPLE = "image=img/lib/clip_art/people/"
+DRAWIO_PICTURES = {
+    "Lightbulb-1448.svg": "shape=mxgraph.ios7.icons.lightbulb;fillColor=#F2A900;strokeColor=none;",
+    "Racing_Flag-767.svg": "shape=mxgraph.ios7.icons.flag;fillColor=#333333;strokeColor=none;",
+    "checkmark-689.png": "shape=mxgraph.basic.tick;fillColor=#009900;strokeColor=none;",
+    "people-512.png": "shape=mxgraph.gmdl.users;fillColor=#000099;strokeColor=none;",
+    "Essentials_Flash-596.svg": "shape=mxgraph.basic.flash;fillColor=#FFCC00;strokeColor=#CC9900;",
+    "Tree-888.svg": "shape=mxgraph.floorplan.plant;fillColor=#66AA44;strokeColor=#336622;",
+    "linkedin-1195.svg": "shape=mxgraph.webicons.linkedin;fillColor=#0077B5;strokeColor=none;",
+    "facebook-1237.svg": "shape=mxgraph.webicons.facebook;fillColor=#4467AD;strokeColor=none;",
+    "twitter-1126.svg": "shape=mxgraph.webicons.twitter;fillColor=#2AA3DF;strokeColor=none;",
+    "price-571.svg": "image=img/lib/mscae/Tag.svg;",
+    "female1-521.svg": PEOPLE + "Suit_Woman_128x128.png;",
+    "matureman1-782.svg": PEOPLE + "Suit_Man_128x128.png;",
+    "malecostume-520.svg": PEOPLE + "Suit_Man_Blue_128x128.png;",
+    "maturewoman-3-795.svg": PEOPLE + "Suit_Woman_Blue_128x128.png;",
+}
+
+
+def drawio_templates(folder):
+    """Leaves nothing in draw.io's templates that a lab without internet lacks: further shape libraries, the pictures
+    above, a web font. The one of Arista goes: it consists of the maker's product photos. Returns what is left."""
+    index = folder / "index.xml"
+    text = re.sub(r'\sclibs="[^"]*"|\s*<clibs\b.*?</clibs>|\s*<template [^>]*"network/arista\.xml"[^>]*/>', "",
+                  index.read_text(encoding="utf-8"), flags=re.S)
+    index.write_text(text, encoding="utf-8")
+
+    def unpack(m):
+        return m[1] + urllib.parse.unquote(zlib.decompress(base64.b64decode(m[2]), -15).decode("utf-8")) + m[3]
+
+    def local(m):
+        new = DRAWIO_PICTURES.get(m[1])
+        if not new:
+            return m[0]
+        gone = {"image"} | {part.split("=")[0] for part in new.split(";") if part}
+        return 'style="' + "".join(part + ";" for part in m[0][7:-1].split(";")
+                                   if part and part.split("=")[0] not in gone) + new + '"'
+    left = []
+    for name in re.findall(r'<template [^>]*?\burl="([^"]+)"', text):
+        old = (folder / name).read_text(encoding="utf-8")
+        new = re.sub(r"(<diagram[^>]*>)([^<\s][^<]*)(</diagram>)", unpack, old)
+        if not re.search(r"icons\.diagrams\.net|fonts\.googleapis\.com", new):
+            continue
+        new = re.sub(r'style="[^"]*image=https://icons\.diagrams\.net/icon-cache1/[^/;"]+/([^;"]+)[^"]*"', local, new)
+        new = re.sub(r'\sextFonts="[^"]*fonts\.googleapis\.com[^"]*"', "", new)
+        (folder / name).write_text(new, encoding="utf-8")
+        if re.search(r"icons\.diagrams\.net|fonts\.googleapis\.com", new):
+            left.append(name)
+    return left
+
+
 def setup_drawio():
     dest = WEB / "apps" / "drawio"
-    if is_done(dest, DRAWIO_VERSION):
+    own = hashlib.sha1((inspect.getsource(drawio_templates) + repr(DRAWIO_PICTURES)).encode())
+    settings = sorted((ROOT / "tools" / "drawio").iterdir())
+    for p in settings:
+        own.update(p.name.encode() + p.read_bytes().replace(b"\r\n", b"\n"))
+    version = DRAWIO_VERSION + "+" + own.hexdigest()[:8]
+    if is_done(dest, version):
         return log("  already installed")
-    arc = download(f"https://github.com/jgraph/drawio/releases/download/v{DRAWIO_VERSION}/draw.war",
-                   f"drawio-v{DRAWIO_VERSION}.war")
+    # The source archive has the finished web app too; draw.war, the ready-made package, is not published for every
+    # version.
+    arc = download(f"https://github.com/jgraph/drawio/archive/refs/tags/v{DRAWIO_VERSION}.zip",
+                   f"drawio-v{DRAWIO_VERSION}.zip")
     fresh_dir(dest)
+    top = f"drawio-{DRAWIO_VERSION}/"
     with zipfile.ZipFile(arc) as zf:
-        safe_extract_zip(zf, dest, skip=("WEB-INF/", "META-INF/"))
-    # Run fully offline: no Google/OneDrive/plugins, save to this computer.
-    pre = dest / "js" / "PreConfig.js"
-    pre.write_text(
-        "/* FoCT Virtual Labs: self-hosted, offline draw.io. Diagrams are saved to\n"
-        "   the student's own computer; nothing is sent to any cloud service. */\n"
-        "window.DRAWIO_PUBLIC_BUILD = true;\n"
-        "window.EXPORT_URL = null;\n"
-        "window.DRAWIO_BASE_URL = new URL('.', window.location.href).href.replace(/\\/$/, '');\n"
-        "window.DRAWIO_VIEWER_URL = null;\n"
-        "window.DRAWIO_LIGHTBOX_URL = null;\n"
-        "window.DRAW_MATH_URL = 'math4/es5';\n"
-        "window.DRAWIO_CONFIG = null;\n"
-        "urlParams['sync'] = 'manual';\n"
-        "urlParams['offline'] = '1';\n"
-        "urlParams['stealth'] = '1';\n"
-        "urlParams['gapi'] = '0'; urlParams['db'] = '0'; urlParams['od'] = '0';\n"
-        "urlParams['gh'] = '0'; urlParams['gl'] = '0'; urlParams['tr'] = '0';\n"
-        "urlParams['mode'] = urlParams['mode'] || 'device';\n", encoding="utf-8")
-    mark_done(dest, DRAWIO_VERSION)
+        safe_extract_zip(zf, dest, top + "src/main/webapp/", skip=("WEB-INF/", "META-INF/"))
+        (dest / "LICENSE").write_bytes(zf.read(top + "LICENSE"))
+    for p in settings:                            # PreConfig.js: offline; PostConfig.js: templates, saving, exams
+        shutil.copy2(p, dest / ("" if p.name == "service-worker.js" else "js") / p.name)
+    online = drawio_templates(dest / "templates")
+    if online:
+        log("  WARNING: these templates still have pictures from the internet: " + ", ".join(online))
+    mark_done(dest, version)
 
 
 OFFICE_FONTS = {

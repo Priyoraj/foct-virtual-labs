@@ -50,7 +50,7 @@ DRAWIO = "apps/drawio/"
 LEFT_OUT = {"foct-lab-ca.crt",
             # draw.io's source code: the app has it all in app.min.js and asks for these only with ?dev=1 ...
             DRAWIO + "js/diagramly", DRAWIO + "js/grapheditor", DRAWIO + "mxgraph/src", DRAWIO + "mxgraph/mxClient.js",
-            # ... and what shows diagrams in other programs. viewer-static.min.js stays: its service worker wants it
+            # ... and what shows diagrams in other programs. viewer-static.min.js stays: diagrams saved as web pages use it
             DRAWIO + "js/integrate.min.js", DRAWIO + "js/viewer.min.js"}
 LINUX = ["runtimes/oslab/linux", "runtimes/linuxlab/linux"]
 KERNEL = "apps/notebook/extensions/@jupyterlite/pyodide-kernel-extension/static"
