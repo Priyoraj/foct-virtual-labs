@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blockchain: Solidity &middot; FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/foct.css">
+<link rel="stylesheet" href="/assets/css/lab.css">
+<link rel="stylesheet" href="chain.css">
+<script type="module" src="/assets/js/foct.js"></script>
+</head>
+<body>
+<header class="foct-bar">
+  <a class="foct-home" href="/" title="Back to FoCT Virtual Labs">
+    <img src="/assets/brand/adtu-seal.png" alt="ADtU seal">
+    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
+  </a>
+  <span class="foct-crumb">/</span>
+  <span class="foct-app-title">Blockchain Lab</span>
+  <div class="tb">
+    <button class="btn btn-ghost" id="btnNew" title="New contract file in its own tab (Alt+N)">New</button>
+    <button class="btn btn-ghost" id="btnOpen" title="Open .sol files from this computer (Ctrl+O)">Open</button>
+    <button class="btn btn-ghost" id="btnSave" title="Save the file to this computer (Ctrl+S)">Save</button>
+    <div class="menu-wrap">
+      <button class="btn btn-ghost" id="btnMenu" aria-haspopup="true">Examples &#9662;</button>
+      <div class="menu" id="menu" hidden>
+        <div id="examples" data-foct-examples></div>
+        <hr data-foct-examples>
+        <button data-cmd="help">Help</button>
+        <button data-cmd="theme">Switch light / dark</button>
+      </div>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <span class="chip warn" id="engineChip"><i></i><span id="engineText">Loading the compiler&hellip;</span></span>
+  <button class="btn btn-run" id="btnCompile" title="Compile (Ctrl+Enter or F5). It also happens by itself while you type.">Compile</button>
+</header>
+
+<main class="lab">
+  <section class="left">
+    <div class="filetabs" id="tabs" role="tablist" aria-label="Contract files"></div>
+    <div id="editor" class="editor"></div>
+    <div class="problems" id="problems" hidden></div>
+  </section>
+  <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="right">
+    <div class="rtabs" role="tablist">
+      <button class="rtab active" data-pane="deploy" role="tab">Deploy and call</button>
+      <button class="rtab" data-pane="chain" role="tab">Chain</button>
+      <button class="rtab" data-pane="compiled" role="tab">Compiled</button>
+      <button class="rtab" data-pane="steps" role="tab">Debugger</button>
+      <span class="spacer"></span>
+      <span class="small" id="clock" title="The chain's time"></span>
+    </div>
+    <div class="rbody">
+      <div data-pane="deploy">
+        <div class="env">
+          <label for="account">Account</label><span class="row"><select id="account"></select><span id="mine"></span></span>
+          <label for="value">Value</label><span class="row"><input id="value" value="0" inputmode="decimal" spellcheck="false" title="Ether that goes along with the next transaction"><select id="unit" aria-label="Unit"><option value="0">wei</option><option value="9">gwei</option><option value="18">ether</option></select></span>
+          <label for="gas">Gas limit</label><input id="gas" value="3000000" inputmode="numeric" spellcheck="false">
+          <label for="contract">Contract</label><select id="contract"></select>
+        </div>
+        <div class="maker" id="maker"></div>
+        <div class="head">Deployed contracts</div>
+        <div id="deployed"></div>
+      </div>
+      <div data-pane="chain" hidden>
+        <div class="bar"><button class="btn btn-sm" data-later="0">Mine an empty block</button><span>Put the clock forward:</span><button class="btn btn-sm" data-later="3600">1 hour</button><button class="btn btn-sm" data-later="86400">1 day</button><button class="btn btn-sm" data-later="604800">1 week</button><span class="spacer"></span><button class="btn btn-sm" id="btnReset">Start a new chain</button></div>
+        <div class="head">Accounts</div><div id="accounts"></div>
+        <div class="head">Blocks, the newest first</div><div id="blocks"></div>
+      </div>
+      <div data-pane="compiled" hidden><div id="compiled"></div></div>
+      <div data-pane="steps" hidden><div id="steps"></div></div>
+    </div>
+    <div class="log"><div class="log-bar">Transactions<span class="spacer"></span><button class="btn btn-ghost btn-sm" id="btnClear" title="Clear this list; the chain stays">Clear</button></div><div id="log" tabindex="0" aria-live="polite"></div></div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="status">Ready</span>
+  <span class="spacer"></span>
+  <span id="cursor">Ln 1, Col 1</span>
+</footer>
+
+<script src="/vendor/monaco/vs/loader.js"></script>
+<script type="module" src="chain.js"></script>
+</body>
+</html>

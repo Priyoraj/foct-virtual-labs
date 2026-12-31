@@ -91,6 +91,8 @@ OCTAVE_PACKAGES = [   # MATLAB calls them toolboxes: name, version, address (SF 
     ("miscellaneous", "1.3.3", "https://github.com/gnu-octave/octave-miscellaneous/releases/download/release-1.3.3/miscellaneous-1.3.3.tar.gz",
      "da4671ee3661278330c02a59171f78e4df8a3a159a178c7c0727f3c7787118bb"),
 ]
+SOLC_VERSION = "0.8.39"              # Solidity compiler (GPL-3; its wrapper MIT). Not 0.9: books say "pragma solidity ^0.8.0"
+ZEPPELIN_VERSION = "5.6.1"           # @openzeppelin/contracts (MIT)
 MARS_VERSION = "4.3.0"               # @specy/mips and @specy/risc-v: the MARS and RARS simulators, Assembly lab
 WEBLIBS = {   # npm package -> version, files for web/runtimes/weblibs: libraries that web pages load, and the lab's parser
     "acorn": ("8.19.0", ["dist/acorn.mjs"]), "jquery": ("3.7.1", ["dist/jquery.min.js"]),
@@ -683,6 +685,21 @@ def setup_octave_small():
         files[f"{folder}/PKG_ADD"] = b"\n".join(lines) + b"\n"
     pack_files(dest, "more", sorted(files.items()))
     mark_done(dest, f"octave-wasm-{OCTAVE_SMALL}")
+
+
+def setup_solidity():
+    """The Solidity compiler as WebAssembly, and OpenZeppelin's contracts for imports, for the Blockchain lab."""
+    dest = WEB / "runtimes" / "solidity"
+    version = f"solc-{SOLC_VERSION}-oz-{ZEPPELIN_VERSION}"
+    if is_done(dest, version):
+        return log("  already installed")
+    fresh_dir(dest)
+    with tarfile.open(npm_tarball("solc", SOLC_VERSION), "r:gz") as tf:
+        safe_extract_tar(tf, dest, strip="package/", only=["soljson.js"])
+    with tarfile.open(npm_tarball("@openzeppelin/contracts", ZEPPELIN_VERSION), "r:gz") as tf:
+        files = {m.name[len("package/"):]: tf.extractfile(m).read().decode("utf-8") for m in tf if m.isfile() and m.name.endswith(".sol")}
+    (dest / "openzeppelin.json").write_text(json.dumps(files, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    mark_done(dest, version)
 
 
 def setup_asm():
@@ -2169,6 +2186,7 @@ STEPS = {
     "octave": ("GNU Octave 10 for MATLAB-style programs, full version", setup_octave),
     "octavepkg": ("Octave packages: signal, control, image, statistics ...", setup_octave_packages),
     "octavelite": ("GNU Octave 7, small version", setup_octave_small),
+    "solidity": ("Solidity compiler and OpenZeppelin contracts for the Blockchain lab", setup_solidity),
     "asm": ("MIPS and RISC-V simulators (MARS, RARS)", setup_asm),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),
