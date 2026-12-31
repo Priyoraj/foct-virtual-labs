@@ -120,7 +120,7 @@
               register: !!s.register, collect: s.collect || 0, client: String(s.client || ""),
               labs: Array.isArray(s.labs) ? s.labs : null, code: !!s.code, ends_at: s.ends_at || null,
               timeup: !!s.timeup, opts: s.opts || {}, message: s.message || null, at: Date.now(),
-              examples: s.examples || null };
+              examples: s.examples || null, skew };
     if (isTop) window.__foctExam = state;
     ls.set(KEY, state);
     if (state.id !== wasId || !me) loadMe();
@@ -552,7 +552,20 @@
     const path = `Saved files/${String(name).split(/[\\/]/).pop()}`;
     Promise.resolve(data).then((d) => send(path, d)).then(markSent).catch(() => setStatus("A saved file was not sent", true));
   }
-  window.__foctExamSaved = capture;                  // called by the labs' own Save (foct.js)
+  // Files that a page writes to the disk itself (Edge and Chrome, in secure mode): the labs' own Save, and draw.io's.
+  // Not those in the browser's private file system, where some programs keep data of their own.
+  const createWritable = window.FileSystemFileHandle && FileSystemFileHandle.prototype.createWritable;
+  async function ourCreateWritable(...args) {
+    const file = this, stream = await createWritable.apply(file, args), close = stream.close.bind(stream);
+    stream.close = async () => {
+      await close();
+      if (!collecting()) return;
+      const own = await navigator.storage.getDirectory().then((root) => root.resolve(file)).catch(() => null);
+      if (!own) capture(file.name, file.getFile());
+    };
+    return stream;
+  }
+  if (createWritable) FileSystemFileHandle.prototype.createWritable = ourCreateWritable;
   function captureAnchor(a) {
     if (!collecting() || a.__foctTaken) return;
     const href = a.href || "";
@@ -674,6 +687,7 @@
     }
     if (cbWrapped.readText && navigator.clipboard && navigator.clipboard.readText !== cbWrapped.readText) return "clipboard protection replaced";
     if (HTMLAnchorElement.prototype.click !== ourAnchorClick) return "download capture replaced";
+    if (createWritable && FileSystemFileHandle.prototype.createWritable !== ourCreateWritable) return "save capture replaced";
     if (HTMLInputElement.prototype.click !== ourInputClick) return "file-open protection replaced";
     if (isTop) {
       for (const [el, what] of [[markEl, "watermark"], [frameEl, "exam frame"]]) {

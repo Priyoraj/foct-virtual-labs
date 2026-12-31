@@ -106,7 +106,7 @@ GENERATION = RuntimeGeneration()
 # sends their work here. Exam mode is switched on the server PC at /__exam/control and survives
 # a server restart (server/exam-state.json). Submissions: submissions/<exam>/<student>/ (exam_mode.py).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from exam_mode import ExamMode, server_list, UPLOAD_MAX  # noqa: E402
+from exam_mode import EXAMPLE_DIRS, EXAMPLE_STUBS, ExamMode, server_list, UPLOAD_MAX  # noqa: E402
 import similarity  # noqa: E402
 import packages  # noqa: E402
 import examples  # noqa: E402
@@ -538,7 +538,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         which spares the server thousands of requests when a whole lab opens Jupyter at once.
         They are tied to the runtime generation: every page sets it as a cookie, and the files
         are cached with "Vary: Cookie". After setup installs a new version the cookie changes,
-        the cached copies stop matching, and browsers fetch the new files, never a mix."""
+        the cached copies stop matching, and browsers fetch the new files, never a mix.
+        Examples (draw.io's templates, the circuit simulator's circuits) are always asked for:
+        an exam, or the teacher, can take them away while a page is open."""
         gen = GENERATION.get(self.web_root)
         exam = EXAM.cache_key()
         if exam:              # during an exam every file is checked with the server, so its safeguards apply
@@ -546,7 +548,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if ctype.startswith("text/html"):
             return [("Cache-Control", "no-cache"), ("Vary", "Accept-Encoding, Sec-Fetch-Dest"),
                     ("Set-Cookie", f"{RT_COOKIE}={gen}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly")]
-        if path.startswith(MANAGED) and path not in OWN_IN_MANAGED:
+        rel = path.lstrip("/").lower()
+        example = rel in EXAMPLE_STUBS or rel.startswith(EXAMPLE_DIRS)
+        if path.startswith(MANAGED) and path not in OWN_IN_MANAGED and not example:
             # Without the current cookie (first visit, cookies blocked) fall back to revalidating.
             keep = self.cookie(RT_COOKIE) == gen and not exam
             return [("Cache-Control", f"max-age={RT_MAX_AGE}" if keep else "no-cache"),

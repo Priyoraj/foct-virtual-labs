@@ -145,6 +145,9 @@ EXAM_STUBS = {"apps/linux/checks.txt": "# During an exam there are no hints or c
               "apps/syssoft/tools.js": "export const NONE = true;\n",
               "apps/i8086/checks.js": "export const CHECKS = {};\n",
               "apps/iot/checks.js": "export const CHECKS = {};\n"}
+# draw.io and the circuit simulator run without their service workers, which showed old copies of their pages, without
+# the exam mode. These files remove one that a PC still has, so they are sent in every state of an exam.
+WORKER_REMOVERS = ("/apps/drawio/service-worker.js", "/apps/circuit/service-worker.js")
 EXAMPLE_DIRS = ("apps/packets/samples/", "apps/circuit/circuitjs116/circuits/", "apps/drawio/templates/")
 NO_EXAMPLES = "Examples are not available during the exam."
 EVENT_KINDS = {"left", "fullscreen", "devtools", "tamper", "bigins", "screen2", "blocked"}
@@ -709,7 +712,7 @@ class ExamMode:
     def gate(self, token, path, query, page, ip="", user_agent=""):
         """None when the request may be served, else (status, message) - the server's own safeguards."""
         labs = labs_for(path, query, page)
-        if labs is None:
+        if labs is None or path in WORKER_REMOVERS:
             return None
         with self.lock:
             self._tick()
