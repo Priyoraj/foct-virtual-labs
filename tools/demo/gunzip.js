@@ -1,5 +1,5 @@
 
-// FoCT Virtual Labs online demo: Octave waits while its packages are loaded, and the browser's own unpacker answers only
+// FoCT Virtual Labs online version: Octave waits while its packages are loaded, and the browser's own unpacker answers only
 // later. So this unpacks a gzip file at once (RFC 1951 and 1952).
 function gunzip(b) {
   let p = 10, o = 0, bit = 0, have = 0;

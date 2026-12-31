@@ -305,6 +305,7 @@ def setup_pyodide():
     log("  unpacking (takes a minute) ...")
     with tarfile.open(arc, "r:bz2") as tf:
         safe_extract_tar(tf, dest, strip="pyodide/")
+    licence_texts(dest, web=[(f"Pyodide {PYODIDE_VERSION}", f"https://raw.githubusercontent.com/pyodide/pyodide/{PYODIDE_VERSION}/LICENSE")])
     mark_done(dest, PYODIDE_VERSION)
 
 
@@ -359,6 +360,8 @@ def setup_clang():
         for m in tf.getmembers():
             if m.isfile() and m.name.startswith(prefix) and m.name.endswith(".a") and "llvm-lto" not in m.name:
                 (dest / "eh" / m.name[len(prefix):]).write_bytes(tf.extractfile(m).read())
+    licence_texts(dest, web=[("YoWASP Clang and LLD", "https://raw.githubusercontent.com/YoWASP/clang/develop/LICENSE.txt"),
+                             ("LLVM (source code: https://github.com/llvm/llvm-project)", "https://raw.githubusercontent.com/llvm/llvm-project/main/LICENSE.TXT")])
     mark_done(dest, CLANG_VERSION + CLANG_PATCH)
 
 
@@ -389,6 +392,7 @@ def setup_teavm():
     javasdk.fix_archive(dest / "compile-classlib-teavm.bin")     # what javac still does not see (getMessage() ... in older builds)
     javasdk.fix_runtime(dest / "runtime-classlib-teavm.bin")     # threads, and messages of errors
     log("  repaired the Java library: threads, error messages")
+    licence_texts(dest, web=[("TeaVM and teavm-javac (source code: https://github.com/konsoletyan)", "https://www.apache.org/licenses/LICENSE-2.0.txt")])
     mark_done(dest, version)
 
 
@@ -626,7 +630,7 @@ def setup_octave_packages():
             core.add(path.rpartition("/")[2][:-2])
         at += size
     fresh_dir(dest)
-    index = []
+    index, credits, licences = [], [], {}
     for name, number, url, sha in OCTAVE_PACKAGES:
         archive = download(url.replace("SF/", OCTAVE_FORGE), name=f"octave-{name}-{number}.tar.gz")
         if hashlib.sha256(archive.read_bytes()).hexdigest() != sha:
@@ -638,6 +642,9 @@ def setup_octave_packages():
                 path = m.name.partition("/")[2]
                 if m.isfile() and path == "DESCRIPTION":
                     about = tf.extractfile(m).read().decode("utf-8", "replace")
+                elif m.isfile() and path in ("COPYING", "LICENSE"):
+                    text = tf.extractfile(m).read().decode("utf-8", "replace").strip()
+                    licences.setdefault(re.sub(r"\s+", " ", text), (text, []))[1].append(name)      # most have the same text
                 elif m.isfile() and path == "PKG_ADD":
                     at_start.setdefault("", []).insert(0, tf.extractfile(m).read())
                 elif m.isfile() and path.startswith("inst/") and not re.search(r"/(tests?|demos?|doc)/", path) and not path.endswith((".tst", ".dox")):
@@ -658,8 +665,12 @@ def setup_octave_packages():
         pack_files(dest, name, sorted(files.items()))
         index.append({"name": name, "version": number, "depends": needs, "title": re.sub(r"\s+", " ", field("Description")).strip()[:200],
                       "functions": sorted(n for n in names - core if not n.startswith("__"))})
+        credits.append(f"{name} {number}\n  Authors: {re.sub(r' *<[^>]*>', '', field('Author'))}\n  Licence: {field('License')}\n"
+                       f"  Source code: {url.replace('SF/', OCTAVE_FORGE)}\n")
         log(f"  {name} {number}: {len(files)} files")
     (dest / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
+    (dest / "LICENSES.txt").write_text("The packages of GNU Octave in this lab\n\n" + "\n".join(credits) + "".join(
+        f"\n==== {', '.join(dict.fromkeys(names))}\n{text}\n" for text, names in licences.values()), encoding="utf-8")
     mark_done(dest, version)
 
 
@@ -724,6 +735,7 @@ def setup_git():
         names = sorted(set(re.findall(r"\bexports(?:\.|\[')(\w+)(?:'\])?\s*=(?!=)", text)))
         write(file, "const it = {};\n(function (exports, module, define, window) {\n%s\n}).call({}, it, {});\n%s\n" % (text, "\n".join(f"export const {n} = it.{n};" for n in names)))
     write("absent.js", "// What the shell's gzip, tar and html-to-markdown would need\nconst no = () => { throw new Error(\"not available in the browser\"); };\nexport default class { constructor() { no(); } }\nexport const gzipSync = no, gunzipSync = no, constants = {};\n")
+    licence_texts(dest, npm=[("just-git", JUST_GIT_VERSION), ("just-bash", JUST_BASH_VERSION), ("diff", JSDIFF_VERSION), ("sprintf-js", SPRINTF_VERSION)])
     mark_done(dest, version)
 
 
@@ -739,6 +751,9 @@ def setup_solidity():
     with tarfile.open(npm_tarball("@openzeppelin/contracts", ZEPPELIN_VERSION), "r:gz") as tf:
         files = {m.name[len("package/"):]: tf.extractfile(m).read().decode("utf-8") for m in tf if m.isfile() and m.name.endswith(".sol")}
     (dest / "openzeppelin.json").write_text(json.dumps(files, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    licence_texts(dest, npm=[("solc", SOLC_VERSION)], web=[
+        (f"Solidity {SOLC_VERSION} (source code: https://github.com/argotorg/solidity)", f"https://raw.githubusercontent.com/argotorg/solidity/v{SOLC_VERSION}/LICENSE.txt"),
+        (f"OpenZeppelin Contracts {ZEPPELIN_VERSION}", f"https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v{ZEPPELIN_VERSION}/LICENSE")])
     mark_done(dest, version)
 
 
@@ -764,15 +779,29 @@ def setup_weblibs():
     if is_done(dest, version):
         return log("  already installed")
     fresh_dir(dest)
-    licences = []
     for name, (v, files) in WEBLIBS.items():
         with tarfile.open(npm_tarball(name, v), "r:gz") as tf:
             for f in files:
                 (dest / f.split("/")[-1]).write_bytes(tf.extractfile("package/" + f).read())
-            text = next((m for m in tf.getmembers() if re.fullmatch(r"package/LICEN[CS]E(\.\w+)?", m.name)), None)
-            licences.append(f"==== {name} {v}\n" + (tf.extractfile(text).read().decode("utf-8", "replace") if text else "MIT License\n"))
-    (dest / "LICENSES.txt").write_text("\n".join(licences), encoding="utf-8")
+    licence_texts(dest, npm=[(name, v) for name, (v, _) in WEBLIBS.items()])
     mark_done(dest, version)
+
+
+def licence_texts(dest, npm=(), web=()):
+    """LICENSES.txt: the licence texts of a part whose download comes without them. From npm packages (name, version) and from
+    the web (name, address). The labs work without this file, so a text that cannot be had now is only named."""
+    texts = []
+    for name, version in npm:
+        with tarfile.open(npm_tarball(name, version), "r:gz") as tf:
+            text = next((m for m in tf.getmembers() if re.fullmatch(r"package/LICEN[CS]E(\.\w+)?", m.name)), None)
+            texts.append(f"==== {name} {version}\n" + (tf.extractfile(text).read().decode("utf-8", "replace") if text else "MIT License\n"))
+    for name, address in web:
+        try:
+            file = download(address, "licence-" + re.sub(r"\W+", "-", name) + ".txt", tries=2, quiet=True)
+            texts.append(f"==== {name}\n" + file.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, http.client.HTTPException):
+            texts.append(f"==== {name}\n{address}\n")
+    (dest / "LICENSES.txt").write_text("\n".join(texts), encoding="utf-8")
 
 
 def npm_tarball(name, version):
@@ -935,6 +964,8 @@ def setup_viz():
     with tarfile.open(npm_tarball("@viz-js/viz", VIZ_VERSION), "r:gz") as tf:
         safe_extract_tar(tf, dest, strip="package/dist/", only=["viz.js"])
         safe_extract_tar(tf, dest, strip="package/", only=["README.md"])
+    licence_texts(dest, web=[(f"viz.js {VIZ_VERSION}", "https://raw.githubusercontent.com/mdaines/viz-js/v3/LICENSE"),
+                             ("Graphviz (source code: https://gitlab.com/graphviz/graphviz)", "https://gitlab.com/graphviz/graphviz/-/raw/main/LICENSE")])
     mark_done(dest, VIZ_VERSION)
 
 

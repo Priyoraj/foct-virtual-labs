@@ -56,20 +56,21 @@ at most, and the home page has a *Clear my lab data* button for shared PCs:
 * Where the browser only downloads files (Firefox, and all of them over plain HTTP), Office and draw.io keep a
   saved file for an hour as well, in case the browser held the download back.
 
-## Online demo
+## Online version
 
 **[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has all the
 labs: C, C++, Java, Python, Jupyter, R, Octave (both versions), Prolog, Web Programming, Git, SQL, MongoDB,
 the OS Lab, the Linux Lab, the System Software Lab, Lex & Yacc, the Compiler Design Tools, the Network
 Simulator, the Packet Analyzer, the SPICE and circuit simulators, Verilog, the 8086 Microprocessor Lab,
 MIPS and RISC-V, the IoT Lab (its cloud then lives in the browser), the Blockchain Lab, Quantum Circuits,
-Office and draw.io. Only exam mode is left out: it needs the lab server.
+Office and draw.io. Exam mode and the teacher's pages (Python packages, examples, lab servers) are left
+out: they need the lab server.
 
-* **Full Java 21** needs a cross-origin isolated page, which GitHub Pages does not offer. In the demo a
+* **Full Java 21** needs a cross-origin isolated page, which GitHub Pages does not offer. In the online version a
   small service worker (`tools/demo/isolate.js`) sees to that. Phones, tablets and browsers without
   service workers run Java in basic mode.
 * **Size:** GitHub Pages publishes at most 1 GB. Each build shows the size on its page on GitHub, under
-  *Annotations*, with a warning when little room is left. A demo that is too big is not published: the one
+  *Annotations*, with a warning when little room is left. A build that is too big is not published: the one
   that is online stays. To save room, the Linux machines' files and the biggest program files
   (of the C compiler, Java, R, Octave, PHP, Solidity, Office, the Packet Analyzer and others) are stored
   compressed, and the browser unpacks them; draw.io comes without its source code, and Python without its
@@ -79,7 +80,7 @@ Office and draw.io. Only exam mode is left out: it needs the lab server.
 * **Traffic:** GitHub Pages is meant for up to 100 GB a month, and the first start of full Java, for
   example, is a download of about 50 MB. For daily classes, set up a lab server.
 
-The [Online demo workflow](.github/workflows/demo.yml) builds the demo with `tools/make_demo.py` and
+The [Online version workflow](.github/workflows/demo.yml) builds it with `tools/make_demo.py` and
 publishes it after every change to `main`. It needs GitHub Pages switched on once:
 *Settings → Pages → Build and deployment → Source: **GitHub Actions***. To build it on your own PC:
 
@@ -87,7 +88,7 @@ publishes it after every change to `main`. It needs GitHub Pages switched on onc
 python tools/make_demo.py --setup --base /foct-virtual-labs/ --out _site
 ```
 
-`--setup` downloads the runtimes the demo needs, and `--base` is the path the site is published at.
+`--setup` downloads the runtimes it needs, and `--base` is the path the site is published at.
 `web/` itself is not changed. The build compresses with the `zstd` program (`sudo apt install zstd` on
 Linux) or, on Windows 11, with Windows' own `tar`.
 
@@ -318,9 +319,11 @@ they appear in the lab's examples menu under **From your teacher**, on every PC.
    `.end`, warnings for things the lab does not have. **Try in the lab** opens an example on the
    server PC only; **Add** gives it to everyone (pages already open show it after a reload).
 
-Examples can be added to C, C++, Java, the Python IDE, R, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab, the IoT Lab (each example with its board and its circuit), SQL, MongoDB, SPICE,
-the network simulator, the compiler design tools (grammars, operator grammars, regular expressions,
-intermediate code) and Jupyter (notebooks in Python or R, in an **Examples** folder). The circuit simulator,
+Examples can be added to all labs with programs, scripts or files: every language of the code IDE, the Web
+Programming, Git, SQL, MongoDB, OS, Linux, System Software, SPICE, 8086, MIPS and RISC-V, IoT (each example
+with its board and its circuit), Blockchain and Quantum labs, the network simulator, the compiler design
+tools (grammars, operator grammars, regular expressions, intermediate code) and Jupyter (notebooks in
+Python or R, in an **Examples** folder). The circuit simulator,
 draw.io, the Packet Analyzer and Office keep only their own examples: an AI cannot reliably write
 their files.
 
@@ -461,8 +464,9 @@ student then types their name and enrolment number once, on whichever lab page t
 The page shows a bar with their name and a **Submit files** button, and their work reaches the
 server PC by itself:
 
-* **Lab work changed during the exam**: C, C++, Java, Python, R, Lex & Yacc, SQL, MongoDB, SPICE,
-  NetSim, the OS Lab, the System Software Lab, the 8086 Lab, the IoT Lab and Jupyter notebooks (which save themselves every 15 seconds). It is sent at most once a minute, and at once when
+* **Lab work changed during the exam**: the files of every lab with an editor, NetSim's network, the Git
+  Lab's folders and a report of what was done there, the Blockchain Lab's list of transactions, and Jupyter
+  notebooks (which save themselves every 15 seconds). It is sent at most once a minute, and at once when
   you collect. Drafts left on the PC from earlier classes are not taken.
 * **The System Software Lab**: the student starts the exam with files of the exam's own (their practice files are put
   aside, and come back when the exam ends), without hints, checks, worked solutions or tools. Each file arrives as
@@ -486,8 +490,7 @@ server PC by itself:
 * **Files the student hands in with Submit files**, for example from their Downloads folder.
 
 **Several questions:** students write each answer in a tab of its own: **+** above the editor (or
-Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, R, SQL, MongoDB,
-SPICE, the OS Lab, the System Software Lab, the 8086 Lab and the IoT Lab. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
+Alt+N), named after the question, such as `q2.c`. This works in every lab with an editor. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
 `OS Lab/q3.c` ...), and the tabs come back as tabs when a student signs in again. **Run** runs the
 open tab; in C, C++ and Java each tab can have its own `main`. In Jupyter: one notebook with a
 heading cell per question. Putting the file names in the question paper ("save Q2 as q2.c") makes
@@ -520,8 +523,8 @@ marking easier.
   * Everything received from that student so far first moves to `Earlier work until <time>/` in
     their folder, so nothing they sent is ever replaced. The control page notes it, under the
     student's details.
-  * Their lab work goes back into the labs: C, C++, Java, Python, R, Lex & Yacc, SQL, MongoDB, SPICE,
-    NetSim, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab and the IoT Lab, each lab only if it has nothing in that browser, so newer work there is never
+  * Their lab work goes back into the labs: every lab with an editor, NetSim, the Linux Lab and the Git Lab,
+    each lab only if it has nothing in that browser, so newer work there is never
     replaced. The student sees "Welcome back ... Your earlier work is back in: C, Java". Unsaved files of
     Office (up to 10 MB each) and draw.io come back in the same way.
   * Jupyter notebooks and saved or handed-in files stay in that folder; the student does not get
@@ -797,10 +800,10 @@ tools/make_oslab.py        builds the OS Lab's Linux (Alpine packages, checked; 
 tools/make_linuxlab.py     builds the Linux Lab's machine (Red Hat style layout, rpm database and CD; tools/linuxlab/)
 tools/loadtest.py          simulates many PCs opening a lab, or taking an exam, to test a server and its network
 tools/check_exam.py        checks that every lab starts when it is the only one in an exam (GitHub runs it)
-tools/make_demo.py         builds the online demo (the labs without exam mode) for GitHub Pages
-tools/demo/isolate.js      in the online demo: what full Java 21 needs and GitHub Pages does not send
-tools/demo/gunzip.js       in the online demo: unpacks Octave's packages while Octave waits
-.github/workflows/demo.yml builds and publishes the online demo after every change to main
+tools/make_demo.py         builds the online version (the labs without exam mode) for GitHub Pages
+tools/demo/isolate.js      in the online version: what full Java 21 needs and GitHub Pages does not send
+tools/demo/gunzip.js       in the online version: unpacks Octave's packages while Octave waits
+.github/workflows/demo.yml builds and publishes the online version after every change to main
 tools/jupyterlite/         JupyterLite's settings, the welcome notebooks, and r-extension.js, which brings in the R kernel
 tools/drawio/              for draw.io: its settings (PreConfig.js), its templates, saving, drafts and exams
                            (PostConfig.js), and what removes its service worker from a PC (service-worker.js)
@@ -896,7 +899,7 @@ To move the lab to another server, copy the whole folder (after setup) — no in
 * R: the version of webR is pinned in `tools/setup.py`; the packages (step `rpackages`) are the newest ones
   built for its R, so a later run of the step may bring newer ones. They are stored without their help
   pages in HTML, their vignettes and their C headers (181 MB instead of 300), and
-  `web/runtimes/rpackages/list.json` says what each of them needs. In the online demo that file has the
+  `web/runtimes/rpackages/list.json` says what each of them needs. In the online version that file has the
   address of R's server for browsers instead, and pages read the server's own list (`r-packages.js`).
 * The lab runs webR's worker script by itself, without webR's JavaScript library (`r-worker.js`): R can
   then wait for the keyboard with WebAssembly JSPI, which works over plain HTTP too. R's byte-code
@@ -915,11 +918,11 @@ It is released under the [MIT License](LICENSE). The MIT License covers this cod
 
 Third-party components keep their licences: Pyodide (MPL-2.0) and its Python packages (each file contains
 its licence; [PyMuPDF](https://github.com/pymupdf/pymupdf) is AGPL-3.0,
-[InSpice](https://github.com/Innovoltive/InSpice) GPL-3.0, [healpy](https://github.com/healpy/healpy)
+[InSpice](https://github.com/insim-ai/InSpice) GPL-3.0, [healpy](https://github.com/healpy/healpy)
 GPL-2.0), R as compiled by webR (GPL-3.0) and its packages (each file contains its licence),
 JupyterLite/JupyterLab (BSD-3-Clause), LLVM/Clang (Apache-2.0 with LLVM exception), YoWASP
 packaging (ISC), JavaBox (MIT), OpenJDK (GPL-2.0 with Classpath Exception), H2 (MPL-2.0 / EPL-1.0), TeaVM (Apache-2.0), GNU Octave (GPL-3.0) and its packages (each with its licence),
-SWI-Prolog (BSD-2-Clause), PHP (PHP License) as built by WordPress Playground (GPL-2.0-or-later), jQuery and Bootstrap (MIT), just-git (MIT),
+SWI-Prolog (BSD-2-Clause), PHP (PHP License) as built by WordPress Playground (GPL-2.0-or-later), jQuery, Bootstrap, AngularJS, Vue and React (MIT), just-git (MIT),
 just-bash (Apache-2.0), jsdiff and sprintf-js (BSD-3-Clause), Icarus Verilog (GPL-2.0-or-later), MARS and RARS (MIT), Solidity (GPL-3.0) with
 solc-js (MIT), OpenZeppelin Contracts (MIT), Monaco (MIT), draw.io (Apache-2.0),
 sql.js (MIT), SQLite (public domain), mingo (MIT), acorn (MIT), flex (BSD), Berkeley yacc (public domain),

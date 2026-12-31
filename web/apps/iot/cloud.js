@@ -1,6 +1,6 @@
 // FoCT Virtual Labs - IoT Lab: the lab cloud as the lab's pages and its boards use it. On the lab server it is
 // server/cloud.py at /__cloud (shared by the whole lab, with an MQTT broker on port 1883 for real devices); with no
-// lab server (the online demo, or a page opened from disk) the same channels and MQTT live in this browser only.
+// lab server (the online version, or a page opened from disk) the same channels and MQTT live in this browser only.
 //
 // Boards reach it as they would the internet: an HTTP request to api.thingspeak.com (or to the lab server, or to
 // "lab") goes to the lab's channels; an MQTT broker's name, whatever it is, means the lab's broker. The lab has no

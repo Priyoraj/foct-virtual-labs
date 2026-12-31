@@ -1,4 +1,4 @@
-// Full Java 21 in the online demo. Its threads share memory, and browsers allow that only in pages that are
+// Full Java 21 in the online version. Its threads share memory, and browsers allow that only in pages that are
 // "cross-origin isolated", which takes two headers. The lab server sends them (server/serve.py), GitHub Pages cannot.
 // This script has two parts: pages load it to install it, and as a service worker it adds the headers.
 if (typeof window === "undefined") {

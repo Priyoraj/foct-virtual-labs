@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build the online demo of FoCT Virtual Labs: a copy of the labs that work without the lab
+"""Build the online version of FoCT Virtual Labs: a copy of the labs that work without the lab
 server, ready for a static web host such as GitHub Pages.
 
     python tools/make_demo.py --setup --base /foct-virtual-labs/ --out _site
 
---setup first runs tools/setup.py for the runtimes the demo needs (about 1.4 GB of downloads,
+--setup first runs tools/setup.py for the runtimes the online version needs (about 1.4 GB of downloads,
 cached in ./.downloads). --base is the path the site is published at: the labs ask the server
 for "/apps/...", "/runtimes/..." and so on, so the copy gets that prefix.
 
@@ -41,7 +41,7 @@ WEB = ROOT / "web"
 REPO = "https://github.com/Priyoraj/foct-virtual-labs"
 LIMIT = 1024 * 2**20           # GitHub Pages publishes sites of up to 1 GB: 1,024 MB, as GitHub's own tools count
 LITTLE = 40 * 2**20            # with less room than this left, the build warns
-MARKER = ".foct-demo"          # marks a demo build folder, so --out never deletes anything else
+MARKER = ".foct-demo"          # marks a build folder of the online version, so --out never deletes anything else
 
 SETUP_STEPS = ["monaco", "clang", "teavm", "javabox", "pyodide", "pywheels", "jupyterlite", "webr", "sql", "mongo",
                "lexyacc", "viz", "wiregasm", "oslab", "linuxlab", "dos8086", "iot", "spice", "circuit", "office",
@@ -65,10 +65,10 @@ LINUX = ["runtimes/oslab/linux", "runtimes/linuxlab/linux"]
 KERNEL = "apps/notebook/extensions/@jupyterlite/pyodide-kernel-extension/static"
 TEXT = {".html", ".js", ".mjs", ".css", ".json"}
 
-# Python packages that stay out of the demo, and those that need one of them: a browser cannot connect to a PostgreSQL
+# Python packages that stay out of the online version, and those that need one of them: a browser cannot connect to a PostgreSQL
 # server, and no package needs libgdal
 SKIPPED_PACKAGES = {"psycopg-c", "libgdal"}
-# The licence of rateslib does not allow others to publish it. So the demo has no copy: when a program imports it, the
+# The licence of rateslib does not allow others to publish it. So the online version has no copy: when a program imports it, the
 # browser gets it from Pyodide's own server, where the author of rateslib looks after it
 FROM_PYODIDE = {"rateslib"}
 
@@ -127,7 +127,7 @@ PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js", {
                'read(`${name}.data`, "arraybuffer")': 'gunzip(new Uint8Array(read(`${name}.data.gz`, "arraybuffer")))'}),
           *((OCTAVE + n, RUNNERS + "octave-worker.js", {}) for n in ("/octave.data", "/toolkit.oct", "lite/octave.wasm", "lite/octave.data", "lite/more.data"))]
 UNPACKED = """
-// FoCT Virtual Labs online demo: this file is stored as gzip
+// FoCT Virtual Labs online version: this file is stored as gzip
 function unpacked(r) {
   return !r.ok ? r : new Response(r.body.pipeThrough(new DecompressionStream("gzip")),
     { headers: { "Content-Type": "application/wasm" } });
@@ -153,7 +153,7 @@ def fail(msg):
 
 
 def server_pages(repo):
-    """Server-only links in the help page, and where they point in the demo."""
+    """Server-only links in the help page, and where they point in the online version."""
     return {
         "/source/setup.py": repo + "/blob/main/tools/setup.py",
         "/foct-lab-ca.crt": repo + "#secure-mode-recommended",
@@ -167,7 +167,7 @@ def fresh_out(out):
         fail(f"--out {out} would overwrite the lab; choose a new folder such as _site")
     if out.exists():
         if not out.is_dir() or (any(out.iterdir()) and not (out / MARKER).is_file()):
-            fail(f"--out {out} exists and is not an earlier demo build; choose a new folder")
+            fail(f"--out {out} exists and is not an earlier build of the online version; choose a new folder")
         shutil.rmtree(out)
 
 
@@ -177,11 +177,11 @@ def copy_site(out):
         return {n for n in names if n.startswith(".") or (rel / n).as_posix() in LEFT_OUT
                 or n.endswith((".gz", ".br")) and n[:-3] in have}       # the server's compressed copies, not initramfs.gz
     shutil.copytree(WEB, out, ignore=ignore)
-    (out / MARKER).write_text("FoCT Virtual Labs online demo build\n", encoding="utf-8")
+    (out / MARKER).write_text("FoCT Virtual Labs online version build\n", encoding="utf-8")
 
 
 def trim_python(out):
-    """Pyodide without what the demo does not offer: files its package list does not name (no lab can load them), the
+    """Pyodide without what the online version does not offer: files its package list does not name (no lab can load them), the
     packages' test suites, SKIPPED_PACKAGES and what needs them, and the files of FROM_PYODIDE. Returns how many
     packages are left."""
     folder = out / "runtimes" / "pyodide"
@@ -350,14 +350,14 @@ def patch_notebook(out, base):
         fail("apps/notebook: did not find where Jupyter clears away service workers")
 
 
-# What is different in the demo, by file: what is there once, and what takes its place.
+# What is different in the online version, by file: what is there once, and what takes its place.
 CHANGES = {
-    # Questions that only a lab server answers. In the demo each would be a "404" in the browser's error list, and then
+    # Questions that only a lab server answers. In the online version each would be a "404" in the browser's error list, and then
     # the labs go on as if there was no such server: they now do that at once.
     "assets/js/foct.js": [("""export async function teacherExamples(lab) {
   if (examOn()) return [];
 """, """export async function teacherExamples(lab) {
-  return [];          // the online demo has no lab server
+  return [];          // the online version has no lab server
 """),
                          # "Clear lab data" keeps isolate.js: it has no data, and open code labs need it
                          ("    for (const r of regs || []) await r.unregister();\n",
@@ -367,8 +367,9 @@ CHANGES = {
     "apps/iot/cloud.js": [("""          const r = await fetch(BASE + "/status", { cache: "no-store" });
           this.info = r.ok ? await r.json() : null;
           this.mode = r.ok && this.info && this.info.ok ? "server" : "local";
-""", """          this.mode = "local";          // the online demo has no lab server
+""", """          this.mode = "local";          // the online version has no lab server
 """)],
+    "help.html": [("its setup script</a>, served by this lab server.", "its setup script</a>.")],
     # Full Java 21 (isolate.js)
     "apps/code/index.html": [('<meta charset="utf-8">\n',
                               '<meta charset="utf-8">\n<script src="../../isolate.js"></script>\n')],
@@ -383,22 +384,23 @@ CHANGES = {
 
 
 def patch_home(page, base, repo):
-    """The start page: says that this is the demo, and which Java it runs."""
+    """The start page: says that this is the online version, and which Java it runs."""
     def sub(old, new):
         nonlocal page
         if page.count(old) != 1:
             fail(f"index.html: expected {old[:70]!r} once, found it {page.count(old)} times")
         page = page.replace(old, new)
 
-    sub("<title>FoCT Virtual Labs</title>", "<title>FoCT Virtual Labs: online demo</title>")
+    sub("<title>FoCT Virtual Labs</title>", "<title>FoCT Virtual Labs: online version</title>")
     sub("</style>",
         "  .demo-note { background: var(--gold-100); border-bottom: 1px solid var(--gold-600); }\n"
         "  .demo-note .wrap { padding-top: 10px; padding-bottom: 10px; font-size: .95rem; }\n"
         "</style>")
     sub("</header>\n",
         "</header>\n\n"
-        '<div class="demo-note"><div class="wrap"><strong>Online demo.</strong> All the labs below run right'
-        " here in your browser. Only exam mode is missing: it needs the full version, which runs on a lab server."
+        '<div class="demo-note"><div class="wrap"><strong>Online version.</strong> All the labs below run right'
+        " here in your browser. Exam mode and the teacher's pages (packages, examples) need the lab server"
+        " version."
         f' <a href="{repo}">Source code and set-up guide</a></div></div>\n')
     sub('<meta charset="utf-8">\n', '<meta charset="utf-8">\n<script src="isolate.js"></script>\n')
     sub("if (cap.isolated) { text =", "if (cap.isolated || window.foctFullJava) { text =")
@@ -425,23 +427,23 @@ def size_report(out):
     log(f"  {len(sizes)} files, {size} of {limit}; largest {big.relative_to(out).as_posix()} ({sizes[big] / 2**20:.0f} MB)")
     kind, text = "notice", f"{size} of {limit} used"
     if sent > LIMIT:
-        kind, text = "error", (f"the demo is too big: {size}, and {packed} as it is sent to GitHub, which publishes up to"
-                               f" {limit}. Nothing new is published, and the demo that is online stays")
+        kind, text = "error", (f"the online version is too big: {size}, and {packed} as it is sent to GitHub, which publishes up to"
+                               f" {limit}. Nothing new is published, and the one that is online stays")
     elif sent > LIMIT - LITTLE:
         kind, text = "warning", f"{text}: only {(LIMIT - sent) / 2**20:.0f} MB are left for more"
     if os.environ.get("GITHUB_ACTIONS"):
-        log(f"::{kind} title=Size of the online demo::{text}")
+        log(f"::{kind} title=Size of the online version::{text}")
     if kind == "error":
         fail(text)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default="_site", help="folder to write the demo to (default: _site)")
+    ap.add_argument("--out", default="_site", help="folder to write it to (default: _site)")
     ap.add_argument("--base", default="/foct-virtual-labs/",
                     help="path the site is published at, such as /foct-virtual-labs/ or /")
-    ap.add_argument("--repo", default=REPO, help="address of the source code, linked from the demo")
-    ap.add_argument("--setup", action="store_true", help="first install the runtimes the demo needs")
+    ap.add_argument("--repo", default=REPO, help="address of the source code, linked from the online version")
+    ap.add_argument("--setup", action="store_true", help="first install the runtimes the online version needs")
     args = ap.parse_args()
     base = "/" + args.base.strip("/") + "/" if args.base.strip("/") else "/"
     repo = args.repo.rstrip("/")
@@ -453,7 +455,7 @@ def main():
     if missing:
         fail("not installed: " + ", ".join(missing) + ". Run this again with --setup.")
 
-    log(f"Building the online demo in {out} for {base}")
+    log(f"Building the online version in {out} for {base}")
     fresh_out(out)
     copy_site(out)
     packages = trim_python(out)

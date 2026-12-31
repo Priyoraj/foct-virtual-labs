@@ -280,7 +280,7 @@ export function examOn() {
   try { return !!(window.__foctExam && window.__foctExam.on); } catch { return false; }
 }
 
-/** The examples the teacher added to this lab ([] during an exam, without the lab server, or in the online demo). */
+/** The examples the teacher added to this lab ([] during an exam, without the lab server, or in the online version). */
 export async function teacherExamples(lab) {
   if (examOn()) return [];
   try {

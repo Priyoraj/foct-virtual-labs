@@ -1,4 +1,4 @@
-// The R packages of this lab. On the lab server, tools/setup.py has put them into a folder, with a list. The online demo
+// The R packages of this lab. On the lab server, tools/setup.py has put them into a folder, with a list. The online version
 // has none of its own: there they come from R's public server for browsers, which has 24,000 and lists them all.
 
 const FOLDER = "/runtimes/rpackages/";

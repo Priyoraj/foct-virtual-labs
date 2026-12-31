@@ -1,7 +1,7 @@
-# Builds the online demo with tools/make_demo.py and publishes it on GitHub Pages.
+# Builds the online version with tools/make_demo.py and publishes it on GitHub Pages.
 # One-time set-up: Settings > Pages > Build and deployment > Source: GitHub Actions.
-# Pull requests only build the demo, to check that it still builds.
-name: Online demo
+# Pull requests only build it, to check that it still builds.
+name: Online version
 
 on:
   push:
@@ -48,7 +48,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
 
-      - name: Build the demo
+      - name: Build the online version
         env:
           BASE_PATH: ${{ github.event_name == 'pull_request' && format('/{0}', github.event.repository.name) || steps.pages.outputs.base_path }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
