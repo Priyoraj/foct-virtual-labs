@@ -80,7 +80,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .con-img { display: block; max-width: 100%; height: auto; margin: 8px 0; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
 .diag { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .diag:hover { text-decoration-style: solid; }
-.welcome { font-family: var(--font); color: var(--muted); font-size: .92rem; line-height: 1.6; }
+.welcome { white-space: normal; font-family: var(--font); color: var(--muted); font-size: .92rem; line-height: 1.6; }
 .welcome b { color: var(--text); }
 .welcome kbd { font-size: .78rem; }
 
