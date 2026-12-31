@@ -55,6 +55,7 @@ async function init(cfg) {
     const boot = fetch(new URL("r-boot.R", self.location.href)).then((r) => r.text());       // maybe with Windows' "\r\n"
     await start;
     hook();
+    fixLoader();
     program = self.Module.webr.evalR((await boot).replaceAll("\r", ""));
     self.Module._R_PreserveObject(program.ptr);
     toPage({ type: "ready", version: self.Module.webr.evalR("as.character(getRversion())").toString() });
@@ -81,6 +82,25 @@ function hook() {
   };
   Object.defineProperty(M, "canvasCtx", { get: useCanvas, set: setCanvas });
   M.setValue(M._R_CStackStart, M._emscripten_stack_get_base(), "i32");
+}
+
+/** Packages with compiled code are libraries, and R.js, which loads them, has one table of names (GOT) for all of them. */
+function fixLoader() {
+  const { GOT, loadWebAssemblyModule, resolveGlobalSymbol } = self;
+  // So a package gets the functions of an earlier one where both use a name: kernlab those of e1071, and R breaks down, or
+  // counts wrong. With an empty table, each finds its own first, then R's, as on a PC
+  self.Module.GOT = { ...GOT };              // webR finds functions of its own there
+  self.loadWebAssemblyModule = (...library) => {
+    for (const name of Object.keys(GOT)) delete GOT[name];
+    return loadWebAssemblyModule(...library);
+  };
+  // And RSQLite names two functions of OpenSSL, which are nowhere, but which it never calls. R.js refuses that. Now their
+  // address is 0
+  self.resolveGlobalSymbol = (name, direct) => {
+    const found = resolveGlobalSymbol(name, direct);
+    if (!found.sym && GOT[name]) GOT[name].required = false;
+    return found;
+  };
 }
 
 let style = "";                             // of what r-boot.R writes to stderr: err, warn or info
@@ -145,7 +165,8 @@ function watchForR() {
   const real = WebAssembly.instantiateStreaming;
   WebAssembly.instantiateStreaming = async (response, imports) => {
     WebAssembly.instantiateStreaming = real;
-    const env = imports.env, plain = env.emscripten_asm_const_int, read = env.fd_read, copy = env.__syscall_dup;
+    const env = imports.env, plain = env.emscripten_asm_const_int, read = env.fd_read;
+    const { __syscall_dup: copy, fd_close: close } = env;
     const isKeyboard = (fd) => self.FS.getStream(fd)?.path === "/dev/stdin";
     const code = +Object.entries(self.ASM_CONSTS).find(([, f]) => /readConsole/.test(f))[0];
     const { exports } = new WebAssembly.Instance(new WebAssembly.Module(SWITCH), { e: {
@@ -159,6 +180,10 @@ function watchForR() {
       const n = copy(fd);
       if (n >= 0 && isKeyboard(n)) keys.value = n;
       return n;
+    };
+    env.fd_close = (fd) => {                  // the next file may get this number
+      if (fd === keys.value) keys.value = 0;
+      return close(fd);
     };
     const result = await real.call(WebAssembly, response, imports);
     R = result.instance.exports;
@@ -204,6 +229,7 @@ self.foctShow = () => {                     // -> whether the program is to stop
 let list = null;
 const here = new Set();                     // R's own, and those that are loaded
 const file = (name) => `${list.from}${name}_${list.packages[name][0]}.tgz`;
+let fresh = true, coming = 0;               // libraries, the compiled part of packages, that a program may load now
 const present = (name) => here.has(name) || (self.Module.FS.analyzePath(LIBRARY + name).exists && !!here.add(name));
 
 function missing(names) {                   // the packages of these names that are not here, and what they need
@@ -225,6 +251,7 @@ function place(name, data) {
     const n = filename.lastIndexOf("/") + 1, folder = LIBRARY + name + filename.slice(0, n);
     if (!made.has(folder)) { FS.mkdirTree(folder); made.add(folder); }
     FS.createDataFile(folder, filename.slice(n), new Uint8Array(data, start, end - start), true, false, true);
+    if (filename.endsWith(".so")) coming++;
   }
   here.add(name);
 }
@@ -306,7 +333,11 @@ async function run(m) {
   try {
     clean(WORK);
     for (const f of m.files) FS.writeFile(`${WORK}/${f.name}`, f.data || f.text);
+    coming = 0;
     await fetchPackages(m.files.filter((f) => /\.r$/i.test(f.name)).map((f) => f.text).join("\n"));
+    // R can have 100 libraries at once, and does not unload them. So before it is full, the program gets a new R
+    if (!fresh && Object.keys(self.LDSO.loadedLibsByName).length + coming > 90) return toPage({ type: "full" });
+    fresh = false;
     const call = new self.RCall([program, m.main, m.files.map((f) => f.name)]);
     M._R_PreserveObject(call.ptr);
     const failed = M._malloc(4), top = M.getValue(M._R_GlobalEnv, "*");

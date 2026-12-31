@@ -8,7 +8,10 @@ export const R_INSTEAD = {
   __proto__: null,
   keras: "too big to run in a browser. For neural networks, use nnet or neuralnet", tensorflow: "too big to run in a browser. For neural networks, use nnet or neuralnet",
   torch: "too big to run in a browser. For neural networks, use nnet or neuralnet", xlsx: "written in Java, which R cannot use in a browser. For Excel files, use readxl and writexl",
-  rJava: "not available, as R cannot use Java in a browser", RWeka: "written in Java, which R cannot use in a browser. For decision trees, use rpart, party or C50",
+  rJava: "not available, as R cannot use Java in a browser", RWeka: "written in Java, which R cannot use in a browser. For decision trees, use rpart or party",
+  xgboost: "made for several processor cores at once, which R in a browser cannot use. For boosting, use gbm or ada",
+  ranger: "made for several processor cores at once, which R in a browser cannot use. Use randomForest",
+  C50: "faulty in its version for browsers. For decision trees, use rpart or party", Cubist: "faulty in its version for browsers. Use rpart or party",
   shiny: "for web pages with a server of their own, which a lab in the browser does not have", plotly: "for charts on web pages, which the output here cannot show. Use ggplot2",
 };
 

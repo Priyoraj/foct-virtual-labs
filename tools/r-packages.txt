@@ -19,8 +19,9 @@ magrittr R6
 # Statistics
 car lmtest moments psych Hmisc multcomp agricolae emmeans pwr vcd gmodels nortest BSDA epitools
 
-# Machine learning
-e1071 caret randomForest rpart.plot party partykit tree C50 naivebayes kernlab glmnet gbm xgboost ranger
+# Machine learning. Not xgboost and ranger, which need several processor cores at once, nor C50 and Cubist, whose
+# versions for browsers are faulty: they do not work in a browser
+e1071 caret randomForest rpart.plot party partykit tree naivebayes kernlab glmnet gbm
 neuralnet kknn ROCR pROC caTools Metrics MLmetrics mlbench FNN ada Rtsne
 
 # Clusters, factors, rules, networks

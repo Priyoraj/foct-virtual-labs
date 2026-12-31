@@ -104,7 +104,7 @@ const R_FUNCTIONS = {
   purrr: "map map_dbl map_chr reduce", readxl: "read_excel read_xlsx", writexl: "write_xlsx", "data.table": "data.table fread fwrite",
   reshape2: "melt dcast", e1071: "svm naiveBayes skewness kurtosis", moments: "jarque.test", class: "knn", MASS: "lda qda stepAIC polr",
   caret: "train trainControl createDataPartition confusionMatrix", randomForest: "randomForest varImpPlot", rpart: "rpart prp", "rpart.plot": "rpart.plot",
-  party: "ctree", nnet: "nnet multinom", neuralnet: "neuralnet", glmnet: "glmnet cv.glmnet", xgboost: "xgboost xgb.train", ROCR: "prediction performance",
+  party: "ctree", nnet: "nnet multinom", neuralnet: "neuralnet", glmnet: "glmnet cv.glmnet", gbm: "gbm", ROCR: "prediction performance",
   pROC: "roc auc", arules: "apriori inspect itemFrequencyPlot eclat", factoextra: "fviz_cluster fviz_nbclust fviz_dend fviz_pca_ind", cluster: "clusplot pam agnes daisy silhouette",
   forecast: "forecast auto.arima ets checkresiduals", tseries: "adf.test", zoo: "rollmean", tm: "Corpus VCorpus tm_map TermDocumentMatrix DocumentTermMatrix stopwords", wordcloud: "wordcloud",
   RColorBrewer: "brewer.pal", corrplot: "corrplot", gridExtra: "grid.arrange", plotrix: "pie3D", psych: "describe", igraph: "graph_from_data_frame make_graph graph",

@@ -172,6 +172,7 @@ class InterpreterRunner {
       w.onmessage = (ev) => {
         const m = ev.data;
         if (io.handle(m)) return;
+        if (m.type === "full") { this.renew(); resolve(this.run(ctx)); }       // R has no room for more packages
         if (m.type !== "exit") return;
         finish({ code: m.code, ms: m.ms, files: m.files, stopped: m.stopped });
         if (m.broken) this.renew();

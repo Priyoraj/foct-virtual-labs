@@ -219,7 +219,7 @@ ABOUT = {
         "does it: a value that is not assigned is printed, and an error ends the program.",
         "These packages load by themselves with library(): the tidyverse (ggplot2, dplyr, tidyr, readr, stringr, lubridate), "
         "data.table, reshape2, MASS, rpart, rpart.plot, party, class, cluster, e1071, caret, randomForest, nnet, neuralnet, "
-        "glmnet, xgboost, arules, factoextra, forecast, tseries, tm, wordcloud, corrplot, gridExtra, igraph, survival, psych "
+        "glmnet, gbm, arules, factoextra, forecast, tseries, tm, wordcloud, corrplot, gridExtra, igraph, survival, psych "
         "and car. Leave install.packages() out.",
         "Take R's own data sets (iris, mtcars, airquality, AirPassengers ...), or make the data in the program. There are no "
         "files to read, except those that the program writes first (write.csv, then read.csv).",
@@ -490,7 +490,7 @@ WARN_USES = {   # things a lab does not have, and how to spot them in an example
               r"ReentrantLock|CountDownLatch|Semaphore)\b", "uses {0}, which needs full Java: student PCs have it in secure mode (HTTPS) only")],
     "python": [(r"^\s*(?:import|from)\s+(tkinter|turtle|threading|multiprocessing|socket|requests|urllib\.request)\b",
                 "imports {0}, which does not work in the browser")],
-    "r": [(r"\b(?:library|require)\s*\(\s*[\"']?(shiny|plotly|leaflet|xlsx|RWeka|rJava|keras|tensorflow|torch|tcltk|rattle|klaR)\b",
+    "r": [(r"\b(?:library|require)\s*\(\s*[\"']?(shiny|plotly|leaflet|xlsx|RWeka|rJava|xgboost|ranger|C50|Cubist|keras|tensorflow|torch|tcltk|rattle|klaR)\b",
            "uses the package {0}, which the R lab does not have"),
           (r"\b(install\.packages|setwd|file\.choose)\s*\(", "calls {0}(), which has no use in the browser")],
     "iot-uno": [(r"#\s*include\s*<(WiFi|HTTPClient|WebServer|PubSubClient|ThingSpeak|ESP32Servo|Preferences)\.h>",
