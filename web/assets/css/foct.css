@@ -349,6 +349,20 @@ kbd {
   animation: none;
 }
 .dev-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+/* "Send feedback" in the footer: the same badge with an envelope, which opens its flap when pointed at. Exams hide
+   the link, because an email app is a way out of the exam. */
+.mail-link { color: var(--link); align-items: baseline; }     /* the words stand on the same line as "Help" beside them */
+.mail-link .words { text-decoration: underline; }
+.mail-link::after { content: "Report a problem or share an idea"; right: 1.03em; }
+.mail-link::before { right: .89em; }                          /* the hint's tip is over the middle of the badge */
+.mail-link .dev-badge { align-self: center; margin-right: .12em; animation-delay: -1.8s; }   /* glows in turn with the credit's */
+.mail-link .dev-badge svg { width: 72%; height: 72%; }
+.mail-link .dev-badge .flap { transform-origin: 50% 0; }
+.mail-link .dev-badge .top { transition: opacity .15s ease; }
+.mail-link:hover .dev-badge .env, .mail-link:focus-visible .dev-badge .env { transform: translateY(2px); }
+.mail-link:hover .dev-badge .flap, .mail-link:focus-visible .dev-badge .flap { transform: scaleY(-1); }
+.mail-link:hover .dev-badge .top, .mail-link:focus-visible .dev-badge .top { opacity: 0; }
+.foct-exam .mail { display: none; }
 .dev-link:active .dev-badge { transform: scale(1.02) rotate(-8deg); }
 @keyframes dev-breathe {
   0%, 100% { box-shadow: 0 0 0 1px rgba(var(--dev-ring), .38), 0 0 6px 0 rgba(var(--dev-ring), .2); }
