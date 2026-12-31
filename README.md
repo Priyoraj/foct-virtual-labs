@@ -47,8 +47,10 @@ draw.io. Only exam mode is left out: it needs the lab server.
 * **Full Java 21** needs a cross-origin isolated page, which GitHub Pages does not offer. In the demo a
   small service worker (`tools/demo/isolate.js`) sees to that. Phones, tablets and browsers without
   service workers run Java in basic mode.
-* **Size:** GitHub Pages publishes at most 1 GB. The Linux machines' files and the biggest program files
-  (of the C compiler, Java, Office and the Packet Analyzer) are stored compressed, draw.io comes without
+* **Size:** GitHub Pages publishes at most 1 GB. Each build shows the size on its page on GitHub, under
+  *Annotations*, with a warning when little room is left. A demo that is too big is not published: the one
+  that is online stays. To save room, the Linux machines' files and the biggest program files
+  (of the C compiler, Java, R, Office and the Packet Analyzer) are stored compressed, draw.io comes without
   its source code, and Python without its packages' test suites. The lab's Python packages are all
   there but psycopg, as a browser cannot connect to PostgreSQL. rateslib, whose licence does not allow
   others to publish it, comes from Pyodide's own server when a program imports it. R's packages come

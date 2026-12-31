@@ -39,7 +39,8 @@ from setup import PYODIDE_VERSION, R_PACKAGES_URL
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 REPO = "https://github.com/Priyoraj/foct-virtual-labs"
-LIMIT = 1_000_000_000          # GitHub Pages publishes sites of up to 1 GB
+LIMIT = 1024 * 2**20           # GitHub Pages publishes sites of up to 1 GB: 1,024 MB, as GitHub's own tools count
+LITTLE = 40 * 2**20            # with less room than this left, the build warns
 MARKER = ".foct-demo"          # marks a demo build folder, so --out never deletes anything else
 
 SETUP_STEPS = ["monaco", "clang", "teavm", "javabox", "pyodide", "pywheels", "jupyterlite", "webr", "sql", "mongo",
@@ -382,13 +383,22 @@ def patch_home(page, base, repo):
 
 
 def size_report(out):
-    files = [p for p in out.rglob("*") if p.is_file()]
-    total = sum(p.stat().st_size for p in files)
-    big = max(files, key=lambda p: p.stat().st_size)
-    log(f"  {len(files)} files, {total / 2**20:.0f} MB; largest {big.relative_to(out).as_posix()}"
-        f" ({big.stat().st_size / 2**20:.0f} MB)")
-    if total > LIMIT:
-        fail(f"the demo is {total / 2**20:.0f} MB, over the 1 GB that GitHub Pages publishes")
+    """The size of the site, in the log, and on GitHub also on the page of the run, under "Annotations"."""
+    sizes = {p: p.stat().st_size for p in out.rglob("*") if p.is_file()}
+    big = max(sizes, key=sizes.get)
+    sent = sum(512 + n + -n % 512 for n in sizes.values())       # the site goes to GitHub in a tar file
+    size, packed, limit = (f"{n / 2**20:,.0f} MB" for n in (sum(sizes.values()), sent, LIMIT))
+    log(f"  {len(sizes)} files, {size} of {limit}; largest {big.relative_to(out).as_posix()} ({sizes[big] / 2**20:.0f} MB)")
+    kind, text = "notice", f"{size} of {limit} used"
+    if sent > LIMIT:
+        kind, text = "error", (f"the demo is too big: {size}, and {packed} as it is sent to GitHub, which publishes up to"
+                               f" {limit}. Nothing new is published, and the demo that is online stays")
+    elif sent > LIMIT - LITTLE:
+        kind, text = "warning", f"{text}: only {(LIMIT - sent) / 2**20:.0f} MB are left for more"
+    if os.environ.get("GITHUB_ACTIONS"):
+        log(f"::{kind} title=Size of the online demo::{text}")
+    if kind == "error":
+        fail(text)
 
 
 def main():
