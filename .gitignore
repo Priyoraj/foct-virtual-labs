@@ -23,6 +23,7 @@
 /web/runtimes/h2/
 /web/runtimes/php/
 /web/runtimes/weblibs/
+/web/runtimes/iverilog/
 /web/vendor/monaco/
 /web/apps/circuit/
 /web/apps/drawio/

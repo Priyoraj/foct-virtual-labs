@@ -15,11 +15,12 @@ import {
 // ------------------------------------------------------------------ setup
 const params = new URLSearchParams(location.search);
 const LANG = LANGS[params.get("lang")] || LANGS.c;
-const BUILT_IN = EXAMPLES[LANG.id] || {};          // empty during an exam: the server sends no examples then
+const OWN = LANG.own ? await import(LANG.own) : {};    // Verilog, Prolog and Octave: their runner, examples, panels and help
+const BUILT_IN = OWN.EXAMPLES || EXAMPLES[LANG.id] || {};          // empty during an exam: the server sends no examples then
 // The first program. Lex & Yacc's is one of its examples, so not in an exam, nor when the teacher has hidden that example.
 const START = ((examOn() || (LANG.exam && examplesHidden(LANG.id, LANG.exam.hides))) && LANG.exam) || LANG;
 const KEY = `foct.code.${LANG.id}`;
-const INTERPRETED = LANG.runner === "python" || LANG.runner === "r";          // nothing is compiled
+const INTERPRETED = LANG.runner === "python" || LANG.runner === "r" || !!LANG.interpreted;          // nothing is compiled
 const SETTINGS_KEY = "foct.code.settings";
 const cap = systemCheck();
 const MODE = inputMode(cap);
@@ -43,7 +44,8 @@ const con = new Console($("console"));
 const graphics = new GraphicsWindow($("graphics"), () => (active ? active.name.replace(/\.\w+$/, "") : "picture"));   // graphics.h
 // Java: the full OpenJDK 21 needs cross-origin isolation (HTTPS or localhost); otherwise TeaVM.
 let javaFull = LANG.runner === "java" && cap.isolated && params.get("engine") !== "basic";
-let runner = LANG.runner === "clang" ? new ClangRunner(LANG.id, () => settings)
+let runner = OWN.makeRunner ? OWN.makeRunner({ params, mode: MODE, cap, settings: () => settings })
+  : LANG.runner === "clang" ? new ClangRunner(LANG.id, () => settings)
   : LANG.runner === "java" ? (javaFull ? new JdkJavaRunner() : new JavaRunner())
   : LANG.runner === "r" ? new RRunner() : new PythonRunner();
 
@@ -451,6 +453,7 @@ function lexProgram(all, main) {
 
 function sourceFilesForRun() {
   const all = tabs.map((t) => ({ name: t.name, text: t.model.getValue() }));
+  if (OWN.program) return OWN.program(all, active.name, dataFiles);
   if (LANG.id === "lex") {
     const isLY = (n) => /\.(l|lex|y|yacc)$/i.test(n);
     const at = all.findIndex((f) => f.name === active.name);          // with a .c file in front: the .l or .y before it
@@ -515,6 +518,7 @@ async function run() {
       con.exit(ok ? `✔ Finished (exit code 0) in ${secs} s` : `✖ Exited with code ${result.code} after ${secs} s`, ok);
     }
     if (result.note) con.system(result.note);
+    OWN.finished?.(result);
     if (INTERPRETED) linkTraceback();
     showFiles(result.files || []);
     showHints(sel.files, mark, runId);
@@ -698,7 +702,7 @@ function showHelp() {
       <li>The <b>Input</b> tab lets you prepare input in advance (handy for long test data).</li>
       <li>All open tabs are files your program can read (for example <code>data.txt</code>). Files it writes appear in the <b>Files</b> tab.</li>
       <li>${canPickFiles ? "Save writes straight to the file on your computer." : "Save downloads the file to your Downloads folder (in secure mode it can write back to the same file)."}</li>
-      <li>Type <code>${LANG.id === "java" ? "sout" : INTERPRETED ? "for" : "printf"}</code> and press <kbd>Tab</kbd> for code snippets. <kbd>F1</kbd> opens all editor commands.</li>
+      <li>Type <code>${LANG.snippet ? LANG.snippet : LANG.id === "java" ? "sout" : INTERPRETED ? "for" : "printf"}</code> and press <kbd>Tab</kbd> for code snippets. <kbd>F1</kbd> opens all editor commands.</li>
       ${LANG.id === "lex" ? `<li>Put the scanner in a <code>.l</code> file and the grammar in a <code>.y</code> file (open both as tabs). <b>Run</b> does what you would type on Linux:
         <code>yacc -d -v file.y</code>, <code>lex file.l</code>, <code>cc lex.yy.c y.tab.c -ll -ly</code>, then runs the program.</li>
         <li>The generated <code>lex.yy.c</code>, <code>y.tab.c</code>, <code>y.tab.h</code> and <code>y.output</code> (yacc's LR states and any conflicts) appear in the <b>Files</b> tab.</li>
@@ -707,6 +711,7 @@ function showHelp() {
       ${LANG.id === "c" || LANG.id === "cpp" ? `<li><code>#include &lt;graphics.h&gt;</code> works as in Turbo C (and WinBGIm): the picture appears above the output. Keys go to the picture
         after a click on it: <code>getch()</code> and <code>kbhit()</code> wait there. <b>Save picture</b> downloads it as a PNG file. The examples whose names start with
         <i>Graphics</i> show lines, circles, filling, clipping and animations.</li>` : ""}
+      ${OWN.help || ""}
       ${LANG.id === "cpp" ? "<li>Exceptions (<code>try</code>/<code>catch</code>/<code>throw</code>) work; threads (<code>std::thread</code>) are not available.</li>" : ""}
       ${LANG.id === "java" ? (javaFull
         ? `<li>Full Java 21 (OpenJDK) runs in this browser. Console programs only: Swing/AWT windows and networking are not available. Stop restarts the Java runtime (a few seconds).</li>
@@ -727,6 +732,7 @@ function welcome() {
   const w = document.createElement("div");
   w.className = "welcome";
   w.innerHTML = `<p><b>${escapeHtml(LANG.title)}</b> runs entirely inside this browser.</p>
+    ${OWN.welcome || ""}
     ${LANG.id === "lex" ? `<p>Write a scanner (<code>.l</code>) and, for a parser, a grammar (<code>.y</code>). <b>Run</b> runs <code>yacc</code> and <code>lex</code>, compiles the C they generate and starts the program.
     Lex programs read until the end of the input: press <kbd>Ctrl</kbd>+<kbd>D</kbd> when you have finished typing. Try the examples in the <b>&middot;&middot;&middot;</b> menu.</p>` : ""}
     <p>Press <b>Run</b> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) to ${INTERPRETED ? "run" : "compile and run"} your program.
@@ -782,7 +788,7 @@ async function loadExample(title, code) {
 // An example made of several files (Lex & Yacc): it replaces the open program files.
 async function loadProjectExample(title, files) {
   const names = Object.keys(files);
-  const isProg = (n) => /\.(l|lex|y|yacc|c|h)$/i.test(n);
+  const isProg = (n) => (OWN.isProgram || /\.(l|lex|y|yacc|c|h)$/i).test(n);
   const leaving = tabs.filter((t) => isProg(t.name) && !names.includes(t.name));
   const losing = tabs.filter((t) => isProg(t.name) && isDirty(t) && files[t.name] !== t.model.getValue());
   if (losing.length) {
@@ -839,6 +845,7 @@ async function boot() {
   monaco = await loadMonaco();
   registerLexYacc(monaco);
   registerSnippets();
+  OWN.register?.(monaco);
   editor = monaco.editor.create($("editor"), {
     theme: monacoTheme(),
     automaticLayout: true,
@@ -873,6 +880,7 @@ async function boot() {
   syncBadge();
   $("stdinText").addEventListener("input", () => { store.set(`${KEY}.stdin`, $("stdinText").value); syncBadge(); });
 
+  OWN.setup?.({ con, showPane, run, tabName: () => (active ? active.name.replace(/\.\w+$/, "") : LANG.id) });       // its panels
   $("btnRun").onclick = run;
   $("btnStop").onclick = stop;
   $("btnSave").onclick = () => saveTab();

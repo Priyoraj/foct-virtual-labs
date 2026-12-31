@@ -45,6 +45,7 @@ BUILD = ROOT / ".build"
 PYODIDE_VERSION = "314.0.6"          # must match jupyterlite-pyodide-kernel
 H2_VERSION = "2.6.260"               # the database for JDBC programs of the Java lab
 PHP_VERSION = "3.1.73"               # @php-wasm/web-8-4: PHP 8.4 for browsers (WordPress Playground), Web Programming lab
+IVERILOG_VERSION = "12.0.0-rc.1"      # iverilog-wasm: Icarus Verilog 12 for the Digital Design lab
 WEBLIBS = {   # npm package -> version, files for web/runtimes/weblibs: libraries that web pages load, and the lab's parser
     "acorn": ("8.19.0", ["dist/acorn.mjs"]), "jquery": ("3.7.1", ["dist/jquery.min.js"]),
     "bootstrap": ("5.3.8", ["dist/css/bootstrap.min.css", "dist/js/bootstrap.bundle.min.js"]), "angular": ("1.8.3", ["angular.min.js"]),
@@ -439,6 +440,18 @@ def setup_php():
         safe_extract_tar(tf, dest, strip="package/", only=["LICENSE"])
     (dest / "php_8_4.js").rename(dest / "php.js")
     mark_done(dest, f"php-{PHP_VERSION}")
+
+
+def setup_iverilog():
+    """Icarus Verilog 12 compiled to WebAssembly (GPL-2.0-or-later), for Verilog in the code IDE."""
+    dest = WEB / "runtimes" / "iverilog"
+    if is_done(dest, f"iverilog-{IVERILOG_VERSION}"):
+        return log("  already installed")
+    fresh_dir(dest)
+    with tarfile.open(npm_tarball("iverilog-wasm", IVERILOG_VERSION), "r:gz") as tf:
+        safe_extract_tar(tf, dest, strip="package/", only=["wasm/", "COPYING", "NOTICE"])
+        safe_extract_tar(tf, dest, strip="package/dist/", only=["driver.js"])
+    mark_done(dest, f"iverilog-{IVERILOG_VERSION}")
 
 
 def setup_weblibs():
@@ -1904,6 +1917,7 @@ STEPS = {
     "php": ("PHP 8.4 for the Web Programming lab", setup_php),
     "weblibs": ("jQuery, Bootstrap, Vue ... for the Web Programming lab", setup_weblibs),
     "mongo": ("MongoDB lab engine (mingo)", setup_mongo),
+    "iverilog": ("Verilog compiler and simulator (Icarus Verilog)", setup_iverilog),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),
     "wiregasm": ("Wireshark packet dissection for the Packet Analyzer (Wiregasm)", setup_wiregasm),

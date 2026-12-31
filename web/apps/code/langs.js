@@ -65,6 +65,36 @@ export const LANGS = {
   },
 };
 
+// Languages that bring a module of their own (own: runner, examples, help ...), which loads only with them
+const VERILOG_HELLO = `// An AND gate and its test bench. Run simulates; the Waves panel shows the signals.
+module and_gate(input a, input b, output y);
+  assign y = a & b;
+endmodule
+
+module test;
+  reg a, b;
+  wire y;
+
+  and_gate g1(a, b, y);
+
+  initial begin
+    $display(" a b | y");
+    $monitor(" %b %b | %b", a, b, y);
+    a = 0; b = 0;
+    #10 b = 1;
+    #10 a = 1; b = 0;
+    #10 b = 1;
+    #10 $finish;
+  end
+endmodule
+`;
+LANGS.verilog = {
+  id: "verilog", name: "Verilog", title: "Digital Design (Verilog)", monaco: "systemverilog", ext: ".v", main: "main.v", own: "./verilog.js",
+  accept: ".v,.sv,.vh,.svh,.mem,.hex,.txt,.dat", runner: "verilog", template: VERILOG_HELLO, snippet: "always",
+  newFile: (n) => (/_?(tb|test)\.s?v$/i.test(n) ? `module ${n.replace(/\.\w+$/, "").replace(/\W/g, "_")};\n\n  initial begin\n\n    #100 $finish;\n  end\nendmodule\n`
+    : /\.s?v$/i.test(n) ? `module ${n.replace(/\.\w+$/, "").replace(/\W/g, "_")}();\n\nendmodule\n` : ""),
+};
+
 function guard(n) {
   return n.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 }
@@ -83,6 +113,7 @@ export function monacoLanguageFor(name, fallback) {
   const n = name.toLowerCase();
   if (/\.(l|lex)$/.test(n)) return "lex";
   if (/\.(y|yacc)$/.test(n)) return "yacc";
+  if (/\.(v|sv|vh|svh)$/.test(n)) return "systemverilog";
   if (n.endsWith(".py")) return "python";
   if (n.endsWith(".r")) return "r";
   if (n.endsWith(".java")) return "java";

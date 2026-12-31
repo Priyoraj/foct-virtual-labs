@@ -54,6 +54,25 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .out-pane { display: flex; flex-direction: column; }
 .out-pane .console { flex: 1; min-height: 0; }
 
+/* Waveforms of Verilog (waves.js) */
+.waves { display: flex; flex-direction: column; }
+.waves.empty > .wv-bar, .waves.empty > .wv-main, .waves:not(.empty) > .wv-none { display: none; }
+.wv-bar { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--border); font-size: .82rem; color: var(--muted); flex: none; flex-wrap: wrap; }
+.wv-bar .spacer { flex: 1; }
+.wv-bar label { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; }
+.wv-bar select { padding: 3px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); }
+.wv-time { margin-left: 8px; font-family: var(--mono); font-size: .78rem; }
+.wv-main { flex: 1; min-height: 0; display: flex; }
+.wv-names { flex: 0 0 34%; max-width: 260px; overflow: hidden; border-right: 1px solid var(--border); font: 12.5px var(--mono); }
+.wv-head { height: 24px; line-height: 24px; padding: 0 8px; color: var(--faint); border-bottom: 1px solid var(--border); box-sizing: border-box; background: var(--surface); position: relative; z-index: 1; }
+.wv-row { height: 26px; line-height: 26px; box-sizing: border-box; padding-right: 8px; display: flex; gap: 8px; cursor: pointer; white-space: nowrap; }
+.wv-row > span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.wv-row.on { background: var(--gold-100); }
+.wv-scope { color: var(--muted); font-weight: 700; }
+.wv-value { color: var(--accent); font-weight: 700; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.wv-scroll { flex: 1; min-width: 0; overflow: auto; outline: none; }
+.wv-space canvas { position: sticky; left: 0; top: 0; display: block; cursor: crosshair; touch-action: none; }
+
 /* The picture of a program with graphics.h (graphics.js gives the canvas its size) */
 .gfx { flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--border); background: var(--surface-2); }
 .gfx-bar { display: flex; align-items: center; gap: 8px; padding: 2px 6px 2px 12px; font-size: .82rem; color: var(--muted); min-height: 32px; }
