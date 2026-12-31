@@ -15,20 +15,23 @@ window.ICON_SERVICE_PATH = null;
   function setUp(ui) {
     let gallery = null, closed = noOpening();
     const showNew = ui.showNewDialog, openTemplates = ui.openTemplateDialog;
+    const opened = () => {
+      gallery = ui.dialog;                       // none when the layer is locked
+      for (const b of gallery ? gallery.container.querySelectorAll("button") : []) {
+        if (b.textContent === mxResources.get("fromTemplateUrl")) b.remove();     // needs a server of draw.io's
+      }
+    };
     ui.showNewDialog = function () {
       if (noTemplates()) return showNew.apply(ui, arguments);
       ui.isOffline = () => { delete ui.isOffline; return false; };       // it asks this first: offline, for a name only
       showNew.apply(ui, arguments);
       delete ui.isOffline;
-      gallery = ui.dialog;
-      for (const b of gallery.container.querySelectorAll("button")) {    // needs a server of draw.io's
-        if (b.textContent === mxResources.get("fromTemplateUrl")) b.remove();
-      }
+      opened();
     };
     ui.openTemplateDialog = function () {
       if (noTemplates()) return;
       openTemplates.apply(ui, arguments);
-      gallery = ui.dialog;
+      opened();
     };
     new MutationObserver(() => {                 // an exam starts or ends while draw.io is open
       if (noTemplates() && gallery && ui.dialog === gallery) ui.hideDialog(true);
@@ -54,6 +57,14 @@ window.ICON_SERVICE_PATH = null;
     }
     return menu;
   };
+
+  // ---- Nothing from the internet: Mermaid takes a font from Google, and without internet its text would come out in
+  // Times; the example for CSV has pictures from draw.io's server.
+  EditorUi.defaultMermaidConfig = { themeVariables: { fontFamily: "Arial, sans-serif" } };
+  const PEOPLE = { "female1-521": "Suit_Woman", "matureman1-782": "Suit_Man", "maturewoman-3-795": "Suit_Woman_Blue",
+                   "malecostume-520": "Suit_Man_Blue" };
+  Editor.defaultCsvValue = Editor.defaultCsvValue.replace(/https:\/\/icons\.diagrams\.net\/[\w/.-]*\/([\w-]+)\.svg/g,
+    (url, name) => (PEOPLE[name] ? `img/lib/clip_art/people/${PEOPLE[name]}_128x128.png` : url));
 
   // ---- Save proposes a file. Where the browser cannot write to the disk itself (Firefox, and all over plain HTTP),
   // draw.io proposes the browser's own storage: such a diagram stays on the PC, and in an exam the teacher does not get
