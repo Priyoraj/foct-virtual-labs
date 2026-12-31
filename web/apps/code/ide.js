@@ -473,13 +473,14 @@ function sourceFilesForRun() {
   return { files: [...files, ...dataFiles.filter((d) => !files.some((f) => f.name === d.name))], main: main.name };
 }
 
-async function run() {
-  if (running && LANG.session) {                          // Prolog waits at its prompt: load the program again
-    runner.stop();
+async function run(how) {
+  const promptOnly = how?.promptOnly === true;             // Octave: its >> prompt without a program
+  if (running && LANG.session) {                          // Prolog and Octave wait at their prompt: load the program again
+    if (runner.again) runner.again(); else runner.stop();
     while (running) await new Promise((r) => setTimeout(r, 20));
   }
   if (running) return;
-  const sel = sourceFilesForRun();
+  const sel = promptOnly ? { files: dataFiles, main: "" } : sourceFilesForRun();
   if (sel.error) { toast(sel.error, "bad"); return; }
   running = true;
   setRunning(true);
@@ -487,7 +488,7 @@ async function run() {
   clearMarkers();
   if (settings.clearOnRun) con.clear();
   const preset = $("stdinText").value;
-  con.system(`▶ ${sel.main}  ·  ${new Date().toLocaleTimeString()}`, "run");
+  if (!promptOnly) con.system(`▶ ${sel.main}  ·  ${new Date().toLocaleTimeString()}`, "run");
   const mark = con.pre.textContent.length, runId = ++runCount;   // where this run's output starts
   if (preset && LANG.runner !== "java" && MODE === "batch") con.system("Using the text in the Input tab as keyboard input.");
   else if (preset) con.system("Reading the Input tab first, then from the keyboard.");
@@ -499,6 +500,7 @@ async function run() {
       files: sel.files, main: sel.main, settings, console: con, graphics, stdinMode: MODE, preset,
       onStatus: setStatus,
       onProgress: engineProgress,
+      promptOnly, onFiles: showFiles, showLog: showCompileLog,
       onCompiled: (c) => {
         if (c.log && c.log.trim()) showCompileLog(c.log, c.ok);
         if (c.ok) con.system(`${LANG.session ? "Loaded" : "Compiled"} in ${(c.ms / 1000).toFixed(1)} s`);

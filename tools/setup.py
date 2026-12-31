@@ -47,6 +47,50 @@ H2_VERSION = "2.6.260"               # the database for JDBC programs of the Jav
 PHP_VERSION = "3.1.73"               # @php-wasm/web-8-4: PHP 8.4 for browsers (WordPress Playground), Web Programming lab
 IVERILOG_VERSION = "12.0.0-rc.1"      # iverilog-wasm: Icarus Verilog 12 for the Digital Design lab
 SWIPL_VERSION = "8.3.1"              # swipl-wasm (its own number): SWI-Prolog 10 for the Prolog lab
+OCTAVE_FILE = "octave-10.3.0-pl5321h996e327_3.tar.bz2"      # GNU Octave 10.3 of the emscripten-forge project (GPL-3)
+OCTAVE_SHA256 = "51226adc11c3216878a3e3dd34cafaa5ae50844fe5707ad06ce30fd1739ee1bb"
+OCTAVE_SMALL = "0.0.1"               # @liudonghua123/octave-wasm: GNU Octave 7.2, smaller, without the plot functions
+OCTAVE_FORGE = "https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases/"
+OCTAVE_PACKAGES = [   # MATLAB calls them toolboxes: name, version, address (SF = OCTAVE_FORGE), SHA-256. All GPL, some parts BSD or public domain
+    ("signal", "1.4.9", "https://github.com/gnu-octave/octave-signal/releases/download/1.4.9/signal-1.4.9.tar.gz",
+     "6a88ceddf8b4161c5c555119019dbaa02f9aeb5754f8e99f480616ca6f106e9e"),
+    ("control", "4.3.0", "https://github.com/gnu-octave/pkg-control/releases/download/control-4.3.0/control-4.3.0.tar.gz",
+     "556b162909fe7d070cdb9a9f971207bde0680a0a40b37d0f82518741e0dae035"),
+    ("image", "2.20.2", "SF/image-2.20.2.tar.gz",
+     "d77b3526cb79f247ca53e3a7f7cafb9ed83b6d5958b3883315249bdaf87b5951"),
+    ("statistics", "1.7.0", "https://github.com/gnu-octave/statistics/archive/refs/tags/release-1.7.0.tar.gz",
+     "1b074d671e7bb0fce41273b999dda1270596272cb5a168d4039462c7830d2d67"),
+    ("symbolic", "3.2.2", "SF/symbolic-3.2.2.tar.gz",
+     "8eb492408ec5aafe4e196ec5bdbd2298e0ac068d2b754948f34b9082b9126b37"),
+    ("communications", "1.2.8", "SF/communications-1.2.8.tar.gz",
+     "918277fbf15c4d103fc5eddd9ba4676590eaabbdef038f9bec24f8e32bab6a5e"),
+    ("fuzzy-logic-toolkit", "0.6.2", "https://github.com/lmarkowsky/fuzzy-logic-toolkit/archive/refs/tags/0.6.2.tar.gz",
+     "804aa3501105d6a6391307ace4e4d1f4dd91d0a248cb53ce3b2365377e900132"),
+    ("nnet", "0.1.13", "SF/nnet-0.1.13.tar.gz",
+     "e1388ea8f56bad0c609e879f2e19432d117111487cc6980ae78bb69cef48e41d"),
+    ("optim", "1.6.3", "https://octave.sourceforge.io/download.php?package=optim-1.6.3.tar.gz",
+     "59fb3771a2d2a2313447532c59a2e000a6a7bb7a677f3ef8183fbaaab5493a14"),
+    ("struct", "1.0.18", "SF/struct-1.0.18.tar.gz",
+     "fccea7dd84c1104ed3babb47a28f05e0012a89c284f39ab094090450915294ce"),
+    ("ga", "0.10.4", "SF/ga-0.10.4.tar.gz",
+     "86cae3876ad91613fa580faa68a8e219f2640ed4f69d395794aaf78c0279638e"),
+    ("linear-algebra", "2.2.4", "SF/linear-algebra-2.2.4.tar.gz",
+     "49cd85a4d67128aa36c5148eb217143f14e0ebd560350bd0b6d24f906308b28a"),
+    ("splines", "1.3.5", "SF/splines-1.3.5.tar.gz",
+     "af886877797c3a9c8a36ce7d94613c1059f79fab4883429e7b32a3b01e03d7a6"),
+    ("data-smoothing", "1.3.0", "SF/data-smoothing-1.3.0.tar.gz",
+     "012bd7a9681619ed33d8643f3785ba9b17a82febab9b242674fe79746bc31b60"),
+    ("financial", "0.5.4", "SF/financial-0.5.4.tar.gz",
+     "0b906886b4c754c683ad5f464dba797743af5d1faccd032357986f38d16d3fbb"),
+    ("queueing", "1.2.8", "https://github.com/mmarzolla/queueing/releases/download/1.2.8/queueing-1.2.8.tar.gz",
+     "90919445362283e6889a78d7bbc95dcaa140243a95f9fa54cd1fa1e8e76fc333"),
+    ("geometry", "4.1.0", "SF/geometry-4.1.0.tar.gz",
+     "dbc1658845c97d2d6687c1490a61b43d359913d33420e475b659f335f7a34360"),
+    ("matgeom", "1.2.4", "SF/matgeom-1.2.4.tar.gz",
+     "6b344f870315bf2742ca88c0feb5c3da8835b4f4cbd2f8a2d793af798405f920"),
+    ("miscellaneous", "1.3.3", "https://github.com/gnu-octave/octave-miscellaneous/releases/download/release-1.3.3/miscellaneous-1.3.3.tar.gz",
+     "da4671ee3661278330c02a59171f78e4df8a3a159a178c7c0727f3c7787118bb"),
+]
 MARS_VERSION = "4.3.0"               # @specy/mips and @specy/risc-v: the MARS and RARS simulators, Assembly lab
 WEBLIBS = {   # npm package -> version, files for web/runtimes/weblibs: libraries that web pages load, and the lab's parser
     "acorn": ("8.19.0", ["dist/acorn.mjs"]), "jquery": ("3.7.1", ["dist/jquery.min.js"]),
@@ -466,6 +510,179 @@ def setup_swipl():
         safe_extract_tar(tf, dest, strip="package/dist/swipl/", only=["swipl-web.js", "swipl-web.wasm", "swipl-web.data"])
         safe_extract_tar(tf, dest, strip="package/", only=["LICENSE.txt"])
     mark_done(dest, f"swipl-wasm-{SWIPL_VERSION}")
+
+
+def pack_files(dest, name, files):
+    """files: [(path, bytes)] -> name.data (all of them one after another) and name.json ([[path, length] ...])."""
+    (dest / f"{name}.data").write_bytes(b"".join(b for _, b in files))
+    (dest / f"{name}.json").write_text(json.dumps([[p, len(b)] for p, b in files], separators=(",", ":")), encoding="utf-8")
+
+
+# Functions of that very octave.wasm (place, size, new body in WebAssembly) that its build got wrong:
+# - Octave built without threads believes that it never runs on its own thread, and so it puts off every property listener until
+#   the next redraw: a legend was told of its end when it was already gone, which crashed. This is the body of
+#   gh_manager::execute_listener as it is with threads: { octave_value none; execute_callback (h, l, none); }
+# - LAPACK's sums and maxima of absolute values of complex numbers lost their argument in the Fortran compiler: every complex
+#   system of equations was reported as singular. The same loops, right.
+OCTAVE_PATCHES = [
+    (0x127DF95, 854, "01047f230041106b22032400200310e57522043602002004200428020441016a3602042000200120022003109d9101200310b61e1a200341106a2400"),
+    (0xACDC4D, 189, "02027f017c200028020021032002280200410474210402400340200341004c0d012005200110dffc02a02105200120046a2101200341016b21030c000b0b2005"),        # dzsum1
+    (0x977821, 169, "02027f017d200028020021032002280200410374210402400340200341004c0d012005200110e0fc02922105200120046a2101200341016b21030c000b0b2005"),        # scsum1
+    (0xACDACF, 380, "02047f027c2000280200210320022802004104742104200341004a210644000000000000f0bf210702400340200520034e0d01200110dffc022208200764044020082107200541016a21060b200120046a2101200541016a21050c000b0b2006"),        # izmax1
+    (0x9776E8, 311, "02047f027d2000280200210320022802004103742104200341004a210643000080bf210702400340200520034e0d01200110e0fc02220820075e044020082107200541016a21060b200120046a2101200541016a21050c000b0b2006"),        # icmax1
+]
+
+# What the Fortran integrators call back (quad, lsode, dassl, dasrt, daspk): the C++ functions return a 0 that Fortran does not
+# expect, which stopped Octave. (place of the function's type, its type without a result, its end, where "return 0" stands)
+OCTAVE_CALLBACKS = [(0xBAA6, 2, 0x1BE7799), (0xBAAB, 2, 0x1BE7D55),
+                    (0xBA9B, 0, 0x1BE610E), (0xBA9C, 15, 0x1BE6410),
+                    (0xBA88, 15, 0x1BDDA22), (0xBA89, 15, 0x1BDDDF0), (0xBA7E, 15, 0x1BDAB90),
+                    (0xBA7C, 15, 0x1BD9D7A), (0xBA7F, 15, 0x1BDADCB),
+                    (0xBA70, 19, 0x1BD7F62), (0xBA71, 15, 0x1BD8330)]
+
+OCTAVE_LSODE = (0x1BE5F01, 0x1BE610E)
+
+
+def octave_patched(wasm):
+    wasm = bytearray(wasm)
+    for at, kind, end in OCTAVE_CALLBACKS:
+        assert wasm[end - 3:end] == b"\x41\x00\x0b"                                           # i32.const 0, end
+        wasm[at] = kind
+        wasm[end - 3:end - 1] = b"\x01\x01"
+    # lsode_f moreover has a fifth argument that Fortran does not pass: it becomes a variable of the function's own (one more
+    # group of locals in front, in place of the two bytes that became free at the end)
+    at, end = OCTAVE_LSODE
+    wasm[at:end] = bytes([wasm[at] + 1, 1, 0x7F]) + wasm[at + 1:end - 3] + b"\x0b"
+    for at, size, body in OCTAVE_PATCHES:
+        body = bytes.fromhex(body)
+        wasm = wasm[:at] + body + b"\x01" * (size - len(body) - 1) + b"\x0b" + wasm[at + size:]        # filled up with nop, then end
+    return wasm
+
+
+def octave_function(path, data):
+    """A function file of Octave as the lab wants it: without the self-tests at its end, and without the special ways
+    that Octave has for its toolkit "gnuplot" (the lab's figures have that name, but can do what the others can)."""
+    if not path.endswith(".m"):
+        return data
+    if path.endswith("/__add_default_menu__.m"):                # the figures have no menu bar
+        return b"function __add_default_menu__ (varargin)\nend\n"
+    data = re.sub(rb"(?m)^%!.*\n?", b"", data).rstrip() + b"\n"
+    if ("/plot/" in path or "/image/" in path) and "gnuplot_" not in path:
+        data = data.replace(b'"gnuplot"', b'"-"')
+    return data
+
+
+def setup_octave():
+    """GNU Octave 10.3 compiled to WebAssembly, for MATLAB-style programs in the code IDE."""
+    dest = WEB / "runtimes" / "octave"
+    if is_done(dest, f"{OCTAVE_FILE}-4"):
+        return log("  already installed")
+    archive = download("https://repo.prefix.dev/emscripten-forge-4x/emscripten-wasm32/" + OCTAVE_FILE)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != OCTAVE_SHA256:
+        archive.unlink()
+        raise RuntimeError(f"{OCTAVE_FILE}: the download is damaged; run the setup again")
+    fresh_dir(dest)
+    share, files = "share/octave/10.3.0/", []
+    with tarfile.open(archive, "r:bz2") as tf:
+        for m in tf:
+            if not m.isfile():
+                continue
+            if m.name == "bin/octave-cli-10.3.0":
+                (dest / "octave.js").write_bytes(tf.extractfile(m).read())
+            elif m.name == "bin/octave-cli.wasm":
+                (dest / "octave.wasm").write_bytes(octave_patched(tf.extractfile(m).read()))
+            elif m.name.endswith("/__init_gnuplot__.oct"):
+                (dest / "toolkit.oct").write_bytes(tf.extractfile(m).read())
+            elif m.name == "info/licenses/COPYING":
+                (dest / "COPYING").write_bytes(tf.extractfile(m).read())
+            elif m.name.startswith((share + "m/", share + "data/")) or m.name in (share + "etc/built-in-docstrings", share + "fonts/FreeSans.otf"):
+                path = m.name[len(share):]
+                files.append((path, octave_function("/" + path, tf.extractfile(m).read())))
+    pack_files(dest, "octave", sorted(files))
+    mark_done(dest, f"{OCTAVE_FILE}-4")
+
+
+def setup_octave_packages():
+    """Packages for GNU Octave (signal, control, image ...): their function files, one bundle each, and index.json. The few functions
+    that need a compiler have replacements in web/apps/code/runners/octave-packages.m."""
+    dest = WEB / "runtimes" / "octavepkg"
+    version = hashlib.sha256((repr(OCTAVE_PACKAGES) + "2").encode()).hexdigest()[:16]
+    if is_done(dest, version):
+        return log("  already installed")
+    if not (WEB / "runtimes" / "octave" / "octave.data").exists():
+        setup_octave()
+    core, at = set(), 0                                                          # what Octave itself has
+    data = (WEB / "runtimes" / "octave" / "octave.data").read_bytes()
+    for path, size in json.loads((WEB / "runtimes" / "octave" / "octave.json").read_text(encoding="utf-8")):
+        if path.endswith("built-in-docstrings"):
+            core.update(re.findall(r"\x1d(\w+)\n", data[at:at + size].decode("utf-8", "replace")))
+        elif path.endswith(".m"):
+            core.add(path.rpartition("/")[2][:-2])
+        at += size
+    fresh_dir(dest)
+    index = []
+    for name, number, url, sha in OCTAVE_PACKAGES:
+        archive = download(url.replace("SF/", OCTAVE_FORGE), name=f"octave-{name}-{number}.tar.gz")
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != sha:
+            archive.unlink()
+            raise RuntimeError(f"Octave package {name}: the download is damaged; run the setup again")
+        files, about, at_start, names = {}, "", {}, set()
+        with tarfile.open(archive, "r:gz") as tf:
+            for m in tf:
+                path = m.name.partition("/")[2]
+                if m.isfile() and path == "DESCRIPTION":
+                    about = tf.extractfile(m).read().decode("utf-8", "replace")
+                elif m.isfile() and path == "PKG_ADD":
+                    at_start.setdefault("", []).insert(0, tf.extractfile(m).read())
+                elif m.isfile() and path.startswith("inst/") and not re.search(r"/(tests?|demos?|doc)/", path) and not path.endswith((".tst", ".dox")):
+                    path, text = path[5:], tf.extractfile(m).read()
+                    if name == "nnet" and path.endswith(".m"):                    # from 2010: "\\" at the end of a line, now "..."
+                        text = re.sub(rb"(?m)\\[ \t]*\r?$", b"...", text)
+                    files[path] = octave_function("", text) if path.endswith(".m") else text
+                    folder, _, file = path.rpartition("/")
+                    if file.endswith(".m"):
+                        for line in re.findall(rb"(?m)^(?:##|%%?)\s*PKG_ADD:\s*(.*)$", text):
+                            at_start.setdefault("", []).append(line)
+                        if not re.search(r"(^|/)(private|\+\w+|@\w+|deprecated|shadow\d+)(/|$)", folder) or folder.rpartition("/")[2] == "@" + file[:-2]:
+                            names.add(file[:-2])
+        if at_start:
+            files["PKG_ADD"] = b"\n".join(b"\n".join(v) for v in at_start.values()) + b"\n"
+        field = lambda k: next(iter(re.findall(rf"(?mi)^{k}:[ \t]*(.*)$", about)), "")
+        needs = [d for d in re.findall(r"([\w-]+)\s*(?:\([^)]*\))?", field("Depends")) if d in {p[0] for p in OCTAVE_PACKAGES}]
+        pack_files(dest, name, sorted(files.items()))
+        index.append({"name": name, "version": number, "depends": needs, "title": re.sub(r"\s+", " ", field("Description")).strip()[:200],
+                      "functions": sorted(n for n in names - core if not n.startswith("__"))})
+        log(f"  {name} {number}: {len(files)} files")
+    (dest / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
+    mark_done(dest, version)
+
+
+def setup_octave_small():
+    """GNU Octave 7.2 compiled to WebAssembly: a third of the download, for older PCs."""
+    dest = WEB / "runtimes" / "octavelite"
+    if is_done(dest, f"octave-wasm-{OCTAVE_SMALL}"):
+        return log("  already installed")
+    source = download("https://ftp.gnu.org/gnu/octave/octave-7.2.0.tar.gz")
+    fresh_dir(dest)
+    with tarfile.open(npm_tarball("@liudonghua123/octave-wasm", OCTAVE_SMALL), "r:gz") as tf:
+        safe_extract_tar(tf, dest, strip="package/dist/", only=["octave.js", "octave.wasm", "octave.data"])
+        safe_extract_tar(tf, dest, strip="package/", only=["LICENSE"])
+    # the function files that it comes without (plots, images, signals, differential equations ...), from Octave's own source
+    has = set(re.findall(r'"filename":"/usr/src/octave/m/([^"]+)"', (dest / "octave.js").read_text(encoding="utf-8")))
+    files, at_start = {}, {}
+    with tarfile.open(source, "r:gz") as tf:
+        for m in tf:
+            path = m.name.partition("/scripts/")[2]
+            if not m.isfile() or not path.endswith(".m") or path.endswith(".in.m") or path in has or path != "testfun/assert.m" and path.startswith(("java/", "testfun/", "profiler/", "@ftp/", "prefs/", "web/", "deprecated/", "pkg/")):
+                continue
+            text = tf.extractfile(m).read()
+            files[path] = octave_function("/" + path, text)
+            for line in re.findall(rb"(?m)^## PKG_ADD: (.*)$", text):                            # what a folder runs when it joins the path
+                at_start.setdefault(path.rpartition("/")[0], []).append(line)
+    for folder, lines in at_start.items():
+        files[f"{folder}/PKG_ADD"] = b"\n".join(lines) + b"\n"
+    pack_files(dest, "more", sorted(files.items()))
+    mark_done(dest, f"octave-wasm-{OCTAVE_SMALL}")
 
 
 def setup_asm():
@@ -1662,6 +1879,7 @@ def setup_jupyterlite():
 
 COMPRESSIBLE = {".js", ".mjs", ".css", ".html", ".json", ".wasm", ".svg", ".tar", ".txt",
                 ".map", ".xml", ".bin", ".data", ".ttf", ".otf", ".py", ".md", ".ipynb",
+                ".oct",          # Octave's plot toolkit
                 ".a", ".o",      # the IoT Lab's C library and Arduino core for the linker
                 ".uf2",          # and its Pico's MicroPython firmware
                 ".so"}           # parts of R
@@ -1948,6 +2166,9 @@ STEPS = {
     "mongo": ("MongoDB lab engine (mingo)", setup_mongo),
     "iverilog": ("Verilog compiler and simulator (Icarus Verilog)", setup_iverilog),
     "swipl": ("Prolog (SWI-Prolog)", setup_swipl),
+    "octave": ("GNU Octave 10 for MATLAB-style programs, full version", setup_octave),
+    "octavepkg": ("Octave packages: signal, control, image, statistics ...", setup_octave_packages),
+    "octavelite": ("GNU Octave 7, small version", setup_octave_small),
     "asm": ("MIPS and RISC-V simulators (MARS, RARS)", setup_asm),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),

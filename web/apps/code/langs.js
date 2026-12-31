@@ -111,6 +111,26 @@ LANGS.prolog = {
   accept: ".pl,.pro,.prolog,.plt,.txt,.csv,.dat", runner: "prolog", template: PROLOG_HELLO, snippet: "findall", newFile: () => "",
 };
 
+const OCTAVE_HELLO = `% A damped wave: numbers first, then a figure
+t = 0:0.05:10;                  % from 0 to 10 in steps of 0.05
+y = exp(-t/4) .* cos(2*t);
+
+[top, k] = min(y);
+printf("The lowest point is %.3f at t = %.2f\\n", top, t(k));
+
+plot(t, y, "b", t(k), top, "ro");
+xlabel("t");
+ylabel("y");
+title("y = e^{-t/4} cos 2t");
+grid on;
+`;
+LANGS.octave = {
+  id: "octave", name: "Octave", title: "MATLAB-style computing (GNU Octave)", monaco: "octave", ext: ".m", main: "main.m", own: "./octave.js", interpreted: true, session: true,
+  accept: ".m,.txt,.csv,.dat,.mat,.json,.png,.jpg,.jpeg,.bmp,.gif,.tif,.tiff,.wav", runner: "octave", template: OCTAVE_HELLO, snippet: "for",
+  readData: (n) => (/\.mat$/i.test(n) ? `load("${n}")` : /\.(png|jpe?g|bmp|gif|tiff?)$/i.test(n) ? `A = imread("${n}")` : /\.csv$/i.test(n) ? `csvread("${n}")` : /\.wav$/i.test(n) ? `[y, fs] = audioread("${n}")` : `fopen("${n}")`),
+  newFile: (n) => (/^[A-Za-z]\w*\.m$/.test(n) && !/^(main|script|program|test|ex|q)\w*\.m$/i.test(n) ? `function y = ${n.slice(0, -2)}(x)\n  y = x;\nend\n` : ""),
+};
+
 function guard(n) {
   return n.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 }
@@ -131,6 +151,7 @@ export function monacoLanguageFor(name, fallback) {
   if (/\.(y|yacc)$/.test(n)) return "yacc";
   if (/\.(v|sv|vh|svh)$/.test(n)) return "systemverilog";
   if (/\.(pl|pro|prolog|plt)$/.test(n)) return "prolog";
+  if (n.endsWith(".m")) return "octave";
   if (n.endsWith(".py")) return "python";
   if (n.endsWith(".r")) return "r";
   if (n.endsWith(".java")) return "java";

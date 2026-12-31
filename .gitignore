@@ -26,6 +26,9 @@
 /web/runtimes/iverilog/
 /web/runtimes/swipl/
 /web/runtimes/asm/
+/web/runtimes/octave/
+/web/runtimes/octavelite/
+/web/runtimes/octavepkg/
 /web/vendor/monaco/
 /web/apps/circuit/
 /web/apps/drawio/
