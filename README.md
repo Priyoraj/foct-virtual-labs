@@ -800,7 +800,7 @@ To move the lab to another server, copy the whole folder (after setup) — no in
 * `/__status` on the server shows active PCs, requests and data sent.
 * Caching (`server/serve.py`):
   * Pages and FoCT's own files are revalidated on every visit, so edits show at once.
-  * Files in the folders setup manages are kept by browsers for 30 days without asking: `runtimes/`, `vendor/` and `apps/notebook|office|drawio|circuit/`.
+  * Files in the folders setup manages are kept by browsers for 30 days without asking: `runtimes/`, `vendor/` and `apps/notebook|office|drawio|circuit/`. Not the examples in them (draw.io's templates, the circuit simulator's circuits): an exam, or the teacher, can take those away while a page is open.
   * Every page sets a `foct_rt` cookie, a hash of the `.foct-version` markers. Those files are sent with `Vary: Cookie`, so when setup installs a new version, browsers fetch the new files instead of mixing versions.
   * If you hand-edit a file inside those folders, add it to `OWN_IN_MANAGED`.
 * Added Python packages (`server/packages.py`): the server writes them, marked `added`, into
