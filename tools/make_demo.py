@@ -4,7 +4,7 @@ server, ready for a static web host such as GitHub Pages.
 
     python tools/make_demo.py --setup --base /foct-virtual-labs/ --out _site
 
---setup first runs tools/setup.py for the runtimes the demo needs (about 1.2 GB of downloads,
+--setup first runs tools/setup.py for the runtimes the demo needs (about 1.3 GB of downloads,
 cached in ./.downloads). --base is the path the site is published at: the labs ask the server
 for "/apps/...", "/runtimes/..." and so on, so the copy gets that prefix.
 
@@ -12,10 +12,11 @@ Exam mode is left out: it needs the lab server. Full Java 21 needs a cross-origi
 which tools/demo/isolate.js sees to. Four parts are made smaller, to stay under GitHub Pages' 1 GB:
 - the files of the Linux machines (OS, System Software and Linux Labs) are stored as zstd, well
   under half their size; the emulator, v86, unpacks them itself;
-- the biggest program files (of the C compiler, Java, Office and the Packet Analyzer) are stored as
+- the biggest program files (of the C compiler, Java, R, Office and the Packet Analyzer) are stored as
   gzip (PACKED), and the browser unpacks them;
 - Python comes without its packages' test suites and without SKIPPED_PACKAGES;
 - draw.io comes without its source code, which it does not use.
+R comes without packages: when a program needs one, the browser gets it from R's public server for browsers.
 
 The lab itself (./web) is not changed. Besides Python this needs the zstd program (GitHub's
 Ubuntu machines have it) or the tar that comes with Windows 11.
@@ -33,7 +34,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from setup import PYODIDE_VERSION
+from setup import PYODIDE_VERSION, R_PACKAGES_URL
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -41,19 +42,22 @@ REPO = "https://github.com/Priyoraj/foct-virtual-labs"
 LIMIT = 1_000_000_000          # GitHub Pages publishes sites of up to 1 GB
 MARKER = ".foct-demo"          # marks a demo build folder, so --out never deletes anything else
 
-SETUP_STEPS = ["monaco", "clang", "teavm", "javabox", "pyodide", "pywheels", "jupyterlite", "sql", "mongo", "lexyacc",
-               "viz", "wiregasm", "oslab", "linuxlab", "dos8086", "iot", "spice", "circuit", "office", "drawio"]
+SETUP_STEPS = ["monaco", "clang", "teavm", "javabox", "pyodide", "pywheels", "jupyterlite", "webr", "sql", "mongo",
+               "lexyacc", "viz", "wiregasm", "oslab", "linuxlab", "dos8086", "iot", "spice", "circuit", "office",
+               "drawio"]
 # Folders, and for Java a file: its folder is there without the runtime too, with FoCT's own part
 NEEDED = ["vendor/monaco", "runtimes/clang", "runtimes/teavm", "runtimes/javabox/javabox-direct.wasm",
-          "runtimes/pyodide", "runtimes/pywheels", "runtimes/sql", "runtimes/mongo", "runtimes/lexyacc", "runtimes/viz",
-          "runtimes/wiregasm", "runtimes/oslab", "runtimes/linuxlab", "runtimes/dos", "runtimes/iot", "runtimes/spice",
-          "apps/notebook", "apps/circuit", "apps/office", "apps/drawio"]
+          "runtimes/pyodide", "runtimes/pywheels", "runtimes/webr", "runtimes/sql", "runtimes/mongo",
+          "runtimes/lexyacc", "runtimes/viz", "runtimes/wiregasm", "runtimes/oslab", "runtimes/linuxlab",
+          "runtimes/dos", "runtimes/iot", "runtimes/spice", "apps/notebook", "apps/circuit", "apps/office", "apps/drawio"]
 DRAWIO = "apps/drawio/"
 LEFT_OUT = {"foct-lab-ca.crt",
             # draw.io's source code: the app has it all in app.min.js and asks for these only with ?dev=1 ...
             DRAWIO + "js/diagramly", DRAWIO + "js/grapheditor", DRAWIO + "mxgraph/src", DRAWIO + "mxgraph/mxClient.js",
             # ... and what shows diagrams in other programs. viewer-static.min.js stays: diagrams saved as web pages use it
-            DRAWIO + "js/integrate.min.js", DRAWIO + "js/viewer.min.js"}
+            DRAWIO + "js/integrate.min.js", DRAWIO + "js/viewer.min.js",
+            # R's packages (see r_packages), and its messages in other languages: the lab's R speaks English
+            "runtimes/rpackages", "runtimes/webr/vfs/usr/lib/R/library/translations.data.gz"}
 LINUX = ["runtimes/oslab/linux", "runtimes/linuxlab/linux"]
 KERNEL = "apps/notebook/extensions/@jupyterlite/pyodide-kernel-extension/static"
 TEXT = {".html", ".js", ".mjs", ".css", ".json"}
@@ -68,7 +72,7 @@ FROM_PYODIDE = {"rateslib"}
 # Big files stored as gzip: what loads each of them, and the changes there. Visitors download no more than before, for
 # GitHub Pages packs what it sends anyway.
 CLANG, JAVA = "runtimes/clang/", "runtimes/javabox/"
-OFFICE, PACKETS = "apps/office/wasm/x2t/", "runtimes/wiregasm/"
+OFFICE, PACKETS, R = "apps/office/wasm/x2t/", "runtimes/wiregasm/", "runtimes/webr/"
 PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js", {
                'new URL("./llvm.core.wasm", import.meta.url))':
                'new URL("./llvm.core.wasm.gz", import.meta.url)).then(unpacked)'}),
@@ -86,7 +90,11 @@ PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js", {
           (PACKETS + "wiregasm.wasm", PACKETS + "wiregasm.mjs", {
                "fetch(binaryFile, { credentials: 'same-origin' })": "fetch(binaryFile + '.gz').then(unpacked)",
                "await readAsync(binaryFile)":
-               "await fetch(binaryFile + '.gz').then(unpacked).then((r) => r.arrayBuffer())"})]
+               "await fetch(binaryFile + '.gz').then(unpacked).then((r) => r.arrayBuffer())"}),
+          (R + "R.wasm", R + "R.js", {
+               'fetch(binaryFile,{credentials:"same-origin"})': 'fetch(binaryFile+".gz").then(unpacked)',
+               "await readAsync(binaryFile)":
+               'await fetch(binaryFile+".gz").then(unpacked).then((r)=>r.arrayBuffer())'})]
 UNPACKED = """
 // FoCT Virtual Labs online demo: this file is stored as gzip
 function unpacked(r) {
@@ -170,6 +178,13 @@ def trim_python(out):
         p.unlink()
     log(f"  Python: {len(lock['packages'])} of {len(packages)} packages, {size / 2**20:.0f} MB left out")
     return len(lock["packages"])
+
+
+def r_packages(out):
+    """R's packages stay on R's public server for browsers. Their list here says no more than that: see r-packages.js."""
+    folder = out / "runtimes" / "rpackages"
+    folder.mkdir()
+    (folder / "list.json").write_text(json.dumps({"from": R_PACKAGES_URL}), encoding="utf-8")
 
 
 def zstd(files):
@@ -398,6 +413,7 @@ def main():
     fresh_out(out)
     copy_site(out)
     packages = trim_python(out)
+    r_packages(out)
     for linux in LINUX:
         pack_linux(out / linux)
     pack_big(out)
