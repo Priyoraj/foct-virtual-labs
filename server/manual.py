@@ -1353,8 +1353,49 @@ def _data_for(lab, e, code, warnings):
         if len(code) > 1:
             warnings.append(f"The manual has {len(code)} code parts for this experiment; the one with main() was taken.")
         return {"code": prog}
-    if lab in ("python", "r"):
+    if lab in ("python", "r", "octave", "prolog", "asm", "quantum"):
         return {"code": longest}
+    if lab == "git":
+        steps = [ln.strip() for c in code for ln in c.splitlines() if re.match(r"\s*(\$\s*)?git\s", ln)]
+        if not steps:
+            raise ValueError("No Git commands were found for this experiment.")
+        text = re.sub(r"(?m)^[@!$?#]\s*", "", (e.get("aim") or e["title"]).strip())
+        return {"code": f"@ exp-{re.sub(r'[^0-9A-Za-z]+', '', str(e['n'])) or '1'}\n{text}\n" + "\n".join("$ " + re.sub(r"^\$\s*", "", s) for s in steps) + "\n"}
+    if lab == "web":
+        files = {}
+        for c in code:
+            kind = ("php" if "<?php" in c else "html" if re.search(r"<(html|!doctype|body|form|table|h1|div)\b", c, re.I)
+                    else "css" if re.search(r"[^{}]+\{\s*[\w-]+\s*:[^{}]*\}", c) and "function" not in c else "js")
+            name = {"php": "index.php", "html": "index.html", "css": "style.css", "js": "script.js"}[kind]
+            k = 2
+            while name in files:
+                name, k = {"php": f"page{k}.php", "html": f"page{k}.html", "css": f"style{k}.css", "js": f"script{k}.js"}[kind], k + 1
+            files[name] = c
+        if not any(f.endswith((".html", ".php")) for f in files):
+            raise ValueError("No page (HTML or PHP) was found for this experiment.")
+        return {"files": files}
+    if lab == "verilog":
+        bench = [c for c in code if re.search(r"(?m)^\s*module\s+\w+\s*(\(\s*\))?\s*;", c)]
+        design = [c for c in code if c not in bench and re.search(r"\bmodule\b", c)]
+        if not bench and not design:
+            raise ValueError("No Verilog module was found for this experiment.")
+        files = {}
+        if design:
+            files["design.v"] = "\n".join(design)
+        if bench:
+            files["testbench.v"] = "\n".join(bench)
+        else:
+            warnings.append("The manual has no test bench for it: use the prompt to have one written.")
+        return {"files": files}
+    if lab == "chain":
+        sol = "\n".join(c for c in code if re.search(r"\b(contract|library|interface)\s+\w+", c))
+        if not sol:
+            raise ValueError("No Solidity contract was found for this experiment.")
+        name = (re.findall(r"\bcontract\s+(\w+)", sol) or ["Contract"])[-1]
+        fixed = re.sub(r"pragma\s+solidity\s+[^;]+;", "pragma solidity ^0.8.0;", sol)
+        if fixed != sol:
+            warnings.append("Its pragma was changed to ^0.8.0, the lab's version: older programs may need small changes.")
+        return {"files": {f"{name}.sol": fixed}}
     if lab == "lex":
         files = {}
         for k, c in enumerate(code):

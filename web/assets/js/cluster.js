@@ -54,8 +54,8 @@
   // ------------------------------------------------------------------ moving the page with its work
   // Labs whose work all lives in this browser's storage move after a countdown; in the others what runs now (a
   // Linux machine, a notebook's kernel, an open document) starts again on the other server, so the student decides.
-  const LIGHT = /^\/($|index\.html|help\.html|apps\/(code|mongo|spice|netsim|cdtools|iot|sql)\/)/;
-  const DBS = ["JupyterLite Storage - /apps/notebook/", "foct-mongo-lab", "foct-i8086", "foct-office", "database"];
+  const LIGHT = /^\/($|index\.html|help\.html|apps\/(code|mongo|spice|netsim|cdtools|iot|sql|web|git|asm|chain|quantum)\/)/;
+  const DBS = ["JupyterLite Storage - /apps/notebook/", "foct-mongo-lab", "foct-i8086", "foct-office", "foct-web", "database"];
   // Not all of the last two: of Office's copies the newest, for the other server takes 64 MB in all, and of draw.io's
   // database the drafts.
   async function chosen(db) {                    // -> which records of a store go along

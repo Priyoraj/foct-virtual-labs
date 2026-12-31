@@ -42,7 +42,7 @@ EARLIER = "Earlier work until"
 RESTORE_MAX = 1024 * 1024
 OFFICE_MAX = 10 * 1024 * 1024          # Word, Excel and PowerPoint files have pictures in them
 DRAFT_DIRS = ("C", "C++", "Java", "Python", "R", "Lex & Yacc", "SQL", "MongoDB", "SPICE", "Network", "OS Lab", "Linux Lab", "System Software",
-              "8086 Lab", "IoT Lab", "Diagrams", "Office")
+              "8086 Lab", "IoT Lab", "Diagrams", "Office", "Octave", "Prolog", "Verilog", "Web", "Assembly", "Blockchain", "Git", "Quantum")
 GRACE = 120                            # seconds after the exam ends during which late uploads still count
 STALE = 45                             # seconds without a check-in before a signed-in PC loses the labs
 EVENTS_KEPT = 300                      # per student; the counters keep counting
@@ -55,36 +55,44 @@ NAME_RE = re.compile("[\\w .'\u2019\\-\u0900-\u0dff\u200c\u200d]{2,80}")
 ENROL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._ \-]{1,39}")
 
 LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter", "r": "R",
+        "octave": "Octave", "prolog": "Prolog",
+        "web": "Web Programming", "git": "Git Lab",
         "sql": "SQL", "mongo": "MongoDB",
         "oslab": "OS Lab", "linux": "Linux Lab",
         "syssoft": "System Software Lab", "lex": "Lex & Yacc", "cdtools": "Compiler tools",
         "netsim": "Network simulator", "packets": "Packet analyzer",
-        "spice": "SPICE", "circuit": "Circuit simulator", "i8086": "8086 Lab", "iot": "IoT Lab",
+        "spice": "SPICE", "circuit": "Circuit simulator", "verilog": "Verilog", "i8086": "8086 Lab", "asm": "MIPS and RISC-V", "iot": "IoT Lab",
+        "chain": "Blockchain Lab", "quantum": "Quantum Circuits",
         "office": "Office", "drawio": "Diagrams"}
 # The home page's groups of labs (web/index.html), in its order: the exam and examples pages show the labs in them
-CATEGORIES = [("Programming", ["c", "cpp", "java", "python", "jupyter", "r"]),
+CATEGORIES = [("Programming", ["c", "cpp", "java", "python", "jupyter", "r", "octave", "prolog"]),
+              ("Web and version control", ["web", "git"]),
               ("Databases", ["sql", "mongo"]),
               ("Operating systems and Linux", ["oslab", "linux"]),
               ("System software and compiler design", ["syssoft", "lex", "cdtools"]),
               ("Computer networks", ["netsim", "packets"]),
-              ("Electronics, microprocessors and IoT", ["spice", "circuit", "i8086", "iot"]),
+              ("Electronics, digital design, processors and IoT", ["spice", "circuit", "verilog", "i8086", "asm", "iot"]),
+              ("Blockchain and quantum computing", ["chain", "quantum"]),
               ("Office and diagrams", ["office", "drawio"])]
-CODE_LABS = {"c", "cpp", "java", "python", "r", "lex"}
+CODE_LABS = {"c", "cpp", "java", "python", "r", "lex", "octave", "prolog", "verilog"}
 NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     # hints.js, for every language, loads the list of R's packages; R in notebooks needs it too
     *((f"/apps/code/{f}.js", CODE_LABS | {"jupyter"}) for f in ("hints", "runners/r-packages", "runners/stdin")),
-    ("/apps/code/runners/r-", {"r", "jupyter"}),
+    ("/apps/code/runners/r-", {"r", "jupyter"}), ("/apps/code/console.js", CODE_LABS | {"asm"}),
     ("/apps/code/", CODE_LABS), ("/apps/notebook/", {"jupyter"}), ("/apps/sql/", {"sql"}), ("/apps/mongo/", {"mongo"}),
     ("/apps/cdtools/", {"cdtools"}), ("/apps/spice/", {"spice"}), ("/apps/circuit/", {"circuit"}),
     ("/apps/netsim/", {"netsim"}), ("/apps/packets/", {"packets"}), ("/apps/oslab/", {"oslab"}),
     ("/apps/linux/", {"linux"}), ("/apps/syssoft/", {"syssoft"}), ("/apps/i8086/", {"i8086"}), ("/apps/drawio/", {"drawio"}), ("/apps/office/", {"office"}),
     ("/apps/iot/", {"iot"}), ("/runtimes/iot/", {"iot"}), ("/__cloud", {"iot"}),
-    ("/vendor/monaco/", CODE_LABS | {"sql", "mongo", "spice", "oslab", "syssoft", "i8086", "iot"}),
+    ("/apps/web/", {"web"}), ("/apps/git/", {"git"}), ("/apps/asm/", {"asm"}), ("/apps/chain/", {"chain"}), ("/apps/quantum/", {"quantum"}),
+    ("/vendor/monaco/", CODE_LABS | {"sql", "mongo", "spice", "oslab", "syssoft", "i8086", "iot", "web", "git", "asm", "chain", "quantum"}),
     ("/runtimes/oslab/", {"oslab", "linux", "syssoft", "i8086"}), ("/runtimes/dos/", {"i8086"}),
     ("/runtimes/linuxlab/", {"linux"}),
     ("/runtimes/clang/", {"c", "cpp", "lex", "iot"}), ("/runtimes/lexyacc/", {"lex"}),
     ("/runtimes/teavm/", {"java"}), ("/runtimes/javabox/", {"java"}), ("/runtimes/h2/", {"java"}),
-    ("/runtimes/pyodide/", {"python", "jupyter", "iot"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
+    ("/runtimes/iverilog/", {"verilog"}), ("/runtimes/swipl/", {"prolog"}), ("/runtimes/octave", {"octave"}), ("/runtimes/asm/", {"asm"}),
+    ("/runtimes/php/", {"web"}), ("/runtimes/weblibs/", {"web"}), ("/runtimes/git/", {"git"}), ("/runtimes/solidity/", {"chain"}),
+    ("/runtimes/pyodide/", {"python", "jupyter", "iot", "octave"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
     ("/runtimes/webr/", {"r", "jupyter"}), ("/runtimes/rpackages/", {"r", "jupyter"}),
     ("/runtimes/sql/", {"sql"}), ("/runtimes/mongo/", {"mongo"}), ("/runtimes/viz/", {"cdtools"}),
     ("/runtimes/spice/", {"spice"}), ("/runtimes/wiregasm/", {"packets"}),
@@ -131,6 +139,14 @@ OPTS = {"block_open": True,      # opening files from the PC / pen drive
 EXAMPLE_STUBS = {
     "apps/code/examples.js": "export const EXAMPLES = {};\n",
     "apps/code/lexyacc-examples.js": "export const EXAMPLES = {};\n",
+    "apps/code/verilog-examples.js": "export const EXAMPLES = {};\n",
+    "apps/code/prolog-examples.js": "export const EXAMPLES = {};\n",
+    "apps/code/octave-examples.js": "export const EXAMPLES = {};\n",
+    "apps/web/examples.js": "export const EXAMPLES = {};\n",
+    "apps/asm/examples.js": "export const EXAMPLES = {};\n",
+    "apps/chain/examples.js": "export const EXAMPLES = [], START = \"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.0;\\n\\ncontract Main {\\n\\n}\\n\";\n",
+    "apps/git/examples.js": "export const EXAMPLES = [];\n",
+    "apps/quantum/examples.js": "export const EXAMPLES = {};\n",
     "apps/oslab/examples.js": "export const EXAMPLES = [];\n",
     "apps/linux/examples.js": "export const EXAMPLES = [];\n",
     "apps/syssoft/examples.js": "export const EXAMPLES = [];\n",

@@ -242,7 +242,13 @@ function record(r, { title, f, make, values, c }) {
   changed();
 }
 /** After anything on the chain */
-function changed() { ledger.save(); accounts(); deployed(); if (show.now === "chain") chain(); if (views.calls) views.calls.t = null; if (show.now === "visual") draw(); }
+function changed() { ledger.save(); if (examOn()) report(); accounts(); deployed(); if (show.now === "chain") chain(); if (views.calls) views.calls.t = null; if (show.now === "visual") draw(); }
+
+/** During an exam the teacher gets the list of the transactions with the files. */
+function report() {
+  const lines = ledger.txs.map((t) => `Block ${t.number}, ${new Date(t.time * 1000).toLocaleString()}: ${t.title || "transaction"}\n  from ${ledger.nameOf(t.from)}${t.value ? `, with ${ether(t.value, 18)} Ether` : ""}, ${t.ok ? `done, ${t.gasUsed} gas` : `FAILED: ${t.error}`}${t.logs.map((l) => { const e = event(l, allAbi("event")); return e ? `\n  event ${e.name}(${e.args.map(([k, v]) => `${k}: ${friendly(v)}`).join(", ")})` : ""; }).join("")}`);
+  try { localStorage.setItem("foct.chain.report", `${lines.join("\n")}\n`); } catch { /* full */ }
+}
 
 // ---------------------------------------------------------------- pictures
 const views = {};

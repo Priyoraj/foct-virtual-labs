@@ -40,7 +40,8 @@ HEADER = "X-FoCT-Cluster"
 UA = "FoCT-Virtual-Labs-cluster"
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # the lab network, never a proxy
 # FoCT's own apps: their files decide whether two servers run the same version of the labs
-OWN_APPS = ("code", "sql", "mongo", "spice", "cdtools", "netsim", "packets", "oslab", "linux", "syssoft", "i8086", "iot")
+OWN_APPS = ("code", "sql", "mongo", "spice", "cdtools", "netsim", "packets", "oslab", "linux", "syssoft", "i8086", "iot",
+            "web", "git", "asm", "chain", "quantum")
 SERVER_FILES = (".py", ".html", ".vbs")
 
 

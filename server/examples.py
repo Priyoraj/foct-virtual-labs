@@ -54,14 +54,22 @@ LABS = {   # the labs examples can be written for (the ids are exam_mode.LABS's)
     "java": {"name": "Java", "page": "/apps/code/?lang=java"},
     "python": {"name": "Python IDE", "page": "/apps/code/?lang=python"},
     "r": {"name": "R", "page": "/apps/code/?lang=r"},
+    "octave": {"name": "Octave", "page": "/apps/code/?lang=octave"},
+    "prolog": {"name": "Prolog", "page": "/apps/code/?lang=prolog"},
+    "web": {"name": "Web Programming", "page": "/apps/web/"},
+    "git": {"name": "Git Lab", "page": "/apps/git/"},
     "lex": {"name": "Lex & Yacc", "page": "/apps/code/?lang=lex"},
     "oslab": {"name": "OS Lab", "page": "/apps/oslab/"},
     "linux": {"name": "Linux Lab", "page": "/apps/linux/"},
     "syssoft": {"name": "System Software Lab", "page": "/apps/syssoft/"},
+    "verilog": {"name": "Verilog", "page": "/apps/code/?lang=verilog"},
     "i8086": {"name": "8086 Microprocessor Lab", "page": "/apps/i8086/"},
+    "asm": {"name": "MIPS and RISC-V Lab", "page": "/apps/asm/"},
     "iot": {"name": "IoT Lab", "page": "/apps/iot/"},
     "sql": {"name": "SQL", "page": "/apps/sql/"},
     "mongo": {"name": "MongoDB", "page": "/apps/mongo/"},
+    "chain": {"name": "Blockchain Lab", "page": "/apps/chain/"},
+    "quantum": {"name": "Quantum Circuits", "page": "/apps/quantum/"},
     "spice": {"name": "SPICE", "page": "/apps/spice/"},
     "netsim": {"name": "Network simulator", "page": "/apps/netsim/"},
     "cdtools": {"name": "Compiler design tools", "page": "/apps/cdtools/"},
@@ -183,6 +191,81 @@ IOT_ANALOG = {"pot": {"w"}, "ldr": {"o"}, "lm35": {"o"}, "soil": {"o"}, "gas": {
 IOT_OPTIONAL = {"gas": {"ao", "do"}, "joystick": {"sw"}, "seg7": {"dp"}, "seg4": {"dp"}}
 
 ABOUT = {
+    "octave": [
+        "GNU Octave 10 running inside the browser: programs in MATLAB's language. Each example is one file, main.m, which runs "
+        "from top to bottom; functions may stand in the same file, after a first command such as 1;",
+        "There: matrices, strings, cells, structures, polynomials, fzero, fminsearch, ode45, quad, interp1, fft, and the packages "
+        "symbolic, control, signal, image, statistics, optim, communications, fuzzy-logic-toolkit and others: write pkg load signal, for example.",
+        "plot, subplot, bar, hist, contour, surf, mesh, title, xlabel, legend and the like draw in a window beside the output.",
+        "input() asks the student in the console. Print results with disp or printf.",
+        "Not available: Simulink, windows of one's own (GUIDE, uicontrol), xlsread, and downloading.",
+    ],
+    "prolog": [
+        "SWI-Prolog 10 running inside the browser. Each example is one file, main.pl, with facts and rules; the student types the "
+        "queries at the ?- prompt.",
+        "Write the queries to try as comments at the top, one per line, exactly like this:  %   ?- grandparent(X, ram).  The lab "
+        "shows them as buttons.",
+        "The usual libraries are there: lists, apply, aggregate, dcg/basics, clpfd (:- use_module(library(clpfd)).), format/2, "
+        "assertz and retract (declare such predicates with :- dynamic).",
+        "read/1 reads a term that the student types, ending in a full stop. Not available: XPCE windows, sockets and packs.",
+    ],
+    "web": [
+        "HTML5, CSS and JavaScript in a page of its own, and PHP 8.4 with MySQL as on a XAMPP server, all inside the browser. An "
+        "example is one or more files of one web site, in one folder: index.html, style.css, script.js, save.php ...",
+        "PHP: $_GET, $_POST, $_SESSION, cookies, file uploads, mysqli and PDO work. The database server is localhost with the user root "
+        "and no password; make the database and its tables in the program (CREATE DATABASE IF NOT EXISTS ...).",
+        "jQuery and Bootstrap 5 load from their usual CDN addresses, which the lab answers itself. Nothing else comes from the internet: "
+        "no other libraries, fonts, pictures or web services.",
+        "Pictures: draw them with SVG or CSS. There is no Node.js and no build step.",
+        "The first page is index.html or index.php.",
+    ],
+    "git": [
+        "A terminal with real Git and the usual commands of the shell, and beside it a guide. An example is such a guide: short "
+        "explanations with the commands to type.",
+        "The guide is plain text. A line that starts with  $  is a command that the student types or clicks, for example:  $ git status",
+        "A line that starts with  !  is a command that prepares the folder before the student begins, unseen:  ! git init -q  . The first "
+        "line is  @ name  with the name of the folder. A line that starts with  #  is a heading.",
+        "A line that starts with  ?  is a check for an exercise: a text, then  ::  and a shell command that succeeds when it is done, such as  "
+        "? There are three commits :: test \"$(git rev-list --count HEAD)\" -ge 3",
+        "All other lines are text; `code` and **bold** work, and an empty line starts a new paragraph.",
+        "Files are written with echo and printf ('line 1\\nline 2\\n'). git commit always gets its message with -m. The branch is main.",
+        "The lab's own server answers to addresses such as https://github.com/foct/notes.git; the first git push -u origin main makes the "
+        "repository there. Not available: the internet, submodules, git add -p, hooks.",
+    ],
+    "verilog": [
+        "Icarus Verilog 12 running inside the browser, with a waveform viewer. An example has the design in one file and its test bench "
+        "in another one (testbench.v), both plain Verilog (IEEE 1364-2005; some SystemVerilog works).",
+        "The test bench has no ports, sets the inputs with # delays, prints with $display or $monitor, and ends with $finish.",
+        "For the waveforms it starts with  initial begin $dumpfile(\"wave.vcd\"); $dumpvars(0, testbench); end",
+        "There is no synthesis and no FPGA board.",
+    ],
+    "asm": [
+        "Assembly for MIPS32 (as in the MARS and SPIM simulators) or RISC-V RV32IMFD (as in RARS). Each example is one program; its first "
+        "comment says which processor it is for.",
+        "Programs have .data and .text parts and start at main. Printing and reading use system calls: for MIPS syscall with the service in "
+        "$v0 (1 print integer, 4 print string, 5 read integer, 8 read string, 10 exit, 11 print character), for RISC-V ecall with the "
+        "service in a7 (the same numbers).",
+        "Every program ends with the exit call. Pseudo-instructions (li, la, move, mv, blt ...) work. Give each step a comment.",
+    ],
+    "chain": [
+        "Solidity 0.8.39 on an Ethereum chain of the lab's own, inside the browser. Begin with // SPDX-License-Identifier: MIT and "
+        "pragma solidity ^0.8.0; . An example is one file or several, each with one or more contracts.",
+        "The student deploys the contract with a button and calls its functions with forms: ten accounts with 100 Ether each, a value to "
+        "send, and a clock that can be put forward. Say in about what to deploy and call.",
+        "import \"@openzeppelin/contracts/...\" works (version 5: Ownable takes the owner in its constructor); other files are imported "
+        "with import \"./Name.sol\";",
+        "Use events, and require with a message or custom errors, so that the student sees what happens. Not available: oracles, other "
+        "networks, web pages with ethers.js.",
+    ],
+    "quantum": [
+        "Quantum circuits in OpenQASM, drawn and simulated inside the browser, with up to 20 qubits. Each example is one program.",
+        "Write OpenQASM 3: OPENQASM 3.0; include \"stdgates.inc\"; qubit[2] q; bit[2] c; then gates such as h q[0]; cx q[0], q[1]; "
+        "rx(pi/2) q[0]; and c = measure q; or c[0] = measure q[0];",
+        "Also there: if (c[0] == 1) x q[1]; loops as for int i in [0:3] { h q[i]; }, const int n = 4;, gate definitions, barrier, reset, and "
+        "the modifiers ctrl @, negctrl @, inv @ and pow(2) @.",
+        "Not available: def, while, switch, timing and pulses. The first qubit is the last digit of a result, as in Qiskit.",
+        "Explain each step with a // comment, and say what the result should be.",
+    ],
     "c": [
         "Programs are C17, compiled by clang to WebAssembly and run inside the browser. Each example is one file, main.c.",
         "The C standard library is there: stdio.h, stdlib.h, string.h, math.h, ctype.h, time.h, limits.h, stdbool.h ...",
@@ -451,6 +534,15 @@ FORM = {
     "java": ([], [("code", "<the whole of Main.java>")]),
     "python": ([], [("code", "<the whole program>")]),
     "r": ([], [("code", "<the whole program>")]),
+    "octave": ([], [("code", "<the whole program>")]),
+    "prolog": ([], [("code", "<the whole program, with the queries to try as comments at the top>")]),
+    "web": ([], [("file: index.html", "<the first page; index.php when it needs PHP>"),
+                 ("file: <name>", "<each other file: style.css, script.js, save.php ...; leave this part out when there is none>")]),
+    "git": ([], [("guide", "<the guide: text, and the lines that start with @ ! $ ? #>")]),
+    "verilog": ([], [("file: <name>.v", "<the design>"), ("file: testbench.v", "<its test bench>")]),
+    "asm": ([], [("code", "<the whole program>")]),
+    "chain": ([], [("file: <Name>.sol", "<the contract; more files in the same way when it needs them>")]),
+    "quantum": ([], [("code", "<the whole program>")]),
     "lex": ([], [("file: <name>.l", "<the lex scanner>"),
                  ("file: <name>.y", "<the yacc parser; leave this part out for a scanner on its own>")]),
     "oslab": ([("file", "<a short file name ending in .c, .cpp, .py or .sh, such as fork-wait.c>")],
@@ -486,6 +578,8 @@ CD_FORM = {
 SECTIONS = {   # the section names each lab reads (other lines that look like  --- x ---  stay in the text)
     "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "r": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"}, "syssoft": {"code"}, "i8086": {"code"},
     "iot": {"circuit", "code"},
+    "octave": {"code"}, "prolog": {"code"}, "asm": {"code"}, "quantum": {"code"}, "git": {"guide"},
+    "web": {"file"}, "verilog": {"file"}, "chain": {"file"},
     "sql": {"sql"}, "mongo": {"script"}, "spice": {"netlist"}, "netsim": {"network"},
     "cdtools": {"grammar", "regex", "statements", "input"}, "jupyter": {"markdown", "code"},
 }
@@ -494,7 +588,23 @@ SECTION_ALIASES = {"program": "code", "source": "code", "script": "script", "que
                    "rules": "grammar", "expression": "regex", "string": "input", "test": "input", "code cell": "code",
                    "markdown cell": "markdown", "assignments": "statements",
                    "command": "commands", "shell": "commands", "bash": "commands", "steps": "commands"}
+# The labs whose examples have several files: what their names may end in, and the usual names of a part without one
+FILE_LABS = {
+    "lex": (r"l|lex|y|yacc|h|c", {}),
+    "web": (r"html?|css|js|mjs|php|json|txt|xml|svg|sql|csv", {"html": "index.html", "css": "style.css", "js": "script.js", "javascript": "script.js", "php": "index.php", "sql": "database.sql"}),
+    "verilog": (r"v|sv|vh|svh|txt|hex|mem|dat", {"design": "design.v", "module": "design.v", "code": "design.v", "verilog": "design.v", "testbench": "testbench.v", "test bench": "testbench.v"}),
+    "chain": (r"sol|txt", {"contract": "Contract.sol", "solidity": "Contract.sol", "code": "Contract.sol"}),
+}
 WARN_USES = {   # things a lab does not have, and how to spot them in an example
+    "octave": [(r"\b(uicontrol|uifigure|guide|simulink|sim|xlsread|readtable|webread)\s*\(", "uses {0}, which the Octave lab does not have")],
+    "prolog": [(r"\b(pce|xpce|http/http_open|pack_install)\b", "uses {0}, which does not work in the browser")],
+    "web": [(r"(?:src|href)\s*=\s*[\"'](https?://(?!(?:code\.jquery\.com|cdn\.jsdelivr\.net/npm/(?:bootstrap|jquery)|maxcdn\.bootstrapcdn\.com|stackpath\.bootstrapcdn\.com|ajax\.googleapis\.com/ajax/libs/jquery|cdnjs\.cloudflare\.com/ajax/libs/(?:jquery|bootstrap|twitter-bootstrap)))[^\"'\s]+\.(?:js|css|png|jpe?g|gif|svg|webp))[\"']",
+             "loads {0} from the internet, which the lab does not have"),
+            (r"\b(require\s*\(\s*['\"](?:express|mongoose|mysql2?|react)['\"]\s*\))", "uses Node.js ({0}), which the lab does not have")],
+    "git": [(r"(?m)^\$ (git (?:submodule|add -p|add --patch|lfs)|npm|pip|gh)\b", "uses {0}, which the Git lab does not have")],
+    "asm": [(r"(?m)^\s*(mov|int)\s+\w", "looks like 8086 assembly ({0}): that belongs into the 8086 Lab")],
+    "chain": [(r"(chainlink|hardhat/console|@uniswap)", "imports {0}, which the lab does not have (only @openzeppelin/contracts)")],
+    "quantum": [(r"(?m)^\s*(from\s+qiskit|import\s+qiskit|import\s+cirq)", "is a Python program ({0}): the lab reads OpenQASM")],
     "c": [(r"#\s*include\s*<(pthread|sys/(?:socket|wait|ipc|shm|sem|msg))\.h>", "includes <{0}.h>, which the C lab does not have"),
           (r"\bfork\s*\(", "calls fork(), which only the OS Lab has")],
     "cpp": [(r"#\s*include\s*<(thread|mutex|future)>", "includes <{0}>, which the C++ lab does not have")],
@@ -545,7 +655,8 @@ def build_prompt(lab, topics, count=3, level="intermediate", notes="", tool=None
     else:
         about, (meta, sections) = ABOUT[lab], FORM[lab]
     what = {"jupyter": "notebook", "netsim": "network", "spice": "circuit", "sql": "script", "mongo": "script",
-            "cdtools": "example"}.get(lab, "program")
+            "cdtools": "example", "web": "web site", "git": "guide", "verilog": "design", "chain": "smart contract",
+            "quantum": "quantum circuit"}.get(lab, "program")
     plural = "" if count == 1 else "s"
     lines = [
         f"You are helping a university teacher prepare ready-made examples for the students of a computer lab. "
@@ -621,6 +732,11 @@ def _section(line, lab):
     low = text.lower()
     fm = re.match(r"(?:file|filename|file name)\s*[:=]?\s*(\S.*)$", text, re.I)
     fname = fm.group(1).strip().strip("`'\"") if fm else (text if re.fullmatch(r"[\w.-]+\.[A-Za-z]{1,6}", text) else None)
+    if lab in FILE_LABS and lab != "lex":
+        usual = FILE_LABS[lab][1].get(low)
+        return ("file", fname or usual) if fname or usual else None
+    if lab == "git" and low in ("code", "text", "markdown", "commands", "steps"):
+        return "guide", None
     if lab == "lex":
         if fname:
             return "file", fname
@@ -919,6 +1035,21 @@ def make_data(lab, meta, sections, warnings, tool=None):
         if name != "file" and name not in sec and lab != "jupyter":
             sec[name] = text
     first = next((t for n, a, t in sections if t.strip()), "")
+    if lab in ("octave", "prolog", "asm", "quantum"):
+        code = _need_text(sec.get("code") or first, "program")
+        _code_uses(lab, code, warnings)
+        return {"code": code}
+    if lab == "git":
+        guide = _need_text(sec.get("guide") or first, "guide")
+        _code_uses(lab, guide, warnings)
+        return {"code": guide}
+    if lab in FILE_LABS and lab != "lex":
+        files = {}
+        for name, arg, text in sections:
+            if name == "file" and text.strip():
+                files[re.sub(r"[^\w.-]+", "", str(arg or "").replace("\\", "/").split("/")[-1]).strip(".")] = _need_text(text, "file")
+        _code_uses(lab, "\n".join(files.values()), warnings)
+        return {"files": clean_files(files, warnings, lab)}
     if lab in ("c", "cpp", "java", "python", "r"):
         code = _need_text(sec.get("code") or first, "program")
         if lab == "java":
@@ -1179,14 +1310,19 @@ def iot_circuit(text, board, warnings):
     return out
 
 
-def clean_files(files, warnings=None):
+def clean_files(files, warnings=None, lab="lex"):
     out = {}
-    for fname, text in list(files.items())[:6]:
+    for fname, text in list(files.items())[:6 if lab == "lex" else 20]:
         if not isinstance(fname, str) or not isinstance(text, str):
             continue
-        if not re.fullmatch(r"[\w-]{1,40}\.(l|lex|y|yacc|h|c)", fname, re.I) or len(text) > TEXT_MAX:
+        if not re.fullmatch(rf"[\w-][\w.-]{{0,40}}\.({FILE_LABS[lab][0]})", fname, re.I) or len(text) > TEXT_MAX:
             continue
         out[fname] = text
+    if lab != "lex":
+        want = {"web": r"\.(html?|php)$", "verilog": r"\.s?v$", "chain": r"\.sol$"}[lab]
+        if not any(re.search(want, f, re.I) for f in out):
+            raise Problem({"web": "It has no page (.html or .php).", "verilog": "It has no Verilog (.v) file.", "chain": "It has no contract (.sol)."}[lab])
+        return out
     if not any(re.search(r"\.(l|lex)$", f, re.I) for f in out):
         raise Problem("It has no lex (.l) file.")
     if warnings is not None:
@@ -1209,8 +1345,12 @@ def clean_data(lab, data):
         if len(v) > limit:
             raise Problem(f"Its {what} is too long.")
         return v
-    if lab in ("c", "cpp", "java", "python", "r"):
+    if lab in ("c", "cpp", "java", "python", "r", "octave", "prolog", "asm", "quantum"):
         return {"code": text("code", "program")}
+    if lab == "git":
+        return {"code": text("code", "guide")}
+    if lab in FILE_LABS and lab != "lex":
+        return {"files": clean_files(data.get("files") if isinstance(data.get("files"), dict) else {}, None, lab)}
     if lab == "lex":
         return {"files": clean_files(data.get("files") if isinstance(data.get("files"), dict) else {})}
     if lab == "oslab":
@@ -1272,6 +1412,28 @@ def lab_checks(lab, data, warnings):
                 _code_uses("r" if data.get("language") == "r" else "jupyter", c["source"], warnings)
     if lab == "oslab" and data["name"].endswith((".c", ".cpp")) and not re.search(r"\bmain\s*\(", data["text"]):
         warnings.append("It has no main() function.")
+    if lab == "verilog":
+        t = "\n".join(data["files"].values())
+        if not re.search(r"\$finish\b", t):
+            warnings.append("Its test bench has no $finish: the simulation may not end by itself.")
+        if not re.search(r"\$dumpvars\b", t):
+            warnings.append("It has no $dumpfile and $dumpvars, so there will be no waveforms.")
+        if not re.search(r"(?m)^\s*module\s+\w+\s*;", t):
+            warnings.append("It seems to have no test bench (a module without ports).")
+    if lab == "chain":
+        t = "\n".join(data["files"].values())
+        if not re.search(r"\bpragma\s+solidity\b", t):
+            warnings.append("It has no pragma solidity line.")
+        elif not re.search(r"\bpragma\s+solidity\s+(\^|>=)\s*0\.8|\bpragma\s+solidity\s+0\.8\.39", t):
+            warnings.append("Its pragma does not allow Solidity 0.8.39, the lab's version: pragma solidity ^0.8.0; does.")
+    if lab == "quantum" and not re.search(r"\b(qreg|qubit)\b", data["code"]):
+        warnings.append("It has no qubits (qubit[2] q;).")
+    if lab == "prolog" and not re.search(r"(?m)^\s*%.*\?-", data["code"]):
+        warnings.append("It has no queries to try in its comments (%   ?- likes(X, tea).).")
+    if lab == "git" and not re.search(r"(?m)^\$ ", data["code"]) and not re.search(r"(?m)^\? ", data["code"]):
+        warnings.append("It has no commands (lines that start with $) and no checks (lines that start with ?).")
+    if lab == "asm" and not re.search(r"(?mi)^\s*(main|_start)\s*:", data["code"]):
+        warnings.append("It has no main: label.")
     if lab == "i8086":
         t = data["text"]
         if re.search(r"(?im)^\s*(\.model|\w+\s+segment)\b", t) and not re.search(r"(?im)^\s*end\b", t):

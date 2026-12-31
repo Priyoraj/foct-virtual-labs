@@ -539,7 +539,7 @@ $("listModels").onclick = async () => {
 // ------------------------------------------------------------ checking what came back
 function preview(lab, d) {
   const pre = (t, cls = "") => `<pre class="${cls}">${esc(t)}</pre>`;
-  if (lab === "lex") return Object.entries(d.files).map(([n, t]) => `<div class="file">${esc(n)}</div>${pre(t)}`).join("");
+  if (d.files) return Object.entries(d.files).map(([n, t]) => `<div class="file">${esc(n)}</div>${pre(t)}`).join("");
   if (lab === "oslab" || lab === "syssoft" || lab === "i8086") return `<div class="file">${esc(d.name)}</div>${pre(d.text)}`;
   if (lab === "linux") return pre(d.text);
   if (lab === "iot") {

@@ -76,13 +76,13 @@
   const IS_FIREFOX = /Firefox\//.test(UA);
   const IS_CHROMIUM = /(Chrome|Chromium|Edg)\//.test(UA) && !IS_FIREFOX;     // Edge, Chrome (and other Chromium browsers)
   const browserOk = () => !(S().opts && S().opts.chromium_only) || IS_CHROMIUM;
-  const CODE_LABS = ["c", "cpp", "java", "python", "r", "lex"];
+  const CODE_LABS = ["c", "cpp", "java", "python", "r", "lex", "octave", "prolog", "verilog"];
   function labOf(pathname, search) {
     if (pathname.startsWith("/apps/code/")) {
       const l = new URLSearchParams(search || "").get("lang");
       return CODE_LABS.includes(l) ? l : "c";
     }
-    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|linux|syssoft|i8086|iot|drawio|office)\//.exec(pathname);
+    const m = /^\/apps\/(notebook|sql|mongo|cdtools|spice|circuit|netsim|packets|oslab|linux|syssoft|i8086|iot|drawio|office|web|git|asm|chain|quantum)\//.exec(pathname);
     return m ? (m[1] === "notebook" ? "jupyter" : m[1]) : null;
   }
   const PAGE_LAB = labOf(location.pathname, location.search);
@@ -344,12 +344,16 @@
   };
 
   // Drafts the labs keep in this browser (all labs share this site's storage).
-  const CODE = { c: "C", cpp: "C++", java: "Java", python: "Python", r: "R", lex: "Lex & Yacc" };
+  const CODE = { c: "C", cpp: "C++", java: "Java", python: "Python", r: "R", lex: "Lex & Yacc", octave: "Octave", prolog: "Prolog", verilog: "Verilog" };
   // The SQL, MongoDB, SPICE and OS labs keep their files in tabs as well (assets/js/tabs.js): one file per tab. The
   // Linux Lab keeps an exam's work the same way: the answers, a report of the machine and the terminals' text.
   const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE", "foct.oslab.tabs": "OS Lab",
                    "foct.linux.tabs": "Linux Lab", "foct.syssoft.tabs": "System Software",
-                   "foct.i8086.tabs": "8086 Lab", "foct.iot.tabs": "IoT Lab" };
+                   "foct.i8086.tabs": "8086 Lab", "foct.iot.tabs": "IoT Lab", "foct.web.tabs": "Web", "foct.asm.tabs": "Assembly",
+                   "foct.chain.tabs": "Blockchain", "foct.quantum.tabs": "Quantum" };
+  // The Git Lab keeps its whole little computer, and writes a report for the teacher during an exam (history, files, what
+  // was typed); the Blockchain Lab a list of the transactions.
+  const GIT = "foct.git.state", GIT_FILE = "computer.json", CHAIN_LIST = "transactions.txt";
   // The IoT Lab keeps the circuit of each program apart from its tab ({ fileName: { board, parts } }): the circuits of
   // the exam's files go with them, as "IoT Lab/circuits.json".
   const IOT_CIRCUITS = "foct.iot.circuits", IOT_CIRCUITS_FILE = "circuits.json";
@@ -378,6 +382,11 @@
         out["foct.iot.tabs"].push({ path: `IoT Lab/${IOT_CIRCUITS_FILE}`, data: JSON.stringify(mine, null, 1) });
       }
     }
+    if ((ls.get(GIT)?.log || []).length) out[GIT] = [...(raw("foct.git.report") ? [{ path: "Git/report.txt", data: raw("foct.git.report") }] : []), { path: `Git/${GIT_FILE}`, data: raw(GIT) }];
+    if (out["foct.chain.tabs"] && raw("foct.chain.report")) {
+      out["foct.chain.tabs"] = out["foct.chain.tabs"].filter((f) => f.path !== `Blockchain/${CHAIN_LIST}`);
+      out["foct.chain.tabs"].push({ path: `Blockchain/${CHAIN_LIST}`, data: raw("foct.chain.report") });
+    }
     for (const [k, [dir, name]] of Object.entries(TEXT)) {
       const v = raw(k);
       if (v != null) out[k] = [{ path: `${dir}/${name}`, data: v }];
@@ -404,6 +413,12 @@
         if (!has("foct.iot.tabs")) {            // the circuits go back with the files (only into a lab with nothing)
           try { ls.set(IOT_CIRCUITS, { ...(ls.get(IOT_CIRCUITS) || {}), ...JSON.parse(f.data) }); } catch { /* not circuits */ }
         }
+      } else if (dir === "Git") {
+        if (name === "report.txt" && !has("foct.git.report")) { try { localStorage.setItem("foct.git.report", f.data); } catch { /* full */ } }
+        if (name === GIT_FILE && !has(GIT)) { try { ls.set(GIT, JSON.parse(f.data)); back.add("Git"); } catch { /* not the Git Lab's */ } }
+      } else if (key === "foct.chain.tabs" && name === CHAIN_LIST) {
+        // the chain itself starts anew; its list is for the teacher, until there is a new one
+        if (!has("foct.chain.report")) { try { localStorage.setItem("foct.chain.report", f.data); } catch { /* full */ } }
       } else if (id) {
         (code[id] = code[id] || []).push({ name, text: f.data, saved: f.data });
       } else if (key) {

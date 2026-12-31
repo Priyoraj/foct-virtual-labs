@@ -72,6 +72,8 @@
   .i-pkt { background: #1a63b0; } .i-os { background: #37474f; } .i-linux { background: #b3261e; } .i-sys { background: #6a1b9a; } .i-86 { background: #00695c; }
   .i-sql { background: #0e7490; } .i-spice { background: #7b1fa2; } .i-circuit { background: #2e7d32; }
   .i-iot { background: linear-gradient(135deg, #00878f, #b3264f); }
+  .i-oct { background: #c2511a; } .i-pl { background: #8d6e63; } .i-web { background: #d84315; } .i-git { background: #e64a19; } .i-ver { background: #455a64; }
+  .i-asm { background: #5d4037; } .i-chain { background: #4527a0; } .i-qu { background: linear-gradient(135deg, #311b92, #00838f); }
   .i-mongo { background: #3d7a2a; font-size: 1.05rem; } .i-lex { background: #ad1457; font-size: .9rem; } .i-cd { background: #1565c0; }
 
   .panel { margin-top: 34px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
@@ -117,7 +119,7 @@
 <section class="hero">
   <div class="wrap">
     <h1>Your computer lab, <em>in the browser</em>.</h1>
-    <p>Write and run <strong>C, C++, Java, Python, R, SQL and MongoDB</strong>, work in Jupyter notebooks and on a real Linux, build assemblers, scanners and parsers, simulate networks and circuits, program the 8086 and Arduino, ESP32 and Raspberry Pi boards, and edit office documents and diagrams. Nothing to install, no login, and <strong>your files stay on your own computer</strong>.</p>
+    <p>Write and run <strong>C, C++, Java, Python, R, Octave, Prolog, PHP and SQL</strong>, work in Jupyter notebooks, on a real Linux and with Git, build assemblers, scanners and parsers, simulate networks, circuits and Verilog designs, program the 8086, MIPS, Arduino, ESP32 and Raspberry Pi, try smart contracts and quantum circuits, and edit office documents and diagrams. Nothing to install, no login, and <strong>your files stay on your own computer</strong>.</p>
     <div class="hero-meta">
       <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Runs on this PC's browser</span>
       <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Save to your computer</span>
@@ -158,6 +160,30 @@
       <div class="card-top"><div class="ico i-r">R</div><div><h3><a class="stretch" href="/apps/code/?lang=r">R Programming</a></h3><div class="sub">R 4.6 &middot; data science</div></div></div>
       <p>Data frames, statistics, plots and machine learning, with 300 packages such as ggplot2, dplyr, caret and forecast. Reads Excel files.</p>
       <div class="foot"><span class="tech">webR in WebAssembly</span><span class="chip" data-need="wasm">Ready</span></div>
+    </div>
+    <div class="card">
+      <div class="card-top"><div class="ico i-oct"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 20 9 9l3.5 6L16 4l4 16"/><path d="M3 20h18"/></svg></div><div><h3><a class="stretch" href="/apps/code/?lang=octave">Octave</a></h3><div class="sub">MATLAB&rsquo;s language &middot; full or small version</div></div></div>
+      <p>Matrices, functions, plots in 2D and 3D, equations, signals, images, control, fuzzy logic, symbolic mathematics: 19 toolboxes load by themselves. Shows the variables, and stops at the line of an error.</p>
+      <div class="foot"><span class="tech">GNU Octave 10 in WebAssembly</span><span class="chip" data-need="wasm">Ready</span></div>
+    </div>
+    <div class="card">
+      <div class="card-top"><div class="ico i-pl"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M5 5l2 2M19 5l-2 2M12 11v3M7 15c1.5 3 8.5 3 10 0"/></svg></div><div><h3><a class="stretch" href="/apps/code/?lang=prolog">Prolog</a></h3><div class="sub">Artificial intelligence &middot; SWI-Prolog 10</div></div></div>
+      <p>Facts, rules and queries at the ?- prompt, lists, grammars, puzzles and constraints, with the search tree and a tracer.</p>
+      <div class="foot"><span class="tech">SWI-Prolog in WebAssembly</span><span class="chip" data-need="wasm">Ready</span></div>
+    </div>
+  </div>
+
+  <h2 class="sec">Web and Version Control <small>pages, servers with PHP and MySQL, and Git</small></h2>
+  <div class="grid">
+    <div class="card">
+      <div class="card-top"><div class="ico i-web"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 13l-2 2 2 2M15 13l2 2-2 2"/></svg></div><div><h3><a class="stretch" href="/apps/web/">Web Programming</a></h3><div class="sub">HTML &middot; CSS &middot; JavaScript &middot; PHP &middot; MySQL</div></div></div>
+      <p>Build a web site of several files and see it at once: forms, scripts, jQuery and Bootstrap, PHP with sessions and uploads, and a MySQL database with its own viewer, as on a XAMPP server.</p>
+      <div class="foot"><span class="tech">PHP 8.4 in WebAssembly</span><span class="chip" data-need="wasm">Ready</span></div>
+    </div>
+    <div class="card">
+      <div class="card-top"><div class="ico i-git"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="6" cy="6" r="2.3"/><circle cx="6" cy="18" r="2.3"/><circle cx="18" cy="9" r="2.3"/><path d="M6 8.3v7.4M8.2 17.5c6 0 9.800-2 9.800-6.2"/></svg></div><div><h3><a class="stretch" href="/apps/git/">Git Lab</a></h3><div class="sub">Version control &middot; branches &middot; merging</div></div></div>
+      <p>A terminal with real Git repositories and their history as a picture: commits, branches, conflicts, rebase, and a server for clone, push and pull. 14 guides and 6 exercises that check your work.</p>
+      <div class="foot"><span class="tech">just-git in the browser</span><span class="chip" data-need="none">Ready</span></div>
     </div>
   </div>
 
@@ -222,7 +248,7 @@
     </div>
   </div>
 
-  <h2 class="sec">Electronics, Microprocessors and IoT <small>simulate circuits, program the 8086 and IoT boards</small></h2>
+  <h2 class="sec">Electronics, Digital Design, Processors and IoT <small>simulate circuits, program the 8086, MIPS and IoT boards</small></h2>
   <div class="grid">
     <div class="card">
       <div class="card-top"><div class="ico i-spice"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 13c1.5-7 3.5-7 5 0s3.5 7 5 0 2.5-5 3-5"/></svg></div><div><h3><a class="stretch" href="/apps/spice/">SPICE Simulator</a></h3><div class="sub">ngspice 45 &middot; LTspice netlists</div></div></div>
@@ -235,14 +261,38 @@
       <div class="foot"><span class="tech">runs in the browser</span><span class="chip" data-need="none">Ready</span></div>
     </div>
     <div class="card">
+      <div class="card-top"><div class="ico i-ver"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 17h4V7h5v10h5V7h4"/></svg></div><div><h3><a class="stretch" href="/apps/code/?lang=verilog">Verilog</a></h3><div class="sub">Digital design &middot; test benches &middot; waveforms</div></div></div>
+      <p>Describe digital circuits, from gates to state machines and processors, simulate them with a test bench and look at the signals as waveforms.</p>
+      <div class="foot"><span class="tech">Icarus Verilog 12 in WebAssembly</span><span class="chip" data-need="wasm">Ready</span></div>
+    </div>
+    <div class="card">
       <div class="card-top"><div class="ico i-86"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M12 2v4M15 2v4M9 18v4M12 18v4M15 18v4M2 9h4M2 12h4M2 15h4M18 9h4M18 12h4M18 15h4"/><path d="M10 10h4v4h-4z"/></svg></div><div><h3><a class="stretch" href="/apps/i8086/">8086 Microprocessor Lab</a></h3><div class="sub">8086 &middot; MASM &middot; trainer kit &middot; interfacing</div></div></div>
       <p>Write 8086 programs and watch them run: registers, flags, memory and the stack light up as they change, and each instruction goes through the 8086&rsquo;s units. A trainer kit, interfacing boards (8255, 8253, 8259, 8279, 8251, LEDs, stepper motor, DAC, ADC, traffic lights, LCD) and real DOS with MASM and DEBUG.</p>
       <div class="foot"><span class="tech">8086 simulator &middot; FreeDOS (v86)</span><span class="chip" data-need="wasm">Ready</span></div>
     </div>
     <div class="card">
+      <div class="card-top"><div class="ico i-asm"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h3M8 12h8M8 15h5M14.5 9H16"/></svg></div><div><h3><a class="stretch" href="/apps/asm/">MIPS and RISC-V</a></h3><div class="sub">Computer organisation &middot; as in MARS and RARS</div></div></div>
+      <p>Assembly programs step by step, also backwards, with registers and memory, the datapath of each instruction, and the pipeline with its hazards and forwarding.</p>
+      <div class="foot"><span class="tech">MARS and RARS in the browser</span><span class="chip" data-need="none">Ready</span></div>
+    </div>
+    <div class="card">
       <div class="card-top"><div class="ico i-iot"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="13" width="18" height="8" rx="1.5"/><path d="M7 17h.01M11 17h6"/><path d="M8.5 9.6a5 5 0 0 1 7 0M5.6 6.6a9 9 0 0 1 12.8 0"/><path d="M12 12.4v.01"/></svg></div><div><h3><a class="stretch" href="/apps/iot/">IoT Lab</a></h3><div class="sub">Arduino Uno &middot; ESP32 &middot; Raspberry Pi &middot; Pico</div></div></div>
       <p>Program emulated boards wired to LEDs, buttons, sensors, displays, motors, RFID and IR: Arduino sketches, Python with gpiozero and MicroPython. Send readings to the lab&rsquo;s cloud over Wi-Fi, HTTP and MQTT, with 85 experiments and 47 practicals that check your work.</p>
       <div class="foot"><span class="tech">avr8js &middot; rp2040js &middot; Pyodide &middot; Clang</span><span class="chip" data-need="iot">Ready</span></div>
+    </div>
+  </div>
+
+  <h2 class="sec">Blockchain and Quantum Computing <small>smart contracts, and circuits of qubits</small></h2>
+  <div class="grid">
+    <div class="card">
+      <div class="card-top"><div class="ico i-chain"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="2.5" y="8" width="8" height="8" rx="2"/><rect x="13.5" y="8" width="8" height="8" rx="2"/><path d="M8 12h8"/></svg></div><div><h3><a class="stretch" href="/apps/chain/">Blockchain Lab</a></h3><div class="sub">Solidity &middot; Ethereum &middot; tokens</div></div></div>
+      <p>Write smart contracts, deploy and call them on a chain of your own, and see it as a picture: linked blocks, who calls whom and where the Ether goes, mining, forks. With a debugger and OpenZeppelin&rsquo;s contracts.</p>
+      <div class="foot"><span class="tech">Solidity 0.8 in WebAssembly</span><span class="chip" data-need="wasm">Ready</span></div>
+    </div>
+    <div class="card">
+      <div class="card-top"><div class="ico i-qu"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><path d="M12 12l4-6"/><circle cx="16" cy="6" r="1.2" fill="#fff"/></svg></div><div><h3><a class="stretch" href="/apps/quantum/">Quantum Circuits</a></h3><div class="sub">OpenQASM &middot; Bloch spheres &middot; Qiskit export</div></div></div>
+      <p>Draw circuits or write them, run them, and follow the state step by step: Bell states, teleportation, Deutsch, Grover, Fourier transform. Up to 20 qubits.</p>
+      <div class="foot"><span class="tech">simulated in the browser</span><span class="chip" data-need="none">Ready</span></div>
     </div>
   </div>
 

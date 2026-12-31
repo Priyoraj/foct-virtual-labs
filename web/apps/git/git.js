@@ -1,6 +1,6 @@
 // The Git lab: a terminal with real repositories (shell.js), the history as a picture (graph.js), files, commits and the
 // inside of .git. Everything stays in this browser.
-import { toast, modal, downloadBlob, makeZip, pickFiles, tryExample } from "/assets/js/foct.js";
+import { toast, modal, downloadBlob, makeZip, pickFiles, tryExample, examOn } from "/assets/js/foct.js";
 import { $, store, el, loadMonaco, makeEditor, panes, splitter, examplesMenu, setChip, status } from "/assets/js/lab.js";
 import { Shell, HOME, SERVER, api, refsOf, object, pretty, quote } from "./shell.js";
 import { Terminal, paint } from "./terminal.js";
@@ -82,12 +82,14 @@ async function statusLine() {
   status(`${shell.short(here.top)}  ·  ${here.detached ? `detached at ${here.branch}` : far ? `${far[1]}, ${far[3] ? `${far[3].replace("gone", "without")} ${far[3].includes("ahead") && !far[3].includes("behind") ? "of" : ""} ${far[2]}`.replace(/  +/g, " ") : `same as ${far[2]}`}` : first.replace(/^No commits yet on /, "no commits yet on ")}${here.state ? `  ·  ${here.state.toLowerCase()}` : ""}`);
 }
 
-let saving = 0;
+let saving = 0, unsaved = false;
 function save(now = false) {
   clearTimeout(saving);
+  unsaved = true;
   const go = async () => {
+    if (examOn()) try { localStorage.setItem("foct.git.report", await reportText()); } catch { /* full: the state goes first */ }
     const state = { computer: await shell.save(), log: log.slice(-250), commands: term.history.slice(-200), guide: guide && { title: guide.title, text: guide.text, dir: guide.dir, done: [...guide.done] }, open: [...files.keys()], current, chosen };
-    try { localStorage.setItem(STATE, JSON.stringify(state)); full = false; } catch { if (!full) toast("This folder is too big to be kept in the browser. Download it from the menu (.zip) before you leave.", "warn", 9000); full = true; }
+    try { localStorage.setItem(STATE, JSON.stringify(state)); full = unsaved = false; } catch { if (!full) toast("This folder is too big to be kept in the browser. Download it from the menu (.zip) before you leave.", "warn", 9000); full = true; }
   };
   if (now) return go();
   saving = setTimeout(go, 150);
@@ -384,7 +386,7 @@ async function boot() {
   term = new Terminal($("terminal"), { prompt: promptParts, run, complete, stop: () => stop?.() });
   if (saved) {
     log = saved.log || []; term.history = saved.commands || []; term.at = term.history.length; chosen = saved.chosen || "";
-    if (saved.guide) { guide = parseGuide(saved.guide.title, saved.guide.text); guide.dir = saved.guide.dir; guide.done = new Set(saved.guide.done); }
+    if (saved.guide && !examOn()) { guide = parseGuide(saved.guide.title, saved.guide.text); guide.dir = saved.guide.dir; guide.done = new Set(saved.guide.done); }
     for (const [line, text] of log.slice(-60)) { term.print([el("span", { class: "t-prompt" }, "$ "), el("span", { class: "t-in" }, line)]).classList.add("t-old"); if (text.trim()) { term.output(line, text); term.out.lastChild.classList.add("t-old"); } }
     for (const p of saved.open || []) if (await shell.exists(p)) await edit(p, false);
     if (saved.current && files.has(saved.current)) current = saved.current;
@@ -400,7 +402,7 @@ async function boot() {
   await refresh();
   term.show(); term.focus();
   setChip("ok", "Git ready");
-  addEventListener("pagehide", () => { flush(); save(true); });
+  addEventListener("pagehide", () => { if (unsaved || [...files.values()].some((f) => f.dirty)) flush().then(() => save(true)); });
   const tried = tryExample("git");
   if (tried) loadExample(tried);
 }

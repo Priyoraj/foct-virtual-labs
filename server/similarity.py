@@ -26,6 +26,7 @@ The exam control page has the same tool: Merge and check similarity (/__exam/mer
 Only the Python standard library is used.
 """
 import argparse
+import bisect
 import csv
 import hashlib
 import io
@@ -71,21 +72,27 @@ BUCKETS = {   # id: (name in the report, lexer, minimum match length in tokens)
     "c": ("C", "c", 10), "cpp": ("C++", "cpp", 10), "java": ("Java", "java", 10), "python": ("Python", "python", 8),
     "r": ("R", "r", 8),
     "notebook": ("Jupyter notebooks", "python", 8), "rnotebook": ("Jupyter notebooks in R", "r", 8), "lex": ("Lex & Yacc", "c", 10), "sql": ("SQL", "sql", 8),
-    "js": ("MongoDB", "js", 10), "spice": ("SPICE", "spice", 6), "text": ("Documents", "text", 8)}
+    "js": ("MongoDB", "js", 10), "spice": ("SPICE", "spice", 6), "text": ("Documents", "text", 8),
+    "octave": ("Octave", "octave", 8), "prolog": ("Prolog", "prolog", 10), "verilog": ("Verilog", "verilog", 10), "web": ("Web Programming", "web", 12),
+    "asm": ("MIPS and RISC-V", "asm", 16), "i8086": ("8086 Lab", "i8086", 14), "solidity": ("Blockchain", "solidity", 10), "quantum": ("Quantum Circuits", "qasm", 18)}
 DIR_BUCKET = {   # a lab's folder in the student's folder: (file types that count, bucket)
     "C": ({".c", ".h"}, "c"), "C++": ({".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h"}, "cpp"),
     "Java": ({".java"}, "java"), "Python": ({".py", ".pyw"}, "python"), "R": ({".r"}, "r"),
     "Lex & Yacc": ({".l", ".lex", ".y", ".yacc", ".c", ".h"}, "lex"), "SQL": ({".sql", ".txt"}, "sql"),
     "MongoDB": ({".js", ".mongodb", ".txt"}, "js"), "SPICE": ({".cir", ".sp", ".spice", ".net", ".ckt", ".txt"}, "spice"),
-    "Jupyter": ({".ipynb"}, "notebook")}
+    "Jupyter": ({".ipynb"}, "notebook"), "Octave": ({".m"}, "octave"), "Prolog": ({".pl", ".pro", ".prolog"}, "prolog"),
+    "Verilog": ({".v", ".sv", ".vh", ".svh"}, "verilog"), "Web": ({".html", ".htm", ".css", ".js", ".mjs", ".php"}, "web"), "Assembly": ({".asm", ".s"}, "asm"),
+    "8086 Lab": ({".asm"}, "i8086"), "Blockchain": ({".sol"}, "solidity"), "Quantum": ({".qasm"}, "quantum")}
 EXT_BUCKET = {".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", ".c++": "cpp", ".hpp": "cpp", ".hh": "cpp",
               ".hxx": "cpp", ".java": "java", ".py": "python", ".pyw": "python", ".ipynb": "notebook", ".r": "r", ".l": "lex",
               ".lex": "lex", ".y": "lex", ".yacc": "lex", ".sql": "sql", ".js": "js", ".cir": "spice", ".sp": "spice",
               ".spice": "spice", ".docx": "text", ".pptx": "text", ".xlsx": "text", ".txt": "text", ".md": "text",
-              ".csv": "text", ".sh": "text", ".bash": "text"}     # (the OS Lab's files are compared by their type)
+              ".csv": "text", ".sh": "text", ".bash": "text", ".m": "octave", ".pl": "prolog", ".v": "verilog", ".sv": "verilog",
+              ".html": "web", ".htm": "web", ".css": "web", ".php": "web", ".sol": "solidity", ".qasm": "quantum"}     # (the OS Lab's files are compared by their type)
 BASE_ALSO = {"python": ("notebook",), "notebook": ("python",), "r": ("rnotebook",), "rnotebook": ("r",), "c": ("cpp", "lex"), "cpp": ("c",)}
 TEXTLIKE = {".c", ".h", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".java", ".py", ".pyw", ".r", ".l", ".lex", ".y",
-            ".yacc", ".sql", ".js", ".cir", ".sp", ".spice", ".net", ".txt", ".md", ".csv"}
+            ".yacc", ".sql", ".js", ".cir", ".sp", ".spice", ".net", ".txt", ".md", ".csv", ".m", ".pl", ".pro", ".prolog", ".v", ".sv",
+            ".vh", ".svh", ".html", ".htm", ".css", ".mjs", ".php", ".asm", ".s", ".sol", ".qasm"}
 
 
 def bucket_for(rel):
@@ -98,7 +105,7 @@ def bucket_for(rel):
     if top in DIR_BUCKET:
         exts, bucket = DIR_BUCKET[top]
         return bucket if ext in exts else None
-    if top == "Network":
+    if top in ("Network", "Git"):   # (a Git report has the exercise's own commands and messages: alike for all)
         return None
     if top == "Linux Lab":        # the written answers; the machine's report and the terminals' text look alike for all
         return "text" if name == "answers.txt" else None
@@ -297,6 +304,46 @@ PLPGSQL""".split())
 SPICE_KEEP = set("""sin pulse pwl exp sffm dc ac dec oct lin tran op noise tf model param include lib end ends subckt
 options plot print probe temp step meas""".split())
 
+VERILOG_KEEP = set("""module endmodule input output inout wire reg logic integer real parameter localparam assign always initial begin
+end if else case casez casex endcase default for while repeat forever posedge negedge or and nand nor xor xnor not buf bufif0
+bufif1 function endfunction task endtask generate endgenerate genvar signed unsigned always_ff always_comb always_latch typedef
+enum struct packed $display $monitor $finish $stop $time $dumpfile $dumpvars $random $readmemh $readmemb $signed $clog2
+`timescale `define `include `ifdef `endif""".split())
+PROLOG_KEEP = set("""is mod rem div not fail true false member append length reverse nth0 nth1 last msort sort findall bagof setof
+forall assert asserta assertz retract retractall write writeln print nl read format tab halt atom number integer var nonvar
+functor arg copy_term atom_codes atom_chars atom_length number_codes between succ sum_list max_list min_list select permutation
+exclude include maplist foldl dynamic use_module library consult listing op call once ignore repeat label labeling in ins
+all_different""".split())
+OCTAVE_KEEP = set("""if elseif else end endif for endfor while endwhile do until switch case otherwise endswitch function endfunction
+return break continue try catch end_try_catch unwind_protect global persistent pkg load disp printf fprintf sprintf input num2str
+str2num str2double mat2str zeros ones eye rand randn randi linspace size length numel ndims reshape repmat transpose inv det rank
+trace eig svd lu qr chol norm sum prod cumsum mean median std var max min sort find any all abs sqrt exp log log10 log2 sin cos tan
+asin acos atan atan2 floor ceil round fix mod rem real imag conj angle pi Inf NaN eps i j e plot subplot figure hold on off grid
+title xlabel ylabel zlabel legend axis stem bar hist contour surf mesh meshgrid semilogx semilogy loglog polyfit polyval roots conv
+deconv fzero fminsearch ode45 quad integral trapz interp1 fft ifft fftshift filter freqz conv2 imread imshow syms solve diff int
+subs struct cell fieldnames isfield cellfun arrayfun strcat strsplit strrep upper lower isempty numel tic toc clc clear close
+all""".split())
+SOLIDITY_KEEP = C_KEEP | set("""pragma solidity contract interface library abstract is function modifier constructor event emit error
+revert require assert returns public private internal external view pure payable memory storage calldata indexed mapping address
+uint uint8 uint16 uint32 uint64 uint128 uint256 int256 int bytes bytes32 bytes4 string bool struct enum immutable constant override
+virtual using import new delete unchecked receive fallback try catch msg sender value block timestamp number tx origin this super
+balance transfer send call length push pop keccak256 abi encode encodePacked ecrecover selfdestruct wei gwei ether seconds minutes
+hours days weeks type max min""".split())
+QASM_KEEP = set("""OPENQASM include qreg creg qubit bit gate opaque measure reset barrier if else for in int uint float const angle ctrl
+negctrl inv pow pi tau euler x y z h s sdg t tdg sx sxdg id rx ry rz p u u1 u2 u3 cx cy cz ch cs csx crx cry crz cp cu1 cu3 cu ccx
+ccz swap cswap iswap ecr dcx rxx ryy rzz rzx mcx c3x c4x gphase sin cos sqrt arccos arcsin""".split())
+WEB_KEEP = JS_KEEP | set("""echo print_r var_dump foreach as array isset empty unset include require include_once require_once global
+mysqli mysqli_connect mysqli_query mysqli_fetch_assoc mysqli_fetch_array mysqli_num_rows mysqli_error mysqli_close
+mysqli_real_escape_string PDO prepare execute bind_param bindParam fetch fetchAll fetch_assoc query session_start session_destroy
+setcookie header htmlspecialchars trim strlen str_replace explode implode in_array array_push date time die exit public private
+protected static document window getElementById getElementsByClassName querySelector querySelectorAll addEventListener innerHTML
+textContent value style classList createElement appendChild removeChild preventDefault onclick onsubmit onload alert prompt confirm
+then json JSON stringify parse localStorage getItem setItem setTimeout setInterval Array Object String Number parseInt parseFloat
+isNaN test match replace split join indexOf includes toUpperCase toLowerCase charAt $_GET $_POST $_REQUEST $_SESSION $_SERVER
+$_COOKIE $_FILES $this""".split())
+ASM_REGISTER = re.compile(r"\$\w+|x\d{1,2}|f\d{1,2}|(?:zero|ra|sp|gp|tp|fp|pc|t[0-6]|s\d|s1[01]|a[0-7]|f[tsa]\d{1,2})")
+X86_REGISTER = re.compile(r"[abcd][xhl]|[sd]i|[sb]p|[cdes]s|e(?:[abcd]x|[sd]i|[sb]p)", re.I)
+
 C_TOKEN = re.compile(r"""
   (?P<ws>\s+)
 | (?P<lc>//[^\n]*)
@@ -480,6 +527,141 @@ def lex_spice(text):
     return toks, coms
 
 
+VERILOG_TOKEN = re.compile(r"""
+  (?P<ws>\s+)
+| (?P<lc>//[^\n]*)
+| (?P<bc>/\*.*?(?:\*/|\Z))
+| (?P<str>"(?:\\.|[^"\\\n])*"?)
+| (?P<num>\d*\s*'[sS]?[bodhBODH]\s*[0-9a-fA-FxXzZ?_]+|\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?)
+| (?P<id>[`$]?[A-Za-z_][\w$]*)
+| (?P<op><<<|>>>|===|!==|<=|>=|==|!=|&&|\|\||<<|>>|\*\*|~[&|^]|.)
+""", re.S | re.X)
+PROLOG_TOKEN = re.compile(r"""
+  (?P<ws>\s+)
+| (?P<lc>%[^\n]*)
+| (?P<bc>/\*.*?(?:\*/|\Z))
+| (?P<str>'(?:\\.|''|[^'\\])*'?|"(?:\\.|[^"\\])*"?)
+| (?P<num>0'.|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)
+| (?P<id>[^\W\d]\w*)
+| (?P<op>:-|-->|\?-|\\\+|=\.\.|\\==|==|=:=|=\\=|=<|>=|\\=|->|\#[=<>\\]+|.)
+""", re.S | re.X)
+OCTAVE_TOKEN = re.compile(r"""
+  (?P<bc>(?:^|(?<=\n))[ \t]*[%#]\{[ \t]*\n.*?(?:\n[ \t]*[%#]\}|\Z))
+| (?P<ws>\s+|\.\.\.[^\n]*\n)
+| (?P<lc>[%#][^\n]*)
+| (?P<str>"(?:\\.|""|[^"\\\n])*"?|(?<![\w\])}'.])'(?:''|[^'\n])*'?)
+| (?P<num>(?:0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[ij]?)
+| (?P<id>[A-Za-z_]\w*)
+| (?P<op>\.\*|\./|\.\^|\.\\|\.'|==|~=|!=|<=|>=|&&|\|\||\+\+|--|\+=|-=|.)
+""", re.S | re.X)
+
+
+def lex_with(token, keep, atoms=False):
+    """A lexer from a token pattern. atoms (Prolog): names in small letters are not variables."""
+    def lex(text):
+        toks, coms, line = [], [], 1
+        for m in token.finditer(text):
+            kind, s = m.lastgroup, m.group()
+            if kind == "id":
+                known = s in keep
+                toks.append((s if known else "A" if atoms and s[0].islower() else "V", s, "kw" if known else "id", line))
+            elif kind == "num":
+                toks.append(("N", s, "num", line))
+            elif kind == "str":
+                toks.append(("S", s, "str", line))
+            elif kind == "op":
+                toks.append((s, s, "op", line))
+            elif kind in ("lc", "bc"):
+                _comments(s, line, coms)
+            line += s.count("\n")
+        return toks, coms
+    return lex
+
+
+def lex_asm(comment, register):
+    """Assembly, line by line: labels are names, and all registers count as the same one (changing them is easy)."""
+    def lex(text):
+        toks, coms = [], []
+        for line, raw in enumerate(text.split("\n"), 1):
+            at, quote = len(raw), None
+            for i, ch in enumerate(raw):
+                if ch in "\"'" and quote in (None, ch):
+                    quote = None if quote else ch
+                elif ch == comment and not quote:
+                    at = i
+                    break
+            if at < len(raw):
+                _comments(raw[at + 1:], line, coms)
+            first, any_token = True, False
+            for m in re.finditer(r"\"(?:\\.|[^\"\\])*\"?|'(?:\\.|[^'\\])*'?|[.$%@?]?[A-Za-z_][\w.$@]*|\$\d+|-?(?:0[xX][0-9a-fA-F]+|\d[\da-fA-F]*[hHbB]?)|\S", raw[:at]):
+                p, low = m.group(), m.group().lower()
+                if p[0] in "\"'":
+                    toks.append(("S", p, "str", line))
+                elif register.fullmatch(p):
+                    toks.append(("R", p, "id", line))
+                elif re.match(r"-?\d", p):
+                    toks.append(("N", p, "num", line))
+                elif re.match(r"[.$%@?A-Za-z_]", p):
+                    label = raw[m.end():at].lstrip().startswith(":")
+                    if low.startswith(".") or (first and not label):
+                        toks.append((low, p, "kw", line))
+                    else:
+                        toks.append(("V", p, "id", line))
+                    first = first and label
+                else:
+                    toks.append((p, p, "op", line))
+                any_token = True
+            if any_token:
+                toks.append(("EOL", "", "op", line))
+        return toks, coms
+    return lex
+
+
+def lex_web(text, name=""):
+    """HTML with its scripts, styles and PHP; or a script, a style sheet or a PHP file of its own."""
+    ext = os.path.splitext(name)[1].lower()
+    toks, coms, starts = [], [], [0, *(m.end() for m in re.finditer("\n", text))]
+    line_of = lambda at: bisect.bisect_right(starts, at)
+
+    def code(part, at):
+        for sym, raw, kind, line in lex_c(part, WEB_KEEP)[0]:
+            toks.append(("V" if raw.startswith("$") and raw not in WEB_KEEP else sym, raw, "id" if raw.startswith("$") and raw not in WEB_KEEP else kind, line + line_of(at) - 1))
+        coms.extend((c, n + line_of(at) - 1) for c, n in lex_c(part, WEB_KEEP)[1])
+
+    def style(part, at):
+        for m in re.finditer(r"/\*.*?(?:\*/|\Z)|[\w-]+|\S", part, re.S):
+            s = m.group()
+            if s.startswith("/*"):
+                _comments(s, line_of(at + m.start()), coms)
+            else:
+                toks.append((s.lower(), s, "word" if s[0].isalnum() else "op", line_of(at + m.start())))
+    if ext in (".js", ".mjs"):
+        code(text, 0)
+        return toks, coms
+    if ext == ".css":
+        style(text, 0)
+        return toks, coms
+    for m in re.finditer(r"""(?P<com><!--.*?(?:-->|\Z))|<\?(?:php|=)?(?P<php>.*?)(?:\?>|\Z)|<script\b[^>]*>(?P<js>.*?)(?:</script>|\Z)|<style\b[^>]*>(?P<css>.*?)(?:</style>|\Z)
+                             |(?P<tag></?[A-Za-z!][\w-]*(?:[^<>"']|"[^"]*"|'[^']*')*>?)|(?P<text>[^<]+|<)""", text, re.S | re.I | re.X):
+        kind, at = next((k for k in ("com", "php", "js", "css", "tag", "text") if m.group(k) is not None), "text"), m.start()
+        part = m.group(kind)
+        at = m.start(kind) if m.start(kind) >= 0 else at
+        if kind == "com":
+            _comments(part, line_of(at), coms)
+        elif kind in ("php", "js"):
+            code(part, at)
+        elif kind == "css":
+            style(part, at)
+        elif kind == "tag":
+            for t in re.finditer(r"\"[^\"]*\"|'[^']*'|</?!?[A-Za-z][\w-]*|[A-Za-z][\w:-]*|/?>|=", part):
+                s = t.group()
+                toks.append(("S", s, "str", line_of(at + t.start())) if s[0] in "\"'" else (s.lower(), s, "kw", line_of(at + t.start())))
+        else:
+            for t in WORD.finditer(part):
+                toks.append((t.group().lower(), t.group(), "word", line_of(at + t.start())))
+    return toks, coms
+
+
 def lex_text(text):
     toks = []
     for line, raw in enumerate(text.split("\n"), 1):
@@ -489,7 +671,10 @@ def lex_text(text):
 
 
 LEXERS = {"c": lambda t: lex_c(t, C_KEEP), "cpp": lambda t: lex_c(t, CPP_KEEP), "java": lambda t: lex_c(t, JAVA_KEEP),
-          "js": lambda t: lex_c(t, JS_KEEP), "python": lex_python, "r": lex_r, "sql": lex_sql, "spice": lex_spice, "text": lex_text}
+          "js": lambda t: lex_c(t, JS_KEEP), "python": lex_python, "r": lex_r, "sql": lex_sql, "spice": lex_spice, "text": lex_text,
+          "verilog": lex_with(VERILOG_TOKEN, VERILOG_KEEP), "prolog": lex_with(PROLOG_TOKEN, PROLOG_KEEP, True), "octave": lex_with(OCTAVE_TOKEN, OCTAVE_KEEP),
+          "solidity": lambda t: lex_c(t, SOLIDITY_KEEP), "qasm": lambda t: lex_c(t, QASM_KEEP), "asm": lex_asm("#", ASM_REGISTER),
+          "i8086": lex_asm(";", X86_REGISTER), "web": lex_web}
 
 
 # ---------------------------------------------------------------------------------- one student's work in one lab
@@ -502,7 +687,7 @@ class Doc:
         self.syms, self.raw, self.kind, self.where, self.comments = [], [], [], [], {}
         lex = LEXERS[lexer]
         for fi, (_, text) in enumerate(files):
-            toks, coms = lex(text)
+            toks, coms = lex(text, files[fi][0]) if lexer == "web" else lex(text)
             room = TOKENS_MAX - len(self.syms)
             for sym, raw, kind, line in toks[:max(0, room)]:
                 self.syms.append(symbols.setdefault(sym, len(symbols)))
