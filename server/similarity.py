@@ -917,6 +917,7 @@ class Check:
         self.base_files = list(base)                      # [(file name, bytes)] the teacher gave the students
         self.base_names = [name for name, _ in self.base_files]
         self.common_windows = {}                          # comparison -> {stretch length: hashes many students have}
+        self.few_windows = {}                             # ... and those that at least two have, but not many
         self.docs = defaultdict(list)
         self.pairs, self.groups, self.identical, self.commons = [], [], [], []
         self.stats = {}
@@ -992,16 +993,17 @@ class Check:
         students = len(docs)
         most = max(COMMON_MIN, round(self.share * students))
         base_grams, base_comments = self._base(b)
-        common = {}
+        common, few = {}, {}
         for length in docs[0].scales:
             counts = Counter()
             for d in docs:
                 counts.update({g for g in d.windows[length] if g is not None})
             common[length] = {g for g, c in counts.items() if c > most}
+            few[length] = {g for g, c in counts.items() if 1 < c <= most}
         com_counts = Counter(c for d in docs for c in d.comments)
         self.stats[b] = {"students": students, "most": most, "mml": docs[0].mml,
                          "common_comments": {c for c, n in com_counts.items() if n > most} | set(base_comments)}
-        self.common_windows[b] = common
+        self.common_windows[b], self.few_windows[b] = common, few
         total = given = standard = 0
         for d in docs:
             k = d.mml
@@ -1047,23 +1049,40 @@ class Check:
 
     # ---------------------------------------------------------------- pairs
     def _candidates(self, b):
-        """Pairs of students who share at least one stretch that is not common: only those can count."""
-        docs = self.docs[b]
-        common = self.common_windows[b]
-        index = defaultdict(list)
+        """Pairs of students who can come into the report. A token counts only in a stretch that is not common and that
+        the other student has too (_counts), and where two students share such stretches is found quickly. So pairs
+        that cannot reach what the report shows (MIN_MATCH, LOW_SHOWN) are left out here, before the exact comparison
+        (gst), which takes far longer: of 500 students' documents nearly every pair has some words in common."""
+        docs, few = self.docs[b], self.few_windows[b]
+        index, places = defaultdict(list), []
         for n, d in enumerate(docs):
-            keys = set()
+            at = defaultdict(list)                       # stretch -> where the student has it
             for length, hashes in d.windows.items():
-                keys.update((length, g) for g in hashes if g is not None and g not in common[length])
-            for key in keys:
+                shared = few[length]
+                for i, g in enumerate(hashes):
+                    if g in shared:
+                        at[length, g].append(i)
+            places.append((at, set(at)))
+            for key in at:
                 index[key].append(n)
         pairs = set()
         for lst in index.values():
-            if len(lst) > 1:
-                for x in range(len(lst)):
-                    for y in range(x + 1, len(lst)):
-                        pairs.add((lst[x], lst[y]))
-        return sorted(pairs)
+            pairs.update(itertools.combinations(lst, 2))
+
+        def most_that_count(n, both):
+            seen, at = bytearray(len(docs[n].syms)), places[n][0]
+            for key in both:
+                for i in at[key]:
+                    seen[i:i + key[0]] = b"\x01" * key[0]
+            return seen.count(1)
+
+        def enough(x, y):
+            both, own_x, own_y = places[x][1] & places[y][1], docs[x].own, docs[y].own
+            if not own_x or not own_y:
+                return False
+            cx, cy = most_that_count(x, both), most_that_count(y, both)
+            return min(cx, cy) >= MIN_MATCH and max(cx / own_x, cy / own_y) >= LOW_SHOWN
+        return sorted(p for p in pairs if enough(*p))
 
     def _counts(self, a, i, n):
         """Which tokens of a match (n tokens of a, from i) count: inside a stretch that is not common."""
