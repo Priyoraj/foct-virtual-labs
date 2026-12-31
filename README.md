@@ -12,7 +12,7 @@ Students open one address on the lab network and get these labs, which the home 
 | **C++** | ✅ Full | Clang 22 + libc++ (C++11–C++23, STL, `bits/stdc++.h`), exceptions via WebAssembly exception handling (wasi-sdk 34 libraries); uncaught exceptions print the usual `terminate called after throwing …`. A precompiled-header cache makes repeat runs take about 1 s. No threads. |
 | **Java** | ✅ Full in secure mode, basic over HTTP | Over HTTPS: the real **OpenJDK 21** compiled to WebAssembly ([JavaBox](https://github.com/bmarti44/javabox)), exact Java behaviour, except that a browser allows only about 1,000 calls inside each other (recursion). Over plain HTTP: javac + TeaVM (7 MB, offline); console programs with `Scanner`, `printf`, exceptions, collections and threads work, but not files or thread pools. No Swing/AWT/JDBC either way. |
 | **Python (plain IDE)** | ✅ Full | Pyodide 314 (Python 3.14.2) with 356 packages: NumPy, pandas, Matplotlib (plots shown inline), SciPy, scikit-learn, statsmodels, SymPy, NetworkX, OpenCV, Pillow, NLTK, polars, duckdb … Extra pure-Python packages (seaborn, openpyxl, plotly, tabulate, XlsxWriter, prettytable, ipywidgets) are bundled and install on first import, and teachers can [add more while the labs run](#adding-python-packages-while-the-labs-run). Not possible in a browser: TensorFlow, PyTorch, tkinter/turtle. There is no pip: a `pip install` line, a missing module or `os.system` gets a plain hint under the error (which packages are already here and their `import` names). |
-| **Python (Jupyter)** | ✅ Full | JupyterLite 0.8 (JupyterLab + classic Notebook) with the same offline Pyodide; the lab's extra packages install by themselves when a cell imports them, `%pip install seaborn …` works offline, `!pip install` (as in Colab) works the same, and other packages come from PyPI when the PC is online. Other `!` shell commands and missing modules get a hint. |
+| **Jupyter: Python and R** | ✅ Full | JupyterLite 0.8 (JupyterLab + classic Notebook). R notebooks use the R lab's own R and its 300 packages: data frames appear as tables, Tab completes names, cells read and write the files beside the notebook, `readline()` asks (all of it over plain HTTP too), and notebooks from Colab or Anaconda open as they are. Python notebooks have the same offline Pyodide as the Python IDE; the lab's extra packages install by themselves when a cell imports them, `%pip install seaborn …` works offline, `!pip install` (as in Colab) works the same, and other packages come from PyPI when the PC is online. Other `!` shell commands and missing modules get a hint. |
 | **R** | ✅ Full | R 4.6 compiled to WebAssembly ([webR](https://docs.r-wasm.org/webr/latest/)) in the code IDE, with 300 packages on the lab server: the tidyverse, data.table, caret, randomForest, glmnet, arules, forecast, tm … They load by themselves when a program uses them. Plots of R and ggplot2 appear in the output, `readline()` and `scan()` ask there, an error names its line, `help(mean)` works, and programs read the CSV and Excel files a student opens. No windows (Shiny, plotly), no packages written in Java, and a function can call itself only about 500 times inside itself. |
 | **SQL** | ✅ Full (light) | *SQL Lab*: SQLite 3.54 ([sql.js](https://github.com/sql-js/sql.js), 0.75 MB) and real PostgreSQL 18 ([PGlite](https://pglite.dev), about 5 MB compressed) in the browser. Joins, views, transactions, triggers, PL/pgSQL functions and procedures; MySQL-style `SHOW TABLES`/`DESC`/`USE`; sample company (EMP/DEPT), university and library databases; scripts saved as `.sql`, whole databases as `.sqlite`/`.pgdata.tar.gz`. |
 | **MongoDB** | ✅ Light | *MongoDB Lab*: a mongosh-style shell over a MongoDB-compatible engine ([mingo](https://github.com/kofrasa/mingo); with the acorn parser about 0.1 MB compressed). CRUD, query/update operators, cursors and `it`, unique indexes and `explain()` (COLLSCAN vs IXSCAN), aggregation with `$lookup`, map-reduce, `$text` search, `$jsonSchema` validation, JSON/CSV import and export; sample college, shop and library databases. Data stays in the browser (IndexedDB) and can be saved to one file. No users, replication or sharding (there is no server). |
@@ -168,8 +168,8 @@ pages. Start the server with `--https`: it creates a **lab certificate authority
 `server/certs/` and serves `https://<server>:8443/`. Install the public CA certificate
 (`http://<server>:8080/foct-lab-ca.crt`) on each PC once, by hand, with
 `certutil -addstore -f Root foct-lab-ca.crt`, or by Group Policy. Bake it into the lab image if
-labs are re-imaged for exams. Secure mode adds the full Java 21 runtime, Jupyter file
-access and `input()`, and direct save-back to files.
+labs are re-imaged for exams. Secure mode adds the full Java 21 runtime, file access and `input()`
+in Python notebooks, and direct save-back to files.
 
 **Files saved over plain HTTP.** Current Chrome and Edge hold back every file a page saves from an
 address without HTTPS, as an "insecure download", until the student opens the browser's download
@@ -285,7 +285,7 @@ they appear in the lab's examples menu under **From your teacher**, on every PC.
 
 Examples can be added to C, C++, Java, the Python IDE, R, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab, the IoT Lab (each example with its board and its circuit), SQL, MongoDB, SPICE,
 the network simulator, the compiler design tools (grammars, operator grammars, regular expressions,
-intermediate code) and Jupyter (notebooks, in an **Examples** folder). The circuit simulator,
+intermediate code) and Jupyter (notebooks in Python or R, in an **Examples** folder). The circuit simulator,
 draw.io, the Packet Analyzer and Office keep only their own examples: an AI cannot reliably write
 their files.
 
@@ -427,7 +427,7 @@ The page shows a bar with their name and a **Submit files** button, and their wo
 server PC by itself:
 
 * **Lab work changed during the exam**: C, C++, Java, Python, R, Lex & Yacc, SQL, MongoDB, SPICE,
-  NetSim, the OS Lab, the System Software Lab, the 8086 Lab, the IoT Lab and Jupyter notebooks. It is sent at most once a minute, and at once when
+  NetSim, the OS Lab, the System Software Lab, the 8086 Lab, the IoT Lab and Jupyter notebooks (which save themselves every 15 seconds). It is sent at most once a minute, and at once when
   you collect. Drafts left on the PC from earlier classes are not taken.
 * **The System Software Lab**: the student starts the exam with files of the exam's own (their practice files are put
   aside, and come back when the exam ends), without hints, checks, worked solutions or tools. Each file arrives as
@@ -527,8 +527,8 @@ are on by default.
 **In every exam page.** These are reported to you:
 
 * No examples in any lab, always: neither the labs' own nor the ones you added. The server sends
-  the labs' example files empty and leaves out the teacher's examples, the circuit simulator's
-  ready-made circuits, draw.io's templates and the Packet Analyzer's sample captures (the option
+  the labs' example files empty and leaves out the teacher's examples, Jupyter's welcome notebooks, the circuit
+  simulator's ready-made circuits, draw.io's templates and the Packet Analyzer's sample captures (the option
   *Let the Packet Analyzer open its sample captures* keeps those for a Packet Analyzer exam); the
   pages hide their examples menus.
 * No opening files from the PC or a pen drive (Open buttons, Office's "Open a file", Jupyter
@@ -671,7 +671,7 @@ With several lab servers it first merges their zips.
   Standard code that many students have (more than 15% of them by default: textbook functions, the
   usual loops, the question's data) counts only where it is part of a longer stretch that the two
   students alone share. A whole copied program still counts; a standard loop on its own does not.
-* It covers C, C++, Java, Python, R, Jupyter notebooks (code cells), Lex & Yacc, SQL, MongoDB, SPICE,
+* It covers C, C++, Java, Python, R, Jupyter notebooks (code cells, in Python or R), Lex & Yacc, SQL, MongoDB, SPICE,
   and Word, Excel and PowerPoint files and text (word by word). The very same file in two students'
   folders is listed as an identical file.
 
@@ -757,7 +757,7 @@ tools/loadtest.py          simulates many PCs opening a lab, or taking an exam, 
 tools/make_demo.py         builds the online demo (the labs without exam mode) for GitHub Pages
 tools/demo/isolate.js      in the online demo: what full Java 21 needs and GitHub Pages does not send
 .github/workflows/demo.yml builds and publishes the online demo after every change to main
-tools/jupyterlite/         JupyterLite config and starter notebook
+tools/jupyterlite/         JupyterLite's settings, the welcome notebooks, and r-extension.js, which brings in the R kernel
 tools/drawio/              for draw.io: its settings (PreConfig.js), its templates, saving and exams (PostConfig.js), and
                            what removes its service worker from a PC (service-worker.js)
 tools/office/              for the office suite: its start page (start.html, .css, .js), blank files, English texts,
@@ -793,6 +793,7 @@ web/apps/code/runners/lexyacc.js   builds and runs lex and yacc for the Lex & Ya
 web/apps/code/runners/r-worker.js  starts R (webR) and joins it to the page: input, output, plots, packages (r-packages.js: which
                            there are); r-boot.R is its half in R: runs a program as Rscript does, names the line of an
                            error, gives each program a fresh session
+web/apps/code/runners/r-kernel.js  the notebook's R kernel: cells, tables, suggestions and files, over r-worker.js
 web/apps/*/examples.js     each lab's own examples, in a file of its own (sent empty during an exam)
 web/apps/circuit/          Falstad CircuitJS        (generated)
 web/apps/notebook/         JupyterLite build        (generated)
@@ -849,6 +850,8 @@ To move the lab to another server, copy the whole folder (after setup) — no in
 * `fixLoader()` there changes how R loads packages with compiled code: each finds its own functions first.
   In webR alone, two packages that use the same name inside, such as e1071 and kernlab, share one function,
   and R breaks down or counts wrong. After a new version of webR, run some programs with several packages.
+* The notebook's R kernel is FoCT's own, as webR's kernel is for older versions of JupyterLite. It is a file of the
+  lab (`r-kernel.js`), not of the notebook's build: setup only adds a small extension that loads it.
 
 ## Licences
 

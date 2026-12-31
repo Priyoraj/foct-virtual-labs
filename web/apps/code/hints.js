@@ -111,7 +111,7 @@ const R_FUNCTIONS = {
   car: "vif leveneTest", Hmisc: "rcorr", lmtest: "bptest dwtest", nortest: "ad.test lillie.test", survival: "Surv survfit coxph", lpSolve: "lp", jsonlite: "fromJSON toJSON",
 };
 
-async function rHints(files, output) {
+async function rHints(files, output, notebook) {
   const hints = [];
   const src = files.filter((f) => /\.r$/i.test(f.name)).map((f) => f.text).join("\n");
 
@@ -141,18 +141,24 @@ async function rHints(files, output) {
   const file = missing && (missing[1] || missing[2]), abroad = /["'](?:[A-Za-z]:[\\/]|~[\\/]|\\\\|\/(?:home|Users)\/)/.test(src);
   if ((file || /cannot change working directory|'\\U' used without hex digits|is an unrecognized escape/.test(output)) && abroad) {
     const name = file ? file.split(/[\\/]/).pop() : "marks.csv";
-    hints.push("Hint: a program in the browser cannot see the folders of this PC. Open the file with Open (Ctrl+O), so that it is a tab here, " +
+    hints.push("Hint: a program in the browser cannot see the folders of this PC. " + (notebook
+      ? "Put the file beside the notebook, with the upload button above the file list, " : "Open the file with Open (Ctrl+O), so that it is a tab here, ") +
                `and use its name only, as in   read.csv("${name}")   without setwd().`);
   } else if (file && !file.includes("/") && !files.some((f) => f.name === file)) {
-    hints.push(`Hint: there is no tab called ${file}. Open the file with Open (Ctrl+O), or make one with +. Capital letters count.`);
+    hints.push(notebook ? `Hint: there is no file ${file} beside the notebook. Add it with the upload button above the file list. Capital letters count.`
+      : `Hint: there is no tab called ${file}. Open the file with Open (Ctrl+O), or make one with +. Capital letters count.`);
+  }
+
+  if (/maximal number of DLLs reached/.test(output)) {
+    hints.push("Hint: R has no room for more packages now. Restart the kernel (Kernel > Restart Kernel) and load only those that you need.");
   }
   return hints;
 }
 
 /** The hints for one finished run: lang is the IDE's language, files the program, output what the run printed. */
-export async function hintsFor(lang, files, output) {
+export async function hintsFor(lang, files, output, notebook = false) {
   if (lang.runner === "python") return pythonHints(files, output);
-  if (lang.runner === "r") return rHints(files, output);
+  if (lang.runner === "r") return rHints(files, output, notebook);
   if (lang.runner === "java") {
     if (/Cannot run program "[^"]*"/.test(output) && /posix_spawn|error: 52|Function not implemented/.test(output)) {
       return ['Hint: Java programs here cannot start other programs (ProcessBuilder, Runtime.exec): the lab runs inside the browser. ' +

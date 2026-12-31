@@ -70,7 +70,7 @@ SHOW_MAX = 300 * 1024     # characters of one file shown in the report
 BUCKETS = {   # id: (name in the report, lexer, minimum match length in tokens)
     "c": ("C", "c", 10), "cpp": ("C++", "cpp", 10), "java": ("Java", "java", 10), "python": ("Python", "python", 8),
     "r": ("R", "r", 8),
-    "notebook": ("Jupyter notebooks", "python", 8), "lex": ("Lex & Yacc", "c", 10), "sql": ("SQL", "sql", 8),
+    "notebook": ("Jupyter notebooks", "python", 8), "rnotebook": ("Jupyter notebooks in R", "r", 8), "lex": ("Lex & Yacc", "c", 10), "sql": ("SQL", "sql", 8),
     "js": ("MongoDB", "js", 10), "spice": ("SPICE", "spice", 6), "text": ("Documents", "text", 8)}
 DIR_BUCKET = {   # a lab's folder in the student's folder: (file types that count, bucket)
     "C": ({".c", ".h"}, "c"), "C++": ({".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h"}, "cpp"),
@@ -83,7 +83,7 @@ EXT_BUCKET = {".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", 
               ".lex": "lex", ".y": "lex", ".yacc": "lex", ".sql": "sql", ".js": "js", ".cir": "spice", ".sp": "spice",
               ".spice": "spice", ".docx": "text", ".pptx": "text", ".xlsx": "text", ".txt": "text", ".md": "text",
               ".csv": "text", ".sh": "text", ".bash": "text"}     # (the OS Lab's files are compared by their type)
-BASE_ALSO = {"python": ("notebook",), "notebook": ("python",), "c": ("cpp", "lex"), "cpp": ("c",)}
+BASE_ALSO = {"python": ("notebook",), "notebook": ("python",), "r": ("rnotebook",), "rnotebook": ("r",), "c": ("cpp", "lex"), "cpp": ("c",)}
 TEXTLIKE = {".c", ".h", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".java", ".py", ".pyw", ".r", ".l", ".lex", ".y",
             ".yacc", ".sql", ".js", ".cir", ".sp", ".spice", ".net", ".txt", ".md", ".csv"}
 
@@ -186,6 +186,16 @@ def office_text(ext, data):
     except (zipfile.BadZipFile, ET.ParseError, KeyError, ValueError, OSError, RuntimeError):
         return ""
     return ""
+
+
+def notebook_bucket(data):
+    """The comparison that a Jupyter notebook belongs to: those in R have one of their own."""
+    try:
+        meta = json.loads(data.decode("utf-8", "replace"))["metadata"]
+        language = (meta.get("language_info") or {}).get("name") or (meta.get("kernelspec") or {}).get("language")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        language = None
+    return "rnotebook" if str(language).lower() == "r" else "notebook"
 
 
 def notebook_code(data):
@@ -939,10 +949,13 @@ class Check:
                 b = bucket_for(rel)
                 if not b or info.file_size > FILE_MAX:
                     continue
+                data = copy.source.zip.read(info)
+                if b == "notebook":
+                    b = notebook_bucket(data)
                 top, name = rel.split("/", 1)[0], rel.rsplit("/", 1)[-1]
                 if top == "Saved files" and name in lab_names[b]:
                     continue                                 # an earlier save of a file the lab sent anyway
-                text = file_text(rel, copy.source.zip.read(info))
+                text = file_text(rel, data)
                 if not text.strip():
                     continue
                 sig = (b, hashlib.sha256(norm_text(text)).digest())
@@ -961,6 +974,8 @@ class Check:
         grams, comments = set(), set()
         for name, data in self.base_files:
             bucket = EXT_BUCKET.get(os.path.splitext(name)[1].lower())
+            if bucket == "notebook":
+                bucket = notebook_bucket(data)
             if bucket != b and b not in BASE_ALSO.get(bucket, ()):
                 continue
             doc = Doc(None, b, [(name, file_text(name, data))], self.symbols, self.seps)

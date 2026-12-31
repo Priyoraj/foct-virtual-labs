@@ -68,6 +68,8 @@ CATEGORIES = [("Programming", ["c", "cpp", "java", "python", "jupyter", "r"]),
               ("Office and diagrams", ["office", "drawio"])]
 CODE_LABS = {"c", "cpp", "java", "python", "r", "lex"}
 NEEDS = [   # URL prefix -> the labs that use it (first match wins)
+    ("/apps/code/runners/r-", {"r", "jupyter"}), ("/apps/code/runners/stdin.js", CODE_LABS | {"jupyter"}),     # R in notebooks
+    ("/apps/code/hints.js", CODE_LABS | {"jupyter"}),
     ("/apps/code/", CODE_LABS), ("/apps/notebook/", {"jupyter"}), ("/apps/sql/", {"sql"}), ("/apps/mongo/", {"mongo"}),
     ("/apps/cdtools/", {"cdtools"}), ("/apps/spice/", {"spice"}), ("/apps/circuit/", {"circuit"}),
     ("/apps/netsim/", {"netsim"}), ("/apps/packets/", {"packets"}), ("/apps/oslab/", {"oslab"}),
@@ -79,7 +81,7 @@ NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     ("/runtimes/clang/", {"c", "cpp", "lex", "iot"}), ("/runtimes/lexyacc/", {"lex"}),
     ("/runtimes/teavm/", {"java"}), ("/runtimes/javabox/", {"java"}),
     ("/runtimes/pyodide/", {"python", "jupyter", "iot"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
-    ("/runtimes/webr/", {"r"}), ("/runtimes/rpackages/", {"r"}),
+    ("/runtimes/webr/", {"r", "jupyter"}), ("/runtimes/rpackages/", {"r", "jupyter"}),
     ("/runtimes/sql/", {"sql"}), ("/runtimes/mongo/", {"mongo"}), ("/runtimes/viz/", {"cdtools"}),
     ("/runtimes/spice/", {"spice"}), ("/runtimes/wiregasm/", {"packets"}),
 ]

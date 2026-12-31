@@ -1486,6 +1486,19 @@ def patch_launcher(dest):
         raise RuntimeError("JupyterLite changed: could not find where it asks for the list of kernels")
 
 
+def add_r_kernel(dest):
+    """R beside Python in the notebook: an extension that loads FoCT's own kernel, web/apps/code/runners/r-kernel.js."""
+    name = "foct-r-kernel"
+    folder = dest / "extensions" / name / "static"
+    folder.mkdir(parents=True)
+    shutil.copy2(ROOT / "tools" / "jupyterlite" / "r-extension.js", folder / "extension.js")
+    config = dest / "jupyter-lite.json"
+    lite = json.loads(config.read_text(encoding="utf-8"))
+    lite["jupyter-config-data"]["federated_extensions"].append(
+        {"name": name, "extension": "./extension", "load": "static/extension.js"})
+    config.write_text(json.dumps(lite, indent=2), encoding="utf-8")
+
+
 def setup_jupyterlite():
     dest = WEB / "apps" / "notebook"
     src = ROOT / "tools" / "jupyterlite"
@@ -1495,7 +1508,7 @@ def setup_jupyterlite():
             stamp.update(p.name.encode())
             stamp.update(p.read_bytes())
     stamp.update(KERNEL_HINTS.encode())              # the notebook hints are part of the build too
-    stamp.update(b"patch_launcher")
+    stamp.update(b"patch_launcher" + inspect.getsource(add_r_kernel).encode())
     version = f"{JUPYTERLITE_VERSION}-{stamp.hexdigest()[:10]}"
     if is_done(dest, version):
         return log("  already built")
@@ -1530,6 +1543,7 @@ def setup_jupyterlite():
                            "--output-dir", str(dest)], cwd=work, env=env)
     patch_kernel(dest)
     patch_launcher(dest)
+    add_r_kernel(dest)
     mark_done(dest, version)
 
 

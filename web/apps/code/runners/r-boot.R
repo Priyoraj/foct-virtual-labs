@@ -1,6 +1,7 @@
 # FoCT Virtual Labs: runs a program in R (webR) the way Rscript does: one expression after the other, and a value that is
 # not assigned is printed. New is that an error names its line. r-worker.js reads this file when R has started: its
-# value, at the end, is the function that runs a program. The functions called through js() are in r-worker.js.
+# value, at the end, is a list of functions: the one that runs a program, and those of the notebook's R kernel (r-kernel.js).
+# The functions called through js() are in r-worker.js.
 
 local({
   js <- function(code) webr::eval_js(code)
@@ -37,7 +38,8 @@ local({
 
   # At the top of a program there is no function; here there are those of this file
   own <- list(quote(eval(program[[i]], globalenv())), quote(withVisible(eval(program[[i]], globalenv()))),
-              quote(parse(main, keep.source = TRUE, encoding = "UTF-8")), quote(print_value(value$value)))
+              quote(parse(main, keep.source = TRUE, encoding = "UTF-8")), quote(show_value(value$value)),
+              quote(parse(text = code, keep.source = TRUE, srcfile = srcfilecopy(name, code))))
   call_of <- function(condition) {
     call <- conditionCall(condition)
     for (o in own) if (identical(call, o)) return(NULL)
@@ -103,13 +105,16 @@ local({
     js("foctShow()")
     base::Sys.sleep(time)
   }
-  lab$View <- function(x, title) print(x)
+  lab$View <- function(x, title) invisible(state$show(x))
   lab$windows <- lab$x11 <- lab$X11 <- lab$quartz <- function(...) grDevices::dev.new()
   lab$file.choose <- function(...) {
     stop("a program in the browser cannot open a file window: open the file as a tab here, and use its name", call. = FALSE)
   }
   options(
-    device = function(...) webr::canvas(width = 504, height = 378, bg = "white", capture = TRUE),
+    device = function(...) {                       # the size in inches; notebooks from elsewhere set these options
+      webr::canvas(width = 72 * getOption("repr.plot.width", 7), height = 72 * getOption("repr.plot.height", 5.25),
+                   bg = "white", capture = TRUE)
+    },
     webr.hook_system = function(command) stop("programs in the browser cannot start other programs", call. = FALSE),
     browser = function(url) message("This would open ", url, " in the browser."),
     pager = function(files, header, title, delete.file) {          # help(): its bold and underlined letters use backspaces
@@ -141,20 +146,20 @@ local({
 
   print_value <- function(x) if (isS4(x)) methods::show(x) else print(x)
 
-  function(main, files) {
-    fresh()
-    state$files <- files
+  # Runs the expressions that read() gets, one after the other
+  run <- function(read, show_value) {
+    state$show <- show_value
     state$warnings <- list()
     state$statement <- NULL
     status <- 0L
     tryCatch(
       withCallingHandlers({
-        program <- parse(main, keep.source = TRUE, encoding = "UTF-8")
+        program <- read()
         lines <- attr(program, "srcref")
         for (i in seq_along(program)) {
           state$statement <- lines[[i]]
           value <- withVisible(eval(program[[i]], globalenv()))
-          if (value$visible) print_value(value$value)
+          if (value$visible) show_value(value$value)
           show_warnings()
           if (isTRUE(js("foctShow()"))) stop(structure(class = c("interrupt", "condition"), list(message = "", call = NULL)))
         }
@@ -181,4 +186,79 @@ local({
     webr::canvas_purge()
     status
   }
+
+  # ---- In a notebook
+  # A data frame is a table there. Of a long or a wide one, it has the beginning and the end
+  show_table <- function(x) {
+    some <- function(n, most) if (n > most) c(seq_len(most / 2), seq(n - most / 2 + 1, n)) else seq_len(n)
+    escape <- function(s) gsub("<", "&lt;", gsub("&", "&amp;", s, fixed = TRUE), fixed = TRUE)
+    rows <- some(nrow(x), 60L)
+    shown <- as.data.frame(x)[rows, , drop = FALSE]
+    cells <- as.matrix(format(shown, na.encode = FALSE))
+    size <- c(nrow(x), ncol(cells))
+    columns <- some(size[2L], 20L)
+    cells <- cells[, columns, drop = FALSE]
+    top <- c("<th></th>", paste0("<th>", escape(colnames(cells)), "</th>"))
+    cells <- cbind(paste0("<th>", escape(row.names(shown)), "</th>", recycle0 = TRUE),
+                   matrix(paste0("<td>", escape(trimws(cells)), "</td>", recycle0 = TRUE), length(rows)))
+    if (length(columns) < size[2L]) {
+      cells <- cbind(cells[, 1:11, drop = FALSE], "<td>\u22ef</td>", cells[, 12:21, drop = FALSE])
+      top <- append(top, "<th>\u22ef</th>", 11)
+    }
+    lines <- apply(cells, 1L, paste, collapse = "")
+    if (length(rows) < size[1L]) lines <- append(lines, strrep("<td>\u22ee</td>", ncol(cells)), 30)
+    whole <- length(rows) == size[1L] && length(columns) == size[2L]
+    html <- c("<table class=\"dataframe\">", "<thead><tr>", top, "</tr></thead>", "<tbody>",
+              paste0("<tr>", lines, "</tr>", recycle0 = TRUE), "</tbody>", "</table>",
+              if (!whole || !length(rows)) sprintf("<p>%d rows \u00d7 %d columns</p>", size[1L], size[2L]))
+    text <- utils::capture.output(print(if (whole) x else shown[, some(length(shown), 20L), drop = FALSE]))
+    writeLines(enc2utf8(html), "/tmp/foct-table.html", useBytes = TRUE)
+    writeLines(enc2utf8(text), "/tmp/foct-table.txt", useBytes = TRUE)
+    js("foctTable()")
+  }
+  show_in_notebook <- function(x) if (is.data.frame(x) && length(x)) show_table(x) else print_value(x)
+  quietly <- function(f) function(...) tryCatch(suppressWarnings(f(...)), error = function(e) character())
+
+  list(
+    program = function(main, files) {
+      fresh()
+      state$files <- files
+      run(function() parse(main, keep.source = TRUE, encoding = "UTF-8"), print_value)
+    },
+    # The next cell of a notebook. An error in a function names the cell that has it
+    cell = function(code, name) {
+      state$files <- c(state$files, name)
+      run(function() parse(text = code, keep.source = TRUE, srcfile = srcfilecopy(name, code)), show_in_notebook)
+    },
+    # What can stand at the cursor, which is after at letters -> where the word begins, and the words
+    complete = quietly(function(code, at) {
+      before <- strsplit(paste0(substr(code, 1L, at), " "), "\n", fixed = TRUE)[[1L]]
+      line <- sub(" $", "", before[length(before)])
+      utils <- asNamespace("utils")
+      utils$.assignLinebuffer(line)
+      utils$.assignEnd(nchar(line))
+      start <- utils$.guessTokenFromLine(update = FALSE)$start
+      utils$.guessTokenFromLine()
+      utils$.completeToken()
+      c(at - nchar(line) + start, utils$.retrieveCompletions())
+    }),
+    # What a name is: a function with its arguments, or the beginning of a value
+    describe = quietly(function(name) {
+      value <- eval(str2lang(name), globalenv())
+      if (!is.function(value)) return(utils::capture.output(utils::str(value)))
+      usage <- utils::capture.output(print(args(value)))
+      package <- if (is.primitive(value)) "base" else environmentName(topenv(environment(value)))
+      c(sub("^function ", name, usage[-length(usage)]), "",
+        if (package != "R_GlobalEnv") paste0("From the package ", package, ". Its help page:  ?", name))
+    }),
+    # Whether the console may run it, or waits for another line
+    finished = function(code) {
+      tryCatch({
+        parse(text = code)
+        "complete"
+      }, error = function(e) {
+        if (grepl("unexpected (end of input|INCOMPLETE_STRING)", conditionMessage(e))) "incomplete" else "invalid"
+      })
+    }
+  )
 })

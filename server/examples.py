@@ -396,6 +396,9 @@ ABOUT = {
         "Plots: matplotlib, with plt.show(). Avoid input().",
         "An example is a notebook: cells in order, starting with a markdown cell that has the title (# ...) and what the "
         "notebook shows; each code cell has a markdown cell before it that explains it.",
+        "Notebooks are in Python, or in R 4.6 where the topics ask for R: then all of its code cells are in R, its language is "
+        "r, a value that is not assigned appears below the cell (a data frame as a table), and library() loads the "
+        "tidyverse, caret, rpart, randomForest, e1071, forecast, tm and others (leave install.packages() out).",
     ],
 }
 CD_ABOUT = {
@@ -459,8 +462,9 @@ FORM = {
     "spice": ([], [("netlist", "<the netlist, from the title line to .end>")]),
     "netsim": ([("try", "<what to do once it is open, such as: On PC1, open the terminal and type ping 192.168.2.10>")],
                [("network", "<the JSON of the network>")]),
-    "jupyter": ([("file", "<a short file name ending in .ipynb, such as linear-regression.ipynb>")],
-                [("markdown", "# <title>\n<what the notebook shows>"), ("code", "<Python code of the first code cell>"),
+    "jupyter": ([("file", "<a short file name ending in .ipynb, such as linear-regression.ipynb>"),
+                 ("language", "<python or r>")],
+                [("markdown", "# <title>\n<what the notebook shows>"), ("code", "<the first code cell>"),
                  ("markdown", "<what the next cell does>"), ("code", "<the next code cell>")]),
 }
 CD_FORM = {
@@ -593,7 +597,8 @@ END_RE = re.compile(r"^\s*[*#>]*\s*={2,}\s*end\b[^\n]*$", re.I)
 SECTION_RE = re.compile(r"^\s*-{3,}\s*([A-Za-z][^\n]*?)\s*-{3,}\s*$")
 META_RE = re.compile(r"^\s*[-*]?\s*[*_`]*\s*([A-Za-z][A-Za-z _-]{0,24}?)\s*[*_`]*\s*:\s*(.*?)\s*$")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})[^`]*$")
-META_KEYS = {"title", "about", "file", "database", "engine", "tool", "plus", "try", "description", "name", "db", "board"}
+META_KEYS = {"title", "about", "file", "database", "engine", "tool", "plus", "try", "description", "name", "db", "board",
+             "language"}
 
 
 def _section(line, lab):
@@ -965,7 +970,7 @@ def make_data(lab, meta, sections, warnings, tool=None):
                  for n, a, t in sections if n in ("markdown", "code") and t.strip()]
         name = _slug(meta.get("file") or meta.get("name") or meta.get("title") or "notebook", 50)
         name = re.sub(r"-?ipynb$", "", name) or "notebook"
-        return {"name": name + ".ipynb", "cells": cells}
+        return {"name": name + ".ipynb", "cells": cells, "language": _nb_language(meta.get("language"))}
     raise Problem("Choose a lab.")
 
 
@@ -1237,7 +1242,7 @@ def clean_data(lab, data):
         if not any(c["type"] == "code" for c in cells):
             raise Problem("It has no code cell.")
         name = _slug(re.sub(r"\.ipynb$", "", str(data.get("name") or "notebook")), 50) + ".ipynb"
-        return {"name": name, "cells": cells}
+        return {"name": name, "cells": cells, "language": _nb_language(data.get("language"))}
     raise Problem("Choose a lab.")
 
 
@@ -1254,7 +1259,7 @@ def lab_checks(lab, data, warnings):
     if lab == "jupyter":
         for c in data["cells"]:
             if c["type"] == "code":
-                _code_uses("jupyter", c["source"], warnings)
+                _code_uses("r" if data.get("language") == "r" else "jupyter", c["source"], warnings)
     if lab == "oslab" and data["name"].endswith((".c", ".cpp")) and not re.search(r"\bmain\s*\(", data["text"]):
         warnings.append("It has no main() function.")
     if lab == "i8086":
@@ -1312,6 +1317,10 @@ def read_reply(lab, reply, tool=None):
     return out, more
 
 
+def _nb_language(value):
+    return "r" if re.match(r"(?i)\s*r\b", str(value or "")) else "python"
+
+
 def notebook_json(entry):
     """A Jupyter example as an .ipynb file."""
     cells = []
@@ -1320,9 +1329,11 @@ def notebook_json(entry):
         if c["type"] == "code":
             cell.update(execution_count=None, outputs=[])
         cells.append(cell)
+    kernel = {"name": "python", "display_name": "Python (Pyodide)", "language": "python"}
+    if entry["data"].get("language") == "r":
+        kernel = {"name": "ir", "display_name": "R", "language": "R"}
     nb = {"nbformat": 4, "nbformat_minor": 5, "cells": cells,
-          "metadata": {"kernelspec": {"name": "python", "display_name": "Python (Pyodide)", "language": "python"},
-                       "language_info": {"name": "python"}}}
+          "metadata": {"kernelspec": kernel, "language_info": {"name": kernel["language"]}}}
     return json.dumps(nb, indent=1, ensure_ascii=False).encode("utf-8")
 
 

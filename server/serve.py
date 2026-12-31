@@ -148,7 +148,8 @@ ARRIVE_MAX = 64 * 1024 * 1024   # a page's work carried to another lab server (c
 PEER_PATHS = {"/__packages/peer.json", "/__packages/ping", "/__examples/peer.json", "/__examples/ping"}
 NB_ROOT = "/apps/notebook/api/contents/all.json"
 NB_DIR = f"/apps/notebook/api/contents/{examples.NOTEBOOK_DIR}/all.json"
-NB_FILES = f"/apps/notebook/files/{examples.NOTEBOOK_DIR}/"
+NB_OWN = "/apps/notebook/files/"             # the lab's own notebooks: Welcome.ipynb ...
+NB_FILES = f"{NB_OWN}{examples.NOTEBOOK_DIR}/"
 # cluster.js first: exam.js sends its requests through it (several lab servers, cluster.py)
 EXAM_TAG = b'<script src="/assets/js/cluster.js"></script><script src="/assets/js/exam.js"></script>'
 EXAM_TAG_VERSION = "x2"   # change with EXAM_TAG so browsers replace pages they cached with the old tag
@@ -341,7 +342,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.examples_get(path, url.query, head)
         if path == "/__cloud" or path.startswith("/__cloud/"):
             return self.cloud_request(path, url.query, head)
-        if path in (NB_ROOT, NB_DIR) or path.startswith(NB_FILES):
+        if path in (NB_ROOT, NB_DIR) or path.startswith(NB_OWN):
             if self.send_notebook_examples(path, url.query, head):
                 return
         if path == "/__cluster" or path.startswith("/__cluster/"):
@@ -1502,13 +1503,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply_json({"ok": True})
 
     def send_notebook_examples(self, path, query, head):
-        """Jupyter's Examples folder: the teacher's notebooks, listed beside the lab's own files. False when the
-        request is for the lab's own file after all (no notebooks, or a student's PC during an exam)."""
+        """Jupyter's Examples folder: the teacher's notebooks, listed beside the lab's own (Welcome.ipynb ...). During an
+        exam, a student's PC gets neither. False when the request is for the lab's own listing or notebook, as it is."""
+        exam = self.no_examples_here()
         students = not self.is_loopback()
-        mine = [] if self.no_examples_here() else EXAMPLES.notebooks(students)
-        if not mine:
-            if path == NB_ROOT:
-                return False
+        mine = [] if exam else EXAMPLES.notebooks(students)
+        teachers = path == NB_DIR or path.startswith(NB_FILES)
+        if not exam and not teachers and (path != NB_ROOT or not mine):
+            return False
+        if path != NB_ROOT and not mine:
             self.send_simple(404, "Not found", head=head)
             return True
         if not self.is_loopback():
@@ -1520,10 +1523,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == NB_ROOT:
             try:
                 listing = json.loads((self.web_root / "apps/notebook/api/contents/all.json").read_text(encoding="utf-8"))
-                listing["content"] = [c for c in listing.get("content") or [] if c.get("name") != examples.NOTEBOOK_DIR]
+                listing["content"] = [c for c in listing.get("content") or [] if c.get("name") != examples.NOTEBOOK_DIR
+                                      and not (exam and c.get("type") == "notebook")]
             except (OSError, ValueError, AttributeError):
                 return False
-            listing["content"].append(EXAMPLES.folder_entry(students))
+            if mine:
+                listing["content"].append(EXAMPLES.folder_entry(students))
             body = json.dumps(listing)
         elif path == NB_DIR:
             body = json.dumps(EXAMPLES.notebook_listing(students))

@@ -1,4 +1,5 @@
-// R (webR) in a Web Worker: readline(), plots, packages and files. A program runs in r-boot.R; this is what is around it.
+// R (webR) in a Web Worker, for the R lab and the notebook (r-kernel.js): readline(), plots, packages and files. A program
+// runs in r-boot.R; this is what is around it.
 //
 // webR's own worker script starts R. It is made to talk to webR's own page script: here, what it sends comes to fromWebR().
 // A program runs in one call of R, so that it can wait for the keyboard in the middle of it: in secure mode on a
@@ -16,8 +17,10 @@ const STACK = { jspi: 800_000, other: 400_000 };
 const toPage = self.postMessage.bind(self);
 let out = null, stdin = null, mode = "batch";
 let interrupt = null, told = false;         // secure mode: the page asks R to stop
-const stopping = () => !!interrupt && Atomics.load(interrupt, 0) !== 0;
-let program = null;                         // the function of r-boot.R that runs a program
+let stop = false;                           // the same, while R waits for the keyboard: then a message is enough
+const stopping = () => stop || (!!interrupt && Atomics.load(interrupt, 0) !== 0);
+let functions = null;                       // those of r-boot.R
+let prompt = null;                          // in a notebook: the question that readline() asks. The page puts it at the input box
 
 // ------------------------------------------------------------------ starting R
 let started;
@@ -56,8 +59,9 @@ async function init(cfg) {
     await start;
     hook();
     fixLoader();
-    program = self.Module.webr.evalR((await boot).replaceAll("\r", ""));
-    self.Module._R_PreserveObject(program.ptr);
+    functions = self.Module.webr.evalR((await boot).replaceAll("\r", ""));
+    self.Module._R_PreserveObject(functions.ptr);
+    clean(WORK);                            // R leaves a file there when it starts
     toPage({ type: "ready", version: self.Module.webr.evalR("as.character(getRversion())").toString() });
   } catch (e) {
     toPage({ type: "fatal", message: "R could not start: " + (e && e.message || e) });
@@ -74,7 +78,10 @@ function hook() {
   }, "viii");
   for (const not of [M._R_Outputfile, M._R_Consolefile, M._ptr_R_WriteConsole]) M.setValue(not, 0, "*");
   M.setValue(M._ptr_R_WriteConsoleEx, write, "*");
-  M.webr.setPrompt = (text) => { if (!rest || rest.fresh) out?.push("stdout", text); };
+  M.webr.setPrompt = (text) => {
+    if (prompt !== null) prompt = text;
+    else if (!rest || rest.fresh) out?.push("stdout", text);
+  };
   M.webr.readConsole = readConsole;
   M.webr.handleEvents = () => {                                     // R comes here often while it calculates
     out?.tick();
@@ -224,6 +231,12 @@ self.foctShow = () => {                     // -> whether the program is to stop
   return stopping();
 };
 
+self.foctTable = () => {                    // in a notebook: a data frame, which r-boot.R has written as a table
+  const read = (type) => self.Module.FS.readFile(`/tmp/foct-table.${type}`, { encoding: "utf8" }).trimEnd();
+  out.flush();
+  toPage({ type: "display", data: { "text/html": read("html"), "text/plain": read("txt") } });
+};
+
 // ------------------------------------------------------------------ packages
 // Each is one file on the server, which webR shows as a folder in R's library. The list says what each needs.
 let list = null;
@@ -265,8 +278,8 @@ async function fetchPackages(code) {
   const want = missing(names);
   if (!want.length) return;
   const named = want.filter((n) => names.includes(n)), more = want.length - named.length;
-  out.push("info", `Loading ${named.join(", ")}${more ? `, and ${more} that ${named.length > 1 ? "they need" : "it needs"}` : ""}\n`);
-  out.flush();
+  const text = `Loading ${named.join(", ")}${more ? `, and ${more} that ${named.length > 1 ? "they need" : "it needs"}` : ""}\n`;
+  if (prompt === null) { out.push("info", text); out.flush(); } else toPage({ type: "loading", text });
   const queue = [...want];
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let name; (name = queue.shift());) {
@@ -276,6 +289,7 @@ async function fetchPackages(code) {
       } catch (e) { console.warn(e); }
     }
   }));
+  if (prompt !== null) toPage({ type: "loaded" });
 }
 
 /** While it runs: a package that R looks for (r-boot.R). -> whether it is there */
@@ -317,28 +331,38 @@ function clean(folder) {
   }
 }
 
-// ------------------------------------------------------------------ one program
+// ------------------------------------------------------------------ one program, or one cell of a notebook
+const beside = new Set();                   // the files beside the notebook
+
 async function run(m) {
+  const cell = m.type === "cell";           // it goes on where the cells before it ended
   const M = self.Module, { FS } = M, t0 = performance.now(), begun = Date.now() - 1;
   out = new OutputBatcher(toPage);
-  stdin = new StdinSource(m.stdin, toPage);
+  prompt = cell ? "" : null;
+  stdin = new StdinSource(m.stdin, cell ? (question) => { toPage({ ...question, prompt }); prompt = ""; } : toPage);
   stdin.beforeWait = () => out.flush();
   mode = m.stdin.mode;
   rest = bytes = page = null;
   at = plots = 0;
-  given = told = false;
+  given = told = stop = false;
   pages.clear();
   let status = 1, broken = false;
   const inputs = new Map(m.files.map((f) => [f.name, f]));
   try {
-    clean(WORK);
-    for (const f of m.files) FS.writeFile(`${WORK}/${f.name}`, f.data || f.text);
+    if (!cell) clean(WORK);
+    for (const f of m.files) {
+      const path = `${WORK}/${f.name}`;
+      FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+      FS.writeFile(path, f.data || f.text);
+      if (cell) beside.add(f.name);
+    }
     coming = 0;
-    await fetchPackages(m.files.filter((f) => /\.r$/i.test(f.name)).map((f) => f.text).join("\n"));
+    await fetchPackages(cell ? m.code : m.files.filter((f) => /\.r$/i.test(f.name)).map((f) => f.text).join("\n"));
     // R can have 100 libraries at once, and does not unload them. So before it is full, the program gets a new R
-    if (!fresh && Object.keys(self.LDSO.loadedLibsByName).length + coming > 90) return toPage({ type: "full" });
+    if (!cell && !fresh && Object.keys(self.LDSO.loadedLibsByName).length + coming > 90) return toPage({ type: "full" });
     fresh = false;
-    const call = new self.RCall([program, m.main, m.files.map((f) => f.name)]);
+    const call = new self.RCall(cell ? [functions.get("cell"), m.code, m.name]
+      : [functions.get("program"), m.main, m.files.map((f) => f.name)]);
     M._R_PreserveObject(call.ptr);
     const failed = M._malloc(4), top = M.getValue(M._R_GlobalEnv, "*");
     M.setValue(M._R_CStackLimit, STACK[mode] || STACK.other, "i32");
@@ -357,20 +381,35 @@ async function run(m) {
     if (on) on.value = 0;
   }
   out.flush();
-  const files = [];
+  const files = [], gone = [];              // what the program has made or changed, and deleted
   for (const [path, time] of walk(WORK)) {
     if (time < begun) continue;
     const name = path.slice(WORK.length + 1), data = FS.readFile(path);
     if (inputs.has(name) && isSame(inputs.get(name), data)) continue;
     files.push({ name, data });
+    if (cell) beside.add(name);
   }
-  toPage({ type: "exit", code: status, ms: Math.round(performance.now() - t0), files, broken, stopped: stopping() });
+  for (const name of beside) if (!FS.analyzePath(`${WORK}/${name}`).exists && beside.delete(name)) gone.push(name);
+  toPage({ type: "exit", code: status, ms: Math.round(performance.now() - t0), files, gone, broken, stopped: stopping() });
+}
+
+/** The notebook asks, between cells: complete(), describe() or finished() of r-boot.R */
+function ask({ name, args }) {
+  const M = self.Module, failed = M._malloc(4);
+  const call = new self.RCall([functions.get(name), ...args]);
+  M._R_PreserveObject(call.ptr);
+  const value = M._R_tryEval(call.ptr, M.getValue(M._R_GlobalEnv, "*"), failed);
+  toPage({ type: "answer", value: M.getValue(failed, "i32") ? [] : self.RObject.wrap(value).toArray() });
+  M._free(failed);
+  M._R_ReleaseObject(call.ptr);
 }
 
 self.onmessage = async (ev) => {
   const m = ev.data;
   if (m.type === "stdin") stdin?.deliver(m.data);
   else if (m.type === "init") await init(m);
-  else if (m.type === "run") await run(m);
+  else if (m.type === "run" || m.type === "cell") await run(m);
+  else if (m.type === "ask") ask(m);
+  else if (m.type === "stop") stop = true;
 };
 })();

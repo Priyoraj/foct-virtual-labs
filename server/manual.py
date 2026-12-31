@@ -1398,7 +1398,8 @@ def _data_for(lab, e, code, warnings):
     if lab == "jupyter":
         cells = [{"type": "markdown", "source": f"# {e['title']}\n\n{e.get('aim') or ''}".strip()}]
         cells += [{"type": "code", "source": c} for c in code]
-        return {"name": f"exp-{e['n']}", "cells": cells}
+        in_r = any(re.search(r"^\s*[\w.$]+\s*<-|^\s*library\s*\(", c, re.M) for c in code)
+        return {"name": f"exp-{e['n']}", "cells": cells, "language": "r" if in_r else "python"}
     raise ValueError("Choose a lab.")
 
 
