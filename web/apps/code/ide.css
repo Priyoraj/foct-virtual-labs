@@ -51,6 +51,21 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .side-tabs .spacer { flex: 1; }
 .side-body { flex: 1; min-height: 0; position: relative; }
 .side-body > [data-pane] { position: absolute; inset: 0; }
+.out-pane { display: flex; flex-direction: column; }
+.out-pane .console { flex: 1; min-height: 0; }
+
+/* The picture of a program with graphics.h (graphics.js gives the canvas its size) */
+.gfx { flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.gfx-bar { display: flex; align-items: center; gap: 8px; padding: 2px 6px 2px 12px; font-size: .82rem; color: var(--muted); min-height: 32px; }
+.gfx-title { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gfx-size { color: var(--faint); white-space: nowrap; }
+.gfx-state { color: var(--warn); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfx-bar .spacer { flex: 1; }
+.gfx-stage { display: flex; justify-content: center; align-items: center; background: #1c1c22; min-height: 0; }
+.gfx-canvas { display: block; background: #000; outline: none; cursor: crosshair; touch-action: none; }
+.gfx-canvas:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
+.gfx.big { position: fixed; inset: 0; z-index: 400; }
+.gfx.big .gfx-stage { flex: 1; }
 
 .console {
   overflow: auto; padding: 10px 12px 40px; font: 13.5px/1.5 var(--mono);

@@ -186,8 +186,10 @@ ABOUT = {
     "c": [
         "Programs are C17, compiled by clang to WebAssembly and run inside the browser. Each example is one file, main.c.",
         "The C standard library is there: stdio.h, stdlib.h, string.h, math.h, ctype.h, time.h, limits.h, stdbool.h ...",
-        "Not available: fork, threads, signals, sockets and graphics.h. Write standard C, without Turbo C's conio.h, dos.h "
-        "and void main(), and without system().",
+        "Not available: fork, threads, signals and sockets. Write standard C, without void main() and system().",
+        "For drawing (only when the topic asks for graphics): Turbo C's graphics.h works, with initgraph(&gd, &gm, \"\"), "
+        "640 x 480 pixels, 16 colours, fill patterns, text, getimage, putimage; delay() is in dos.h, getch() and kbhit() in "
+        "conio.h. End such a program with getch(); closegraph();",
         "Input: scanf, getchar and fgets read what the student types in the console. Print a prompt before each input.",
         "A program may create, write and read its own files in the current folder.",
     ],
@@ -195,7 +197,10 @@ ABOUT = {
         "Programs are C++20, compiled by clang to WebAssembly and run inside the browser. Each example is one file, main.cpp.",
         "The standard library is there: iostream, iomanip, string, vector, map, set, stack, queue, algorithm, memory, "
         "exceptions, templates ...; write each #include rather than bits/stdc++.h.",
-        "Not available: threads (std::thread), sockets and graphics.h. Write standard C++, without conio.h, windows.h and system().",
+        "Not available: threads (std::thread) and sockets. Write standard C++, without conio.h, windows.h and system().",
+        "For drawing (only when the topic asks for graphics): graphics.h (Turbo C's, and WinBGIm's mouse functions) works, with "
+        "initgraph(&gd, &gm, \"\") and 640 x 480 pixels; delay() is in dos.h, getch() and kbhit() in conio.h. End such a "
+        "program with getch(); closegraph();",
         "Input with cin. Print a prompt before each input.",
     ],
     "java": [
@@ -486,9 +491,9 @@ SECTION_ALIASES = {"program": "code", "source": "code", "script": "script", "que
                    "markdown cell": "markdown", "assignments": "statements",
                    "command": "commands", "shell": "commands", "bash": "commands", "steps": "commands"}
 WARN_USES = {   # things a lab does not have, and how to spot them in an example
-    "c": [(r"#\s*include\s*<(graphics|pthread|sys/(?:socket|wait|ipc|shm|sem|msg))\.h>", "includes <{0}.h>, which the C lab does not have"),
+    "c": [(r"#\s*include\s*<(pthread|sys/(?:socket|wait|ipc|shm|sem|msg))\.h>", "includes <{0}.h>, which the C lab does not have"),
           (r"\bfork\s*\(", "calls fork(), which only the OS Lab has")],
-    "cpp": [(r"#\s*include\s*<(graphics\.h|thread|(?:iostream|fstream|iomanip)\.h)>", "includes <{0}>, which the C++ lab does not have")],
+    "cpp": [(r"#\s*include\s*<(thread|mutex|future)>", "includes <{0}>, which the C++ lab does not have")],
     "java": [(r"\b(javax\.swing|java\.awt|javafx|java\.net)\b", "uses {0}, which the Java lab does not have"),
              (r"\b(FileReader|FileWriter|File(?:In|Out)putStream|RandomAccessFile|java\.nio\.file|ExecutorService|Executors|CompletableFuture|"
               r"ReentrantLock|CountDownLatch|Semaphore)\b", "uses {0}, which needs full Java: student PCs have it in secure mode (HTTPS) only")],

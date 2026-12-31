@@ -1294,6 +1294,8 @@ TURBO = [(re.compile(r"^\s*#\s*include\s*[<\"]conio\.h[>\"]\s*\n", re.M), "", "c
 
 def modernise_c(code, cpp, warnings):
     """Turbo C/C++ habits that a modern compiler refuses: conio.h, clrscr(), getch(), void main(), iostream.h."""
+    if re.search(r"#\s*include\s*[<\"]graphics\.h[>\"]", code):       # the lab runs these as Turbo C did, getch() included
+        return code
     fixed = []
     for rx, new, what in TURBO:
         code2 = rx.sub(new, code)

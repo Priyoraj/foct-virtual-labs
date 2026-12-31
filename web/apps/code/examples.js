@@ -142,6 +142,749 @@ int main(void) {
     return 0;
 }
 `,
+
+    "Graphics: shapes and colours": `// Graphics: shapes and colours
+// The picture appears above the output. Click it before you press keys.
+#include <stdio.h>
+#include <conio.h>
+#include <graphics.h>
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    int star[] = {500, 60, 515, 105, 562, 105, 524, 132, 538, 177, 500, 150, 462, 177, 476, 132, 438, 105, 485, 105};
+
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");      // 640 x 480 pixels, 16 colours
+
+    setcolor(YELLOW);
+    circle(100, 120, 60);                          // centre, radius
+    setcolor(LIGHTCYAN);
+    rectangle(200, 60, 390, 180);                  // left, top, right, bottom
+    line(200, 60, 390, 180);
+    line(390, 60, 200, 180);
+
+    setcolor(WHITE);
+    setfillstyle(SOLID_FILL, LIGHTRED);
+    fillpoly(10, star);                            // 10 corners
+
+    setfillstyle(HATCH_FILL, LIGHTGREEN);
+    bar3d(60, 260, 160, 400, 25, 1);
+    setfillstyle(SOLID_FILL, LIGHTBLUE);
+    fillellipse(300, 330, 90, 50);
+    setfillstyle(SOLID_FILL, BROWN);
+    pieslice(510, 330, 30, 330, 70);               // from 30 to 330 degrees
+
+    settextjustify(CENTER_TEXT, TOP_TEXT);
+    outtextxy(100, 195, "circle");
+    outtextxy(295, 195, "rectangle and lines");
+    outtextxy(500, 195, "fillpoly");
+    outtextxy(115, 415, "bar3d");
+    outtextxy(300, 415, "fillellipse");
+    outtextxy(510, 415, "pieslice");
+    settextstyle(SANS_SERIF_FONT, HORIZ_DIR, 3);
+    outtextxy(320, 10, "Shapes of graphics.h");
+
+    getch();                                       // wait for a key
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: DDA line drawing algorithm": `// Graphics: DDA line drawing algorithm
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <conio.h>
+#include <graphics.h>
+
+void dda(int x1, int y1, int x2, int y2, int colour)
+{
+    int dx = x2 - x1, dy = y2 - y1;
+    int steps = abs(dx) > abs(dy) ? abs(dx) : abs(dy);   // one pixel for each step
+    float x = x1, y = y1;
+
+    if (steps == 0) { putpixel(x1, y1, colour); return; }
+    for (int i = 0; i <= steps; i++) {
+        putpixel((int)floor(x + 0.5), (int)floor(y + 0.5), colour);
+        x += (float)dx / steps;
+        y += (float)dy / steps;
+        delay(3);                                        // slowly, to see it grow
+    }
+}
+
+int main(void)
+{
+    int gd = DETECT, gm, x1, y1, x2, y2;
+
+    printf("Start point (x y), for example 50 60: ");
+    scanf("%d %d", &x1, &y1);
+    printf("End point (x y), for example 500 300: ");
+    scanf("%d %d", &x2, &y2);
+
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    outtextxy(10, 10, "DDA line");
+    dda(x1, y1, x2, y2, YELLOW);
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: Bresenham's line algorithm": `// Graphics: Bresenham's line algorithm (whole numbers only, for every slope)
+#include <stdlib.h>
+#include <conio.h>
+#include <graphics.h>
+
+void bresenham(int x1, int y1, int x2, int y2, int colour)
+{
+    int dx = abs(x2 - x1), dy = abs(y2 - y1);
+    int sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1;
+    int error = dx - dy;
+
+    while (1) {
+        putpixel(x1, y1, colour);
+        if (x1 == x2 && y1 == y2) break;
+        int e2 = 2 * error;
+        if (e2 > -dy) { error -= dy; x1 += sx; }
+        if (e2 <  dx) { error += dx; y1 += sy; }
+    }
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    outtextxy(10, 10, "Bresenham lines from the middle to the border");
+
+    int cx = getmaxx() / 2, cy = getmaxy() / 2;
+    for (int x = 20; x <= 620; x += 40) {
+        bresenham(cx, cy, x, 40, 1 + (x / 40) % 15);
+        bresenham(cx, cy, x, 460, 1 + (x / 40) % 15);
+        delay(60);
+    }
+    for (int y = 40; y <= 460; y += 30) {
+        bresenham(cx, cy, 20, y, WHITE);
+        bresenham(cx, cy, 620, y, WHITE);
+        delay(60);
+    }
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: midpoint circle algorithm": `// Graphics: midpoint circle algorithm
+#include <stdio.h>
+#include <conio.h>
+#include <graphics.h>
+
+// one point of the first octant gives eight points of the circle
+void eightPoints(int xc, int yc, int x, int y, int colour)
+{
+    putpixel(xc + x, yc + y, colour);  putpixel(xc - x, yc + y, colour);
+    putpixel(xc + x, yc - y, colour);  putpixel(xc - x, yc - y, colour);
+    putpixel(xc + y, yc + x, colour);  putpixel(xc - y, yc + x, colour);
+    putpixel(xc + y, yc - x, colour);  putpixel(xc - y, yc - x, colour);
+}
+
+void midpointCircle(int xc, int yc, int r, int colour)
+{
+    int x = 0, y = r, p = 1 - r;                 // p: the decision parameter
+    while (x <= y) {
+        eightPoints(xc, yc, x, y, colour);
+        x++;
+        if (p < 0)
+            p += 2 * x + 1;                      // the midpoint is inside: keep y
+        else {
+            y--;
+            p += 2 * (x - y) + 1;                // outside: one line further in
+        }
+        delay(8);
+    }
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    outtextxy(10, 10, "Midpoint circle");
+    line(0, 240, 639, 240);
+    line(320, 0, 320, 479);
+    for (int r = 40; r <= 200; r += 40)
+        midpointCircle(320, 240, r, 8 + r / 40);
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: midpoint ellipse algorithm": `// Graphics: midpoint ellipse algorithm
+#include <conio.h>
+#include <graphics.h>
+
+void fourPoints(int xc, int yc, int x, int y, int colour)
+{
+    putpixel(xc + x, yc + y, colour);  putpixel(xc - x, yc + y, colour);
+    putpixel(xc + x, yc - y, colour);  putpixel(xc - x, yc - y, colour);
+}
+
+void midpointEllipse(int xc, int yc, long rx, long ry, int region1, int region2)
+{
+    long x = 0, y = ry, rx2 = rx * rx, ry2 = ry * ry;
+    double p = ry2 - rx2 * ry + 0.25 * rx2;
+
+    while (ry2 * x < rx2 * y) {                  // region 1: the slope is less than 1
+        fourPoints(xc, yc, x, y, region1);
+        x++;
+        if (p < 0) p += 2 * ry2 * x + ry2;
+        else { y--; p += 2 * ry2 * x - 2 * rx2 * y + ry2; }
+        delay(6);
+    }
+    p = ry2 * (x + 0.5) * (x + 0.5) + rx2 * (y - 1.0) * (y - 1.0) - (double)rx2 * ry2;
+    while (y >= 0) {                             // region 2: the slope is greater than 1
+        fourPoints(xc, yc, x, y, region2);
+        y--;
+        if (p > 0) p += rx2 - 2 * rx2 * y;
+        else { x++; p += 2 * ry2 * x - 2 * rx2 * y + rx2; }
+        delay(6);
+    }
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    outtextxy(10, 10, "Midpoint ellipse: region 1 is yellow, region 2 is light red");
+    midpointEllipse(320, 240, 240, 130, YELLOW, LIGHTRED);
+    midpointEllipse(320, 240, 90, 180, YELLOW, LIGHTRED);
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: boundary fill and flood fill": `// Graphics: boundary fill and flood fill, with a stack of our own
+// (the recursive versions need a very deep recursion for large areas)
+#include <conio.h>
+#include <graphics.h>
+
+#define MAX 200000
+static int sx[MAX], sy[MAX], top;
+
+void push(int x, int y) { if (top < MAX) { sx[top] = x; sy[top] = y; top++; } }
+
+// fills up to a border of one colour
+void boundaryFill(int x, int y, int fill, int border)
+{
+    int n = 0;
+    top = 0;
+    push(x, y);
+    while (top > 0) {
+        top--;
+        x = sx[top]; y = sy[top];
+        int c = getpixel(x, y);
+        if (c == border || c == fill) continue;
+        putpixel(x, y, fill);
+        if (++n % 200 == 0) delay(5);
+        push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+    }
+}
+
+// replaces all connected pixels of one colour, whatever is around them
+void floodFill(int x, int y, int fill, int old)
+{
+    int n = 0;
+    if (fill == old) return;
+    top = 0;
+    push(x, y);
+    while (top > 0) {
+        top--;
+        x = sx[top]; y = sy[top];
+        if (getpixel(x, y) != old) continue;
+        putpixel(x, y, fill);
+        if (++n % 200 == 0) delay(5);
+        push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+    }
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+
+    outtextxy(30, 90, "Boundary fill: one border colour");
+    setcolor(WHITE);
+    circle(180, 240, 70);
+    rectangle(120, 180, 240, 300);
+    boundaryFill(180, 240, LIGHTGREEN, WHITE);
+
+    outtextxy(350, 90, "Flood fill: any border colours");
+    setcolor(RED);    line(400, 170, 560, 170);
+    setcolor(GREEN);  line(560, 170, 560, 310);
+    setcolor(YELLOW); line(560, 310, 400, 310);
+    setcolor(CYAN);   line(400, 310, 400, 170);
+    floodFill(480, 240, LIGHTMAGENTA, BLACK);
+
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: scan-line filling of a polygon": `// Graphics: scan-line filling of a polygon
+#include <conio.h>
+#include <graphics.h>
+
+#define N 7
+int px[N] = {120, 260, 330, 470, 540, 360, 230};
+int py[N] = {120,  60, 180,  80, 330, 420, 300};
+
+void scanFill(int colour)
+{
+    for (int y = 0; y <= getmaxy(); y++) {
+        int cut[N], n = 0;
+        for (int i = 0; i < N; i++) {            // where does this line cut the edges?
+            int j = (i + 1) % N;
+            int y1 = py[i], y2 = py[j], x1 = px[i], x2 = px[j];
+            if ((y1 <= y && y < y2) || (y2 <= y && y < y1))
+                cut[n++] = x1 + (y - y1) * (x2 - x1) / (y2 - y1);
+        }
+        for (int i = 0; i < n - 1; i++)          // sort the cuts from left to right
+            for (int j = 0; j < n - 1 - i; j++)
+                if (cut[j] > cut[j + 1]) { int t = cut[j]; cut[j] = cut[j + 1]; cut[j + 1] = t; }
+        setcolor(colour);
+        for (int i = 0; i + 1 < n; i += 2)       // fill between each pair
+            line(cut[i], y, cut[i + 1], y);
+        if (n) delay(8);
+    }
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    outtextxy(10, 10, "Scan-line polygon fill");
+    setcolor(WHITE);
+    for (int i = 0; i < N; i++) line(px[i], py[i], px[(i + 1) % N], py[(i + 1) % N]);
+    delay(500);
+    scanFill(LIGHTCYAN);
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: 2D transformations": `// Graphics: translation, scaling, rotation, reflection and shearing with 3 x 3 matrices
+#include <stdio.h>
+#include <math.h>
+#include <conio.h>
+#include <graphics.h>
+
+#define N 3
+double shape[N][3] = {{100, 0, 1}, {160, 0, 1}, {130, 60, 1}};   // a triangle: x, y, 1
+
+void draw(double p[N][3], int colour, const char *name)
+{
+    setcolor(colour);
+    for (int i = 0; i < N; i++) {                                // (0, 0) is the middle, y goes up
+        int j = (i + 1) % N;
+        line(320 + p[i][0], 240 - p[i][1], 320 + p[j][0], 240 - p[j][1]);
+    }
+    outtextxy(320 + p[0][0], 246 - p[0][1], name);
+}
+
+void transform(double m[3][3], int colour, const char *name)
+{
+    double q[N][3];
+    for (int i = 0; i < N; i++)
+        for (int j = 0; j < 3; j++) {
+            q[i][j] = 0;
+            for (int k = 0; k < 3; k++) q[i][j] += shape[i][k] * m[k][j];
+        }
+    draw(q, colour, name);
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    double a = 90 * M_PI / 180;
+    double move[3][3]    = {{1, 0, 0}, {0, 1, 0}, {40, 120, 1}};
+    double scale[3][3]   = {{1.6, 0, 0}, {0, 1.6, 0}, {0, 0, 1}};
+    double turn[3][3]    = {{cos(a), sin(a), 0}, {-sin(a), cos(a), 0}, {0, 0, 1}};
+    double mirror[3][3]  = {{-1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    double shear[3][3]   = {{1, 0, 0}, {1, 1, 0}, {-60, -180, 1}};
+
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    setcolor(DARKGRAY);
+    line(0, 240, 639, 240);
+    line(320, 0, 320, 479);
+
+    draw(shape, WHITE, "original");
+    transform(move, YELLOW, "");
+    outtextxy(440, 40, "translated by (40, 120)");
+    transform(scale, LIGHTGREEN, "");
+    outtextxy(530, 130, "scaled by 1.6");
+    transform(turn, LIGHTCYAN, "rotated by 90");
+    transform(mirror, LIGHTRED, "reflected");
+    transform(shear, LIGHTMAGENTA, "sheared");
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: Cohen-Sutherland line clipping": `// Graphics: Cohen-Sutherland line clipping
+#include <stdio.h>
+#include <conio.h>
+#include <graphics.h>
+
+#define INSIDE 0
+#define LEFT   1
+#define RIGHT  2
+#define BOTTOM 4
+#define TOP    8
+
+const int xmin = 180, ymin = 130, xmax = 460, ymax = 350;      // the window
+
+int regionCode(double x, double y)
+{
+    int code = INSIDE;
+    if (x < xmin) code |= LEFT;   else if (x > xmax) code |= RIGHT;
+    if (y < ymin) code |= TOP;    else if (y > ymax) code |= BOTTOM;
+    return code;
+}
+
+void clip(double x1, double y1, double x2, double y2)
+{
+    int c1 = regionCode(x1, y1), c2 = regionCode(x2, y2);
+    while (1) {
+        if (!(c1 | c2)) {                                      // both ends inside: draw it
+            setcolor(LIGHTGREEN);
+            line(x1, y1, x2, y2);
+            return;
+        }
+        if (c1 & c2) return;                                   // both on the same outer side: nothing to see
+        int out = c1 ? c1 : c2;
+        double x, y;
+        if (out & TOP)         { x = x1 + (x2 - x1) * (ymin - y1) / (y2 - y1); y = ymin; }
+        else if (out & BOTTOM) { x = x1 + (x2 - x1) * (ymax - y1) / (y2 - y1); y = ymax; }
+        else if (out & RIGHT)  { y = y1 + (y2 - y1) * (xmax - x1) / (x2 - x1); x = xmax; }
+        else                   { y = y1 + (y2 - y1) * (xmin - x1) / (x2 - x1); x = xmin; }
+        if (out == c1) { x1 = x; y1 = y; c1 = regionCode(x1, y1); }
+        else           { x2 = x; y2 = y; c2 = regionCode(x2, y2); }
+    }
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    int lines[][4] = {{60, 100, 560, 400}, {100, 380, 600, 90}, {220, 200, 400, 300}, {30, 40, 600, 60}, {300, 60, 340, 440}, {60, 300, 250, 420}};
+    int n = sizeof lines / sizeof lines[0];
+
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    rectangle(xmin, ymin, xmax, ymax);
+    setcolor(DARKGRAY);
+    for (int i = 0; i < n; i++) line(lines[i][0], lines[i][1], lines[i][2], lines[i][3]);
+    setcolor(WHITE);
+    outtextxy(10, 455, "Before clipping. Press a key.");
+    getch();
+    setfillstyle(SOLID_FILL, BLACK);
+    bar(0, 450, 639, 479);
+    for (int i = 0; i < n; i++) { clip(lines[i][0], lines[i][1], lines[i][2], lines[i][3]); delay(400); }
+    setcolor(WHITE);
+    rectangle(xmin, ymin, xmax, ymax);
+    outtextxy(10, 455, "Green: what is left inside the window.");
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: Sutherland-Hodgman polygon clipping": `// Graphics: Sutherland-Hodgman polygon clipping
+#include <conio.h>
+#include <graphics.h>
+
+#define MAX 40
+typedef struct { double x, y; } Point;
+const double xmin = 200, ymin = 120, xmax = 440, ymax = 340;
+
+int inside(Point p, int edge)                    // 0 left, 1 right, 2 top, 3 bottom
+{
+    switch (edge) {
+        case 0: return p.x >= xmin;
+        case 1: return p.x <= xmax;
+        case 2: return p.y >= ymin;
+        default: return p.y <= ymax;
+    }
+}
+
+Point cut(Point a, Point b, int edge)            // where the side a-b meets the edge of the window
+{
+    Point p;
+    double m = (b.x != a.x) ? (b.y - a.y) / (b.x - a.x) : 0;
+    if (edge < 2) {
+        p.x = edge == 0 ? xmin : xmax;
+        p.y = a.y + m * (p.x - a.x);
+    } else {
+        p.y = edge == 2 ? ymin : ymax;
+        p.x = b.x != a.x ? a.x + (p.y - a.y) / m : a.x;
+    }
+    return p;
+}
+
+int clipEdge(Point in[], int n, Point out[], int edge)
+{
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        Point a = in[(i + n - 1) % n], b = in[i];
+        if (inside(b, edge)) {
+            if (!inside(a, edge)) out[m++] = cut(a, b, edge);
+            out[m++] = b;
+        } else if (inside(a, edge)) out[m++] = cut(a, b, edge);
+    }
+    return m;
+}
+
+void draw(Point p[], int n, int colour)
+{
+    setcolor(colour);
+    for (int i = 0; i < n; i++) line(p[i].x, p[i].y, p[(i + 1) % n].x, p[(i + 1) % n].y);
+}
+
+int main(void)
+{
+    int gd = DETECT, gm, n = 5;
+    Point p[MAX] = {{320, 50}, {520, 200}, {400, 420}, {150, 300}, {260, 220}}, q[MAX];
+
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    rectangle(xmin, ymin, xmax, ymax);
+    draw(p, n, DARKGRAY);
+    for (int edge = 0; edge < 4; edge++) {
+        n = clipEdge(p, n, q, edge);
+        for (int i = 0; i < n; i++) p[i] = q[i];
+    }
+    delay(700);
+    setlinestyle(SOLID_LINE, 0, THICK_WIDTH);
+    draw(p, n, YELLOW);
+    outtextxy(10, 455, "Yellow: the polygon after clipping");
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: Bezier curve": `// Graphics: Bezier curve with four control points
+#include <stdio.h>
+#include <math.h>
+#include <conio.h>
+#include <graphics.h>
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    int x[4] = {80, 200, 430, 560}, y[4] = {380, 80, 60, 360};
+    char name[8];
+
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    setcolor(DARKGRAY);
+    setlinestyle(DASHED_LINE, 0, 1);
+    for (int i = 0; i < 3; i++) line(x[i], y[i], x[i + 1], y[i + 1]);
+    setlinestyle(SOLID_LINE, 0, 1);
+    setcolor(LIGHTRED);
+    for (int i = 0; i < 4; i++) {
+        circle(x[i], y[i], 4);
+        sprintf(name, "P%d", i);
+        outtextxy(x[i] + 8, y[i] - 4, name);
+    }
+    for (double t = 0; t <= 1; t += 0.001) {
+        double u = 1 - t;
+        double px = u*u*u*x[0] + 3*u*u*t*x[1] + 3*u*t*t*x[2] + t*t*t*x[3];
+        double py = u*u*u*y[0] + 3*u*u*t*y[1] + 3*u*t*t*y[2] + t*t*t*y[3];
+        putpixel(px, py, YELLOW);
+        delay(2);
+    }
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: a moving car (animation)": `// Graphics: a moving car (animation). Press a key to stop it.
+#include <conio.h>
+#include <graphics.h>
+
+void car(int x)
+{
+    setcolor(LIGHTRED);
+    setfillstyle(SOLID_FILL, LIGHTRED);
+    int body[] = {x, 340, x, 310, x + 35, 310, x + 60, 280, x + 120, 280, x + 145, 310, x + 180, 312, x + 180, 340};
+    fillpoly(8, body);
+    setcolor(BLACK);
+    setfillstyle(SOLID_FILL, LIGHTCYAN);
+    bar(x + 64, 286, x + 87, 308);
+    bar(x + 93, 286, x + 116, 308);
+    setfillstyle(SOLID_FILL, DARKGRAY);
+    setcolor(WHITE);
+    fillellipse(x + 40, 342, 17, 17);
+    fillellipse(x + 140, 342, 17, 17);
+    line(x + 40, 342, x + 40 + (x % 20 < 10 ? 15 : -15), 342 + (x % 40 < 20 ? 0 : 5));
+    line(x + 140, 342, x + 140 + (x % 20 < 10 ? 15 : -15), 342 + (x % 40 < 20 ? 0 : 5));
+}
+
+int main(void)
+{
+    int gd = DETECT, gm, x = -180;
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+
+    while (!kbhit()) {
+        cleardevice();
+        setfillstyle(SOLID_FILL, YELLOW);                       // the sun
+        setcolor(YELLOW);
+        fillellipse(560, 70, 30, 30);
+        setcolor(WHITE);
+        line(0, 360, 639, 360);                                 // the road
+        for (int i = 0; i < 640; i += 60) line(i, 390, i + 30, 390);
+        line(0, 420, 639, 420);
+        car(x);
+        x += 4;
+        if (x > 640) x = -180;
+        delay(25);
+    }
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: a game with the arrow keys": `// Graphics: move the ball with the arrow keys, Esc ends the game
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <conio.h>
+#include <graphics.h>
+
+int main(void)
+{
+    int gd = DETECT, gm, x = 320, y = 240, fx = 450, fy = 150, points = 0;
+    char text[40];
+
+    srand(time(NULL));
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    while (1) {
+        cleardevice();
+        setcolor(WHITE);
+        rectangle(20, 30, 619, 459);
+        sprintf(text, "Points: %d    Arrow keys move, Esc ends", points);
+        outtextxy(24, 12, text);
+        setfillstyle(SOLID_FILL, LIGHTRED);
+        fillellipse(fx, fy, 7, 7);                       // the fruit
+        setfillstyle(SOLID_FILL, LIGHTGREEN);
+        fillellipse(x, y, 14, 14);                       // the ball
+
+        int key = getch();
+        if (key == 27) break;
+        if (key == 0) {                                  // special keys give 0 first, then their code
+            key = getch();
+            if (key == 72 && y > 50)  y -= 10;
+            if (key == 80 && y < 440) y += 10;
+            if (key == 75 && x > 40)  x -= 10;
+            if (key == 77 && x < 600) x += 10;
+        }
+        if (abs(x - fx) < 20 && abs(y - fy) < 20) {      // caught
+            points++;
+            fx = 60 + rand() % 520;
+            fy = 60 + rand() % 370;
+        }
+    }
+    closegraph();
+    printf("You caught %d.\\n", points);
+    return 0;
+}
+`,
+
+    "Graphics: a cube in 3D": `// Graphics: a cube turning in 3D (rotation and perspective projection)
+#include <math.h>
+#include <conio.h>
+#include <graphics.h>
+
+double corner[8][3] = {{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1}, {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}};
+int edge[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+
+int main(void)
+{
+    int gd = DETECT, gm, sx[8], sy[8];
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    for (double a = 0; !kbhit(); a += 0.03) {
+        for (int i = 0; i < 8; i++) {
+            double x = corner[i][0], y = corner[i][1], z = corner[i][2];
+            double x1 = x * cos(a) + z * sin(a), z1 = -x * sin(a) + z * cos(a);            // about the y axis
+            double y2 = y * cos(a / 2) - z1 * sin(a / 2), z2 = y * sin(a / 2) + z1 * cos(a / 2);   // about the x axis
+            double d = 420 / (z2 + 4);                                                     // far things are smaller
+            sx[i] = 320 + x1 * d;
+            sy[i] = 240 - y2 * d;
+        }
+        cleardevice();
+        for (int i = 0; i < 12; i++) {
+            setcolor(i < 4 ? LIGHTRED : i < 8 ? LIGHTGREEN : YELLOW);
+            line(sx[edge[i][0]], sy[edge[i][0]], sx[edge[i][1]], sy[edge[i][1]]);
+        }
+        setcolor(WHITE);
+        outtextxy(10, 10, "A cube in 3D. Press a key to stop.");
+        delay(30);
+    }
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: analog clock": `// Graphics: analog clock (press a key to stop)
+#include <stdio.h>
+#include <math.h>
+#include <time.h>
+#include <conio.h>
+#include <graphics.h>
+
+void hand(double part, int length, int colour, int width)      // part of the full circle, 0 to 1
+{
+    double a = part * 2 * M_PI;
+    setcolor(colour);
+    setlinestyle(SOLID_LINE, 0, width);
+    line(320, 240, 320 + length * sin(a), 240 - length * cos(a));
+    setlinestyle(SOLID_LINE, 0, NORM_WIDTH);
+}
+
+int main(void)
+{
+    int gd = DETECT, gm;
+    char text[20];
+    initgraph(&gd, &gm, "C:\\\\TURBOC3\\\\BGI");
+    settextjustify(CENTER_TEXT, CENTER_TEXT);
+    while (!kbhit()) {
+        time_t now = time(NULL);
+        struct tm *t = localtime(&now);
+        cleardevice();
+        setcolor(LIGHTCYAN);
+        circle(320, 240, 180);
+        circle(320, 240, 184);
+        for (int h = 1; h <= 12; h++) {
+            double a = h * M_PI / 6;
+            sprintf(text, "%d", h);
+            outtextxy(320 + 160 * sin(a), 240 - 160 * cos(a), text);
+        }
+        hand((t->tm_hour % 12 + t->tm_min / 60.0) / 12, 90, WHITE, THICK_WIDTH);
+        hand(t->tm_min / 60.0, 130, YELLOW, THICK_WIDTH);
+        hand(t->tm_sec / 60.0, 145, LIGHTRED, NORM_WIDTH);
+        strftime(text, sizeof text, "%H:%M:%S", t);
+        setcolor(WHITE);
+        outtextxy(320, 450, text);
+        delay(200);
+    }
+    getch();
+    closegraph();
+    return 0;
+}
+`,
     },
   cpp: {
       "Hello, World": CPP_HELLO,
@@ -349,6 +1092,172 @@ int main() {
     int n = 0;
     while (getline(in, line)) cout << ++n << ": " << line << '\\n';
     cout << "Download notes.txt from the Files tab." << endl;
+}
+`,
+
+    "Graphics: shapes as classes": `// Graphics: shapes as classes (inheritance and virtual functions)
+#include <iostream>
+#include <memory>
+#include <vector>
+#include <conio.h>
+#include <graphics.h>
+using namespace std;
+
+class Shape {
+protected:
+    int x, y, colour;
+public:
+    Shape(int x, int y, int colour) : x(x), y(y), colour(colour) {}
+    virtual ~Shape() {}
+    virtual void draw() const = 0;                    // every shape draws itself
+    virtual double area() const = 0;
+    void move(int dx, int dy) { x += dx; y += dy; }
+};
+
+class Circle : public Shape {
+    int r;
+public:
+    Circle(int x, int y, int r, int colour) : Shape(x, y, colour), r(r) {}
+    void draw() const override {
+        setcolor(WHITE);
+        setfillstyle(SOLID_FILL, colour);
+        fillellipse(x, y, r, r);
+    }
+    double area() const override { return 3.14159265 * r * r; }
+};
+
+class Box : public Shape {
+    int w, h;
+public:
+    Box(int x, int y, int w, int h, int colour) : Shape(x, y, colour), w(w), h(h) {}
+    void draw() const override {
+        setcolor(WHITE);
+        setfillstyle(SOLID_FILL, colour);
+        bar3d(x, y, x + w, y + h, 0, 0);
+    }
+    double area() const override { return double(w) * h; }
+};
+
+int main() {
+    int gd = DETECT, gm;
+    initgraph(&gd, &gm, "");
+
+    vector<unique_ptr<Shape>> shapes;
+    shapes.push_back(make_unique<Circle>(100, 120, 50, LIGHTRED));
+    shapes.push_back(make_unique<Box>(200, 70, 120, 80, LIGHTGREEN));
+    shapes.push_back(make_unique<Circle>(60, 300, 30, YELLOW));
+    shapes.push_back(make_unique<Box>(160, 280, 60, 120, LIGHTBLUE));
+
+    for (int step = 0; step < 60; step++) {
+        cleardevice();
+        for (auto &s : shapes) { s->draw(); s->move(5, 0); }
+        delay(30);
+    }
+    for (auto &s : shapes) cout << "area: " << s->area() << endl;
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: fractals (Koch, Sierpinski)": `// Graphics: fractals with recursion (Koch snowflake and Sierpinski triangle)
+#include <cmath>
+#include <string>
+#include <conio.h>
+#include <graphics.h>
+using namespace std;
+
+void koch(double x1, double y1, double x2, double y2, int depth) {
+    if (depth == 0) { line(x1, y1, x2, y2); return; }
+    double dx = (x2 - x1) / 3, dy = (y2 - y1) / 3;
+    double ax = x1 + dx, ay = y1 + dy, bx = x2 - dx, by = y2 - dy;
+    double a = -M_PI / 3;                                          // the tip: turned by 60 degrees
+    double cx = ax + dx * cos(a) - dy * sin(a), cy = ay + dx * sin(a) + dy * cos(a);
+    koch(x1, y1, ax, ay, depth - 1);
+    koch(ax, ay, cx, cy, depth - 1);
+    koch(cx, cy, bx, by, depth - 1);
+    koch(bx, by, x2, y2, depth - 1);
+}
+
+void sierpinski(int x, int y, int size, int depth) {
+    if (depth == 0) {
+        int p[] = {x, y, x + size, y, x + size / 2, y - int(size * 0.866)};
+        fillpoly(3, p);
+        return;
+    }
+    int half = size / 2;
+    sierpinski(x, y, half, depth - 1);
+    sierpinski(x + half, y, half, depth - 1);
+    sierpinski(x + half / 2, y - int(half * 0.866), half, depth - 1);
+}
+
+int main() {
+    int gd = DETECT, gm;
+    initgraph(&gd, &gm, "");
+    setfillstyle(SOLID_FILL, LIGHTMAGENTA);
+    for (int depth = 0; depth <= 4; depth++) {
+        cleardevice();
+        setcolor(LIGHTCYAN);
+        koch(40, 170, 280, 170, depth);
+        koch(280, 170, 160, 378, depth);
+        koch(160, 378, 40, 170, depth);
+        setcolor(LIGHTMAGENTA);
+        sierpinski(350, 360, 256, depth);
+        setcolor(WHITE);
+        outtextxy(10, 10, ("Depth " + to_string(depth)).c_str());
+        delay(900);
+    }
+    getch();
+    closegraph();
+    return 0;
+}
+`,
+
+    "Graphics: paint with the mouse": `// Graphics: paint with the mouse. Click a colour, then draw. Esc ends, C clears.
+#include <conio.h>
+#include <graphics.h>
+
+void palette() {
+    for (int c = 0; c < 16; c++) {
+        setfillstyle(SOLID_FILL, c);
+        bar(c * 40, 450, c * 40 + 39, 479);
+    }
+    setcolor(WHITE);
+    rectangle(0, 450, 639, 479);
+}
+
+int main() {
+    int gd = DETECT, gm, colour = YELLOW, x, y, lastX = -1, lastY = -1;
+    initgraph(&gd, &gm, "");
+    outtextxy(10, 10, "Hold the left mouse button and draw. Colours are below. C clears, Esc ends.");
+    palette();
+    bool down = false;
+    while (true) {
+        if (kbhit()) {
+            int key = getch();
+            if (key == 27) break;
+            if (key == 'c' || key == 'C') { cleardevice(); palette(); }
+        }
+        if (ismouseclick(WM_LBUTTONDOWN)) {
+            getmouseclick(WM_LBUTTONDOWN, x, y);
+            if (y >= 450) colour = x / 40;
+            else { down = true; lastX = x; lastY = y; }
+        }
+        if (ismouseclick(WM_LBUTTONUP)) { clearmouseclick(WM_LBUTTONUP); down = false; }
+        if (down) {
+            x = mousex(); y = mousey();
+            if (y < 448) {
+                setcolor(colour);
+                setlinestyle(SOLID_LINE, 0, THICK_WIDTH);
+                line(lastX, lastY, x, y);
+                setlinestyle(SOLID_LINE, 0, NORM_WIDTH);
+                lastX = x; lastY = y;
+            }
+        }
+        delay(10);
+    }
+    closegraph();
+    return 0;
 }
 `,
     },

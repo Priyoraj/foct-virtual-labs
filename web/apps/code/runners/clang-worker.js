@@ -3,7 +3,7 @@
 // C++ headers are slow to parse in WebAssembly, so the standard headers a program includes are
 // turned into a precompiled header (PCH) in the background and reused on later runs.
 import { runClang, Exit } from "/runtimes/clang/bundle.js";
-import { INCLUDE_DIR, RT_C, EH_WRAPPER_CPP, turboHeader, voidMain } from "./clang-support.js";
+import { INCLUDE_DIR, RT_C, EH_WRAPPER_CPP, turboHeader, voidMain, isTurbo, usesGraphics, restingLoops } from "./clang-support.js";
 import { ensureTools, generate, supportC } from "./lexyacc.js";
 
 let rtObject = null;
@@ -160,8 +160,9 @@ async function compile(m) {
   }
   const turbo = turboHeader(texts);
   if (turbo) tree["foct_turbo.h"] = turbo;
-  const starter = cpp ? "" : voidMain(texts);
-  if (starter) { tree["foct_main.c"] = starter; sources.push("foct_main.c"); }
+  if (usesGraphics(m.files.map((f) => f.text))) for (const name of sources) tree[name] = restingLoops(tree[name]);
+  const starter = cpp && !isTurbo(texts) ? "" : voidMain(texts);           // (g++ refuses void main(), Turbo C++ did not)
+  if (starter) { const name = `foct_main.${cpp ? "cpp" : "c"}`; tree[name] = starter; sources.push(name); }
   const includes = m.lang === "cpp" ? systemIncludes(texts) : [];
   const key = includes.length ? pchKey(m, includes) : null;
   const pch = key ? pchCache.get(key) : null;

@@ -66,7 +66,10 @@
       <button class="btn btn-ghost btn-sm" id="btnClear" title="Clear output">Clear</button>
     </div>
     <div class="side-body">
-      <div class="console" id="console" data-pane="output" tabindex="0" aria-live="polite"></div>
+      <div class="out-pane" data-pane="output">
+        <div id="graphics" hidden></div>
+        <div class="console" id="console" tabindex="0" aria-live="polite"></div>
+      </div>
       <div class="input-pane" data-pane="input" hidden>
         <p class="hint" id="inputHint">Optional: type the input your program reads (one value per line). When it runs out, the program asks you for more in the Output panel.</p>
         <textarea id="stdinText" spellcheck="false" placeholder="e.g.&#10;5&#10;10 20 30"></textarea>

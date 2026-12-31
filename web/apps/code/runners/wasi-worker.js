@@ -2,11 +2,12 @@
 import { WASI, WasiExit, MemDir, MemFile } from "./wasi.js";
 import { StdinSource, OutputBatcher } from "./stdin.js";
 
-let stdin = null;
+let stdin = null, graphics = null;
 
 onmessage = async (ev) => {
   const m = ev.data;
   if (m.type === "stdin") { stdin?.deliver(m.data); return; }
+  if (m.type === "gfx-input") { graphics?.input.add(...m.event); return; }
   if (m.type !== "run") return;
 
   const post = (x) => postMessage(x);
@@ -40,7 +41,15 @@ onmessage = async (ev) => {
   const t0 = performance.now();
   try {
     const mod = await WebAssembly.compile(m.wasm);
-    const inst = await WebAssembly.instantiate(mod, { wasi_snapshot_preview1: wasi.imports, foct: wasi.foctImports() });
+    let bgi = {}, inst = null;
+    if (WebAssembly.Module.imports(mod).some((i) => i.module === "bgi")) {             // the program uses graphics.h
+      const { Graphics } = await import("./graphics.js");
+      graphics = new Graphics({ jspi, ring: m.ring, memory: () => inst.exports.memory, post: (x, transfer) => postMessage(x, transfer || []) });
+      bgi = graphics.imports();
+      stdin.beforeWait = () => { out.flush(); graphics.flush(true); };
+      wasi.beforeSleep = (ms) => { out.tick(); graphics.beforeSleep(ms); };
+    }
+    inst = await WebAssembly.instantiate(mod, { wasi_snapshot_preview1: wasi.imports, foct: wasi.foctImports(graphics), bgi });
     wasi.setMemory(inst.exports.memory);
     if (jspi) await WebAssembly.promising(inst.exports._start)();
     else inst.exports._start();
@@ -48,6 +57,7 @@ onmessage = async (ev) => {
     if (e instanceof WasiExit) code = e.code;
     else { code = null; trap = describeTrap(e); }
   }
+  graphics?.end();
   out.flush();
   const files = wasi.changedFiles();
   postMessage({ type: "exit", code, trap, ms: Math.round(performance.now() - t0), files }, files.map((f) => f.data.buffer));

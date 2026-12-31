@@ -426,6 +426,7 @@ export class WASI {
           return E.SUCCESS;
         };
         const onlyClock = events.every((e) => e[1] === 0);
+        if (hasClock && onlyClock) self.beforeSleep?.(sleepMs);
         if (hasClock && onlyClock && sleepMs > 0) {
           if (self.jspi) return new Promise((res) => setTimeout(() => res(finish()), sleepMs));
           sleepSync(sleepMs);
@@ -456,9 +457,10 @@ export class WASI {
     return I;
   }
 
-  /** FoCT helpers linked into every C/C++ program (system()). */
-  foctImports() {
-    return {
+  /** FoCT helpers linked into every C/C++ program: system(), and with graphics.h (graphics: the picture, or null) its
+   *  keys, mouse and sound. */
+  foctImports(graphics = null) {
+    const f = {
       system: (ptr) => {
         if (!ptr) return 1;
         const u8 = this.u8;
@@ -466,7 +468,14 @@ export class WASI {
         while (u8[end]) end++;
         return this.onSystem(new TextDecoder().decode(u8.subarray(ptr, end)));
       },
+      zone: (seconds) => Math.round(-new Date(seconds * 1000).getTimezoneOffset() * 60) || 0,
+      getch: () => (graphics ? graphics.getch() : -2),
+      kbhit: () => (graphics ? graphics.kbhit() : 0),
+      sound: (frequency) => graphics?.sound(frequency),
+      int86: (number, input, output) => (graphics ? graphics.int86(number, input, output) : 0),
     };
+    if (graphics && this.jspi) for (const name of ["getch", "kbhit", "int86"]) f[name] = new WebAssembly.Suspending(f[name]);
+    return f;
   }
 
   /** Files created or changed by the program. */

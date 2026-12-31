@@ -3,6 +3,7 @@ import { LANGS, monacoLanguageFor } from "./langs.js";
 import { registerLexYacc } from "./lexyacc-lang.js";
 import { EXAMPLES } from "./examples.js";
 import { Console } from "./console.js";
+import { GraphicsWindow } from "./graphics.js";
 import { hintsFor } from "./hints.js";
 import { ClangRunner, PythonRunner, RRunner, JavaRunner, JdkJavaRunner } from "./runners/runners.js";
 import {
@@ -39,6 +40,7 @@ $("lang").value = LANG.id;
 $("mode").textContent = LANG.runner === "java" || MODE !== "batch" ? "Keyboard input: live" : "Keyboard input: Input tab";
 
 const con = new Console($("console"));
+const graphics = new GraphicsWindow($("graphics"), () => (active ? active.name.replace(/\.\w+$/, "") : "picture"));   // graphics.h
 // Java: the full OpenJDK 21 needs cross-origin isolation (HTTPS or localhost); otherwise TeaVM.
 let javaFull = LANG.runner === "java" && cap.isolated && params.get("engine") !== "basic";
 let runner = LANG.runner === "clang" ? new ClangRunner(LANG.id, () => settings)
@@ -474,6 +476,7 @@ async function run() {
   if (sel.error) { toast(sel.error, "bad"); return; }
   running = true;
   setRunning(true);
+  showPane("output");
   clearMarkers();
   if (settings.clearOnRun) con.clear();
   const preset = $("stdinText").value;
@@ -486,7 +489,7 @@ async function run() {
   let result;
   try {
     result = await runner.run({
-      files: sel.files, main: sel.main, settings, console: con, stdinMode: MODE, preset,
+      files: sel.files, main: sel.main, settings, console: con, graphics, stdinMode: MODE, preset,
       onStatus: setStatus,
       onProgress: engineProgress,
       onCompiled: (c) => {
@@ -502,6 +505,7 @@ async function run() {
   running = false;
   setRunning(false);
   engineReady();
+  if (graphics.root.contains(document.activeElement)) editor.focus();
   if (result && result.compiled !== false && !result.error) {
     if (result.stopped) con.exit("■ Stopped.", false);
     else if (result.trap) con.exit("✖ " + result.trap, false);
@@ -700,6 +704,9 @@ function showHelp() {
         <li>The generated <code>lex.yy.c</code>, <code>y.tab.c</code>, <code>y.tab.h</code> and <code>y.output</code> (yacc's LR states and any conflicts) appear in the <b>Files</b> tab.</li>
         <li>Type input and press <kbd>Enter</kbd>; <kbd>Ctrl</kbd>+<kbd>D</kbd> ends the input (then <code>yywrap()</code> is called). If you leave out <code>main</code>, <code>yywrap</code> or <code>yyerror</code>, the usual <code>-ll</code>/<code>-ly</code> versions are used.</li>
         <li>lex here is flex 2.5.4 and yacc is Berkeley yacc. The first Run on a computer prepares them (about 20 seconds).</li>` : ""}
+      ${LANG.id === "c" || LANG.id === "cpp" ? `<li><code>#include &lt;graphics.h&gt;</code> works as in Turbo C (and WinBGIm): the picture appears above the output. Keys go to the picture
+        after a click on it: <code>getch()</code> and <code>kbhit()</code> wait there. <b>Save picture</b> downloads it as a PNG file. The examples whose names start with
+        <i>Graphics</i> show lines, circles, filling, clipping and animations.</li>` : ""}
       ${LANG.id === "cpp" ? "<li>Exceptions (<code>try</code>/<code>catch</code>/<code>throw</code>) work; threads (<code>std::thread</code>) are not available.</li>" : ""}
       ${LANG.id === "java" ? (javaFull
         ? "<li>Full Java 21 (OpenJDK) runs in this browser. Console programs only: Swing/AWT windows, JDBC and networking are not available. Stop restarts the Java runtime (a few seconds).</li>"

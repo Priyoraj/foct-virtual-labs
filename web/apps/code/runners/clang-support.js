@@ -1,4 +1,5 @@
 // Small compatibility layer so typical lab programs (Turbo C / Dev-C++ habits) compile with Clang+WASI.
+import { COLORS_H, GRAPHICS_H, GRAPHICS_RT } from "./graphics-h.js";
 
 export const COMPAT_H = `/* FoCT Virtual Labs: included automatically */
 #ifndef FOCT_COMPAT_H
@@ -29,9 +30,7 @@ int cprintf(const char *format, ...);
 #ifdef __cplusplus
 }
 #endif
-enum COLORS { BLACK, BLUE, GREEN, CYAN, RED, MAGENTA, BROWN, LIGHTGRAY, DARKGRAY,
-              LIGHTBLUE, LIGHTGREEN, LIGHTCYAN, LIGHTRED, LIGHTMAGENTA, YELLOW, WHITE };
-#endif
+${COLORS_H}#endif
 `;
 
 export const DOS_H = `/* dos.h for FoCT Virtual Labs */
@@ -42,6 +41,12 @@ export const DOS_H = `/* dos.h for FoCT Virtual Labs */
 extern "C" {
 #endif
 void delay(unsigned int milliseconds);
+void sound(unsigned int frequency);
+void nosound(void);
+struct WORDREGS { unsigned short ax, bx, cx, dx, si, di, cflag, flags; };
+struct BYTEREGS { unsigned char al, ah, bl, bh, cl, ch, dl, dh; };
+union REGS { struct WORDREGS x; struct BYTEREGS h; };
+int int86(int number, union REGS *in, union REGS *out);   /* INT 33H only: the mouse, with graphics.h */
 #ifdef __cplusplus
 }
 #endif
@@ -82,7 +87,11 @@ export const RT_C = `/* FoCT Virtual Labs runtime support, linked into every pro
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
+#include <time.h>
 #include <unistd.h>
+
+/* a program may have a function of its own with one of these names */
+#define WEAK __attribute__((weak))
 
 __attribute__((import_module("foct"), import_name("system")))
 extern int __foct_host_system(const char *command);
@@ -92,7 +101,13 @@ __attribute__((constructor)) static void __foct_init(void) { setvbuf(stdout, NUL
 
 int system(const char *command) { return __foct_host_system(command); }
 
-char *gets(char *s) {
+/* Keys: from the picture of a program with graphics.h (-2: there is none), else from the output panel. */
+__attribute__((import_module("foct"), import_name("getch"))) extern int __foct_host_getch(void);
+__attribute__((import_module("foct"), import_name("kbhit"))) extern int __foct_host_kbhit(void);
+__attribute__((import_module("foct"), import_name("sound"))) extern void __foct_host_sound(unsigned int frequency);
+__attribute__((import_module("foct"), import_name("int86"))) extern int __foct_host_int86(int number, const void *in, void *out);
+
+WEAK char *gets(char *s) {
     int c; char *p = s;
     while ((c = getchar()) != EOF && c != '\\n') *p++ = (char)c;
     if (c == EOF && p == s) return NULL;
@@ -100,19 +115,33 @@ char *gets(char *s) {
     return s;
 }
 
-int getch(void) { return getchar(); }
-int getche(void) { return getchar(); }
-int kbhit(void) { return 0; }
-void clrscr(void) { fputs("\\x1b[2J\\x1b[H", stdout); }
-void gotoxy(int x, int y) { (void)x; (void)y; }
-void textcolor(int c) { (void)c; }
-void textbackground(int c) { (void)c; }
-int putch(int c) { return putchar(c); }
-int cputs(const char *s) { return fputs(s, stdout); }
-int cprintf(const char *fmt, ...) { va_list ap; va_start(ap, fmt); int n = vprintf(fmt, ap); va_end(ap); return n; }
-void delay(unsigned int ms) { usleep(ms * 1000u); }
-void Sleep(unsigned long ms) { usleep((useconds_t)(ms * 1000u)); }
-`;
+WEAK int getch(void) { int c = __foct_host_getch(); return c == -2 ? getchar() : c; }
+WEAK int getche(void) { int c = __foct_host_getch(); return c == -2 ? getchar() : putchar(c); }
+WEAK int kbhit(void) { return __foct_host_kbhit(); }
+WEAK void clrscr(void) { fputs("\\x1b[2J\\x1b[H", stdout); }
+WEAK void gotoxy(int x, int y) { (void)x; (void)y; }
+WEAK void textcolor(int c) { (void)c; }
+WEAK void textbackground(int c) { (void)c; }
+WEAK int putch(int c) { return putchar(c); }
+WEAK int cputs(const char *s) { return fputs(s, stdout); }
+WEAK int cprintf(const char *fmt, ...) { va_list ap; va_start(ap, fmt); int n = vprintf(fmt, ap); va_end(ap); return n; }
+/* The C library here knows only UTC: the PC's time zone comes from the browser (seconds east of Greenwich). */
+__attribute__((import_module("foct"), import_name("zone"))) extern int __foct_host_zone(double seconds);
+WEAK struct tm *localtime_r(const time_t *t, struct tm *tm) { time_t s = *t + __foct_host_zone((double)*t); return gmtime_r(&s, tm); }
+WEAK struct tm *localtime(const time_t *t) { static struct tm tm; return localtime_r(t, &tm); }
+WEAK time_t mktime(struct tm *tm) {
+    time_t t = timegm(tm);
+    t -= __foct_host_zone((double)(t - __foct_host_zone((double)t)));
+    localtime_r(&t, tm);
+    return t;
+}
+
+WEAK void delay(unsigned int ms) { usleep(ms * 1000u); }
+WEAK void Sleep(unsigned long ms) { usleep((useconds_t)(ms * 1000u)); }
+WEAK void sound(unsigned int f) { __foct_host_sound(f); }
+WEAK void nosound(void) { __foct_host_sound(0); }
+WEAK int int86(int n, const void *in, void *out) { return __foct_host_int86(n, in, out); }
+${GRAPHICS_RT}`;
 
 /* Wraps main() of C++ programs: WebAssembly exceptions that nobody catches would otherwise
    leave the program silently; print what g++ programs print and exit like abort(). */
@@ -191,7 +220,32 @@ int main(int argc, char **argv) { (void)argc; (void)argv; foct_main(${["argc", "
 `;
 }
 
+/** Programs written for Turbo C++: a C++ main() may be void in them. */
+const TURBO_HEADERS = /^[ \t]*#[ \t]*include[ \t]*[<"](?:graphics|conio|dos|iostream|fstream|iomanip)\.h[>"]/m;
+export const isTurbo = (sources) => sources.some((text) => TURBO_HEADERS.test(text));
+export const usesGraphics = (sources) => sources.some((text) => /^[ \t]*#[ \t]*include[ \t]*[<"]graphics\.h[>"]/m.test(text));
+
+/** while(1); at the end of a graphics program keeps its picture on a DOS screen. Here such a loop has to sleep, or the
+ *  last lines drawn would never appear. do { ... } while(1); stays as it is. */
+export function restingLoops(text) {
+  return text.replace(/([;{)}]|\belse)(\s*)(while\s*\(\s*(?:1|true)\s*\)|for\s*\(\s*;\s*;\s*\))(\s*);/g, (all, before, gap, loop, end, at) => {
+    if (before === "}" && loop[0] === "w") {
+      let depth = 0, i = at;
+      for (; i >= 0; i--) if (text[i] === "}") depth++; else if (text[i] === "{" && !--depth) break;
+      if (/\bdo\s*$/.test(text.slice(0, Math.max(0, i)))) return all;
+    }
+    return `${before}${gap}${loop}${end}delay(20);`;
+  });
+}
+
+// The old names of C++'s headers, which Turbo C++ programs use without "using namespace std"
+const OLD_CPP = (name) => `/* ${name}.h for FoCT Virtual Labs */\n#include <${name}>\nusing namespace std;\n`;
+
 export const INCLUDE_DIR = {
+  "graphics.h": GRAPHICS_H,
+  "iostream.h": OLD_CPP("iostream"),
+  "fstream.h": OLD_CPP("fstream"),
+  "iomanip.h": OLD_CPP("iomanip"),
   "foct_compat.h": COMPAT_H,
   "conio.h": CONIO_H,
   "dos.h": DOS_H,

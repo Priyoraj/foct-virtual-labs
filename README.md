@@ -9,6 +9,7 @@ Students open one address on the lab network and get these labs, which the home 
 | Lab | Status | How it works |
 |---|---|---|
 | **C** | ✅ Full | Clang 22 compiled to WebAssembly, runs in the student's browser. Live keyboard input, files, `math.h`, `time.h`. Turbo-C habits (`void main()`, `conio.h`, `getch`, `clrscr`, `gets`, `strrev`, `stricmp`, `itoa`, `system("cls")`, `dos.h`) are supported. |
+| **Computer graphics (C and C++)** | ✅ Built for FoCT | `graphics.h`, the BGI library of Turbo C, with WinBGIm's mouse functions and `COLOR(r, g, b)`: every drawing function, the 12 fill patterns, line styles, flood fill, viewports, `getimage` / `putimage`, pages, palettes, text (8 × 8 VGA letters; the stroked fonts are drawn with fonts of the PC). The picture appears above the output; `getch()`, `kbhit()` and `int86(0x33)` get keys and the mouse from it, `delay()` and `sound()` work. 18 examples: DDA, Bresenham, midpoint circle and ellipse, filling, transformations, clipping, Bezier, animations. |
 | **C++** | ✅ Full | Clang 22 + libc++ (C++11–C++23, STL, `bits/stdc++.h`), exceptions via WebAssembly exception handling (wasi-sdk 34 libraries); uncaught exceptions print the usual `terminate called after throwing …`. A precompiled-header cache makes repeat runs take about 1 s. No threads. |
 | **Java** | ✅ Full in secure mode, basic over HTTP | Over HTTPS: the real **OpenJDK 21** compiled to WebAssembly ([JavaBox](https://github.com/bmarti44/javabox)), exact Java behaviour, except that a browser allows only about 1,000 calls inside each other (recursion). Over plain HTTP: javac + TeaVM (7 MB, offline); console programs with `Scanner`, `printf`, exceptions, collections and threads work, but not files or thread pools. No Swing/AWT/JDBC either way. |
 | **Python (plain IDE)** | ✅ Full | Pyodide 314 (Python 3.14.2) with 356 packages: NumPy, pandas, Matplotlib (plots shown inline), SciPy, scikit-learn, statsmodels, SymPy, NetworkX, OpenCV, Pillow, NLTK, polars, duckdb … Extra pure-Python packages (seaborn, openpyxl, plotly, tabulate, XlsxWriter, prettytable, ipywidgets) are bundled and install on first import, and teachers can [add more while the labs run](#adding-python-packages-while-the-labs-run). Not possible in a browser: TensorFlow, PyTorch, tkinter/turtle. There is no pip: a `pip install` line, a missing module or `os.system` gets a plain hint under the error (which packages are already here and their `import` names). |
@@ -318,8 +319,8 @@ it, standard library only, and lists its experiments (*Experiment 3*, *Program 5
 the programs printed in them, their indentation kept. Tick experiments, then either:
 
 * **Use the manual's programs as they are.** Turbo C habits that a modern compiler refuses
-  (`conio.h`, `clrscr()`, `getch()`, `void main()`, `iostream.h`) are fixed and listed; Oracle SQL
-  is pointed out.
+  (`conio.h`, `clrscr()`, `getch()`, `void main()`, `iostream.h`) are fixed and listed (programs with
+  `graphics.h` stay as they are: the lab runs them); Oracle SQL is pointed out.
 * **Have the AI write one example for each experiment** (at most 10 per prompt), with the manual's
   aims, and optionally its programs, to rewrite so that they run in the lab.
 

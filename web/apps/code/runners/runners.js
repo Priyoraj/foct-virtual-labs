@@ -101,22 +101,25 @@ export class ClangRunner {
     return new Promise((resolve) => {
       const w = new Worker(new URL("./wasi-worker.js", import.meta.url), { type: "module" });
       const io = attachOutput(w, ctx);
+      const ring = ctx.graphics?.connect(w, ctx.stdinMode);
       const finish = (r) => {
         if (!this.current) return;
         this.current = null;
         w.terminate();
         ctx.console.cancelInput();
+        ctx.graphics?.end();
         resolve({ compiled: true, ...r });
       };
       this.current = { finish };
       w.onmessage = (ev) => {
         const m = ev.data;
         if (io.handle(m)) return;
+        if (m.type === "gfx") ctx.graphics?.handle(m);
         if (m.type === "exit") finish({ code: m.code, trap: m.trap, ms: m.ms, files: m.files });
       };
       w.onerror = (e) => finish({ code: null, trap: "Internal error: " + (e.message || "worker failed") });
       const files = ctx.files.map((f) => ({ name: f.name, data: enc.encode(f.text) }));
-      w.postMessage({ type: "run", wasm, files, stdin: io.stdin.config() }, [wasm.buffer]);
+      w.postMessage({ type: "run", wasm, files, ring, stdin: io.stdin.config() }, [wasm.buffer]);
     });
   }
 
