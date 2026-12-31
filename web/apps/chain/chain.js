@@ -1,12 +1,14 @@
 // The Blockchain lab: Solidity contracts are compiled (solc-worker.js), deployed on the lab's own chain (ledger.js, evm.js) and
 // called with forms. Everything runs and stays in this browser.
-import { toast, modal, prompt, saveToDisk, pickFiles, tryExample, escapeHtml as esc } from "/assets/js/foct.js";
+import { toast, modal, prompt, examOn, saveToDisk, pickFiles, tryExample, escapeHtml as esc } from "/assets/js/foct.js";
 import { EditorTabs } from "/assets/js/tabs.js";
 import { $, store, el, loadMonaco, makeEditor, panes, splitter, examplesMenu, keys, mayReplace, replaceTabs, setChip, status } from "/assets/js/lab.js";
 import { Ledger, pretty, brief, ether, ETHER } from "./ledger.js";
 import { NAMES } from "./evm.js";
 import { encode, encodeCall, decode, show as text, reason, event, signature, selector, typeOf, number } from "./abi.js";
 import { bytes, hex, keccak, concat, utf8, word, sign, num } from "./crypto.js";
+import { BlocksView, CallsView } from "./visual.js";
+import { MiningView, NetworkView } from "./consensus.js";
 import { EXAMPLES, START } from "./examples.js";
 
 const TABS = "foct.chain.tabs", SPLIT = "foct.chain.split";
@@ -234,13 +236,27 @@ function record(r, { title, f, make, values, c }) {
   for (const l of r.logs) { const e = event(l, allAbi("event")); row("Event", el("b", {}, e ? e.name : "unknown"), ` (${e ? e.args.map(([k, v]) => `${k}: ${friendly(v)}`).join(", ") : "0x" + hex(l.data)})`, l.address !== r.to ? `  from ${ledger.nameOf(l.address) || pretty(l.address)}` : ""); }
   row("Gas", `${r.gasUsed.toLocaleString("en")} of ${r.gasLimit.toLocaleString("en")}, which costs ${ether(r.fee, 9)} Ether at 1 gwei`); row("Block", `${r.number}, ${new Date(r.time * 1000).toLocaleString()}`); row("Hash", `0x${r.hash}`);
   row("Data", r.data.length ? `0x${hex(r.data.subarray(0, 200))}${r.data.length > 200 ? `… (${r.data.length} bytes)` : ""}` : "none");
-  const runs = r.steps > 0, card = el("details", { class: r.ok ? "good" : "bad" }, el("summary", {}, `${r.ok ? "✔" : "✖"} ${title}${r.value ? `  with ${ether(r.value)} Ether` : ""}  ·  ${ledger.nameOf(r.from)}  ·  ${r.ok ? `${r.gasUsed.toLocaleString("en")} gas` : error}`), el("table", {}, ...rows), runs ? el("button", { type: "button", class: "btn btn-sm", onclick: () => debug(r) }, `Go through its ${r.steps.toLocaleString("en")} steps`) : null);
+  const runs = r.steps > 0, card = el("details", { class: r.ok ? "good" : "bad" }, el("summary", {}, `${r.ok ? "✔" : "✖"} ${title}${r.value ? `  with ${ether(r.value)} Ether` : ""}  ·  ${ledger.nameOf(r.from)}  ·  ${r.ok ? `${r.gasUsed.toLocaleString("en")} gas` : error}`), el("table", {}, ...rows), el("div", { class: "log-do" }, el("button", { type: "button", class: "btn btn-sm", onclick: () => picture(r) }, "Show it as a picture"), runs ? el("button", { type: "button", class: "btn btn-sm", onclick: () => debug(r) }, `Go through its ${r.steps.toLocaleString("en")} steps`) : null));
   $("log").append(card);
   $("log").scrollTop = 1e9;
   changed();
 }
 /** After anything on the chain */
-function changed() { ledger.save(); accounts(); deployed(); if (show.now === "chain") chain(); }
+function changed() { ledger.save(); accounts(); deployed(); if (show.now === "chain") chain(); if (views.calls) views.calls.t = null; if (show.now === "visual") draw(); }
+
+// ---------------------------------------------------------------- pictures
+const views = {};
+/** The list of transactions folds away while a picture is shown; a click on its title opens and closes it. */
+const fold = (yes) => { document.querySelector(".log").classList.toggle("small", yes); };
+let shown = "blocks";
+function draw() {
+  const box = $("visualBody");
+  for (const b of document.querySelectorAll("[data-view]")) b.classList.toggle("on", b.dataset.view === shown);
+  if (box.dataset.view !== shown) { box.dataset.view = shown; box.textContent = ""; }
+  views[shown] ||= shown === "blocks" ? new BlocksView(box, ledger, (t) => picture(t)) : shown === "calls" ? new CallsView(box, ledger, known) : shown === "mining" ? new MiningView(box) : new NetworkView(box);
+  views[shown].draw();
+}
+function picture(t) { shown = "calls"; show("visual"); if (ledger.txs.includes(t)) views.calls.open(t, true); else toast("This transaction belongs to an earlier chain."); }
 
 // ---------------------------------------------------------------- accounts and blocks
 function accounts() {
@@ -364,13 +380,14 @@ const HELP = `<ul style="padding-left:18px;line-height:1.7;margin:0">
   <li><b>Deploy and call:</b> choose the account that pays, a contract and its inputs, then <b>Deploy</b>. The functions of the contract appear as buttons: plain ones only read (free), blue ones are transactions, orange ones can take the Ether of <b>Value</b>. Public variables show their values by themselves.</li>
   <li>Inputs: numbers as <code>12</code>, <code>2e18</code> or <code>1.5 ether</code>, texts with or without quotes, lists as <code>[1, 2, 3]</code>, structs as lists of their values.</li>
   <li>The list below has every <b>transaction</b>: gas, events, the reason of a failure. <b>Go through its steps</b> opens the debugger with the stack, the storage and the line of the program.</li>
+  <li><b>Visualize</b> draws it: the blocks with their links (change an old one and see the chain break), the calls of a transaction with the way of the Ether, mining with a nonce and the Merkle tree, and a network of computers with forks and a 51 % attack.</li>
   <li>The <b>chain</b> is your own: ten accounts with 100 Ether each, one block for each transaction. It stays in this browser. For auctions and deadlines put the clock forward in <b>Chain</b>.</li>
   <li><code>import "./Token.sol"</code> takes another tab; <code>import "@openzeppelin/contracts/token/ERC20/ERC20.sol"</code> takes the library, which the lab has with it.</li></ul>`;
 
 async function boot() {
   monaco = await loadMonaco();
   editor = makeEditor(monaco, $("editor"), { tabSize: 4, glyphMargin: false });
-  show = panes((name) => { if (name === "chain") chain(); if (name === "steps") drawStep(); else lineMark?.clear(); });
+  show = panes((name) => { fold(name === "visual"); if (name === "chain") chain(); if (name === "visual") draw(); if (name === "steps") drawStep(); else lineMark?.clear(); });
   tabs = new EditorTabs({ monaco, editor, bar: $("tabs"), key: TABS, language: (n) => (/\.sol$/i.test(n) ? "sol" : /\.json$/i.test(n) ? "json" : "plaintext"), ext: ".sol", exts: /\.(sol|txt|json|md)$/i, base: "contract", tabSize: 4,
     template: (n) => { const c = n.replace(/\.\w+$/, "").replace(/\W+/g, "_").replace(/^\d+/, ""); return `// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ncontract ${c ? c[0].toUpperCase() + c.slice(1) : "Contract"} {\n\n}\n`; }, onChange: () => { if (tabs) { lineMark?.clear(); chooser(); soon(); } } });
   tabs.restore(START);
@@ -378,9 +395,14 @@ async function boot() {
   keys({ monaco, editor, run: compile, save, open });
   $("btnCompile").onclick = compile; $("btnNew").onclick = () => tabs.newTab(); $("btnOpen").onclick = open; $("btnSave").onclick = () => save();
   $("btnClear").onclick = () => { $("log").textContent = ""; };
+  $("logTitle").onclick = () => { fold(!document.querySelector(".log").classList.contains("small")); if (show.now === "visual") draw(); };
+  for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => { shown = b.dataset.view; draw(); };
+  $("btnFull").hidden = examOn() || !document.fullscreenEnabled;
+  $("btnFull").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("visual").requestFullscreen());
+  document.addEventListener("fullscreenchange", () => { $("btnFull").textContent = document.fullscreenElement ? "Back" : "Full screen"; if (show.now === "visual") setTimeout(draw, 60); });
   $("contract").onchange = () => { maker(); compiled(); };
   $("account").onchange = () => { accounts(); deployed(); };
-  $("btnReset").onclick = async () => { if (await modal({ title: "Start a new chain?", html: "<p>All contracts, blocks and balances are deleted. Your files stay.</p>", actions: [{ label: "Cancel", value: false }, { label: "Start a new chain", value: true, danger: true }] })) { ledger.reset(); trace = null; $("log").textContent = ""; say("A new chain: ten accounts with 100 Ether each."); changed(); } };
+  $("btnReset").onclick = async () => { if (await modal({ title: "Start a new chain?", html: "<p>All contracts, blocks and balances are deleted. Your files stay.</p>", actions: [{ label: "Cancel", value: false }, { label: "Start a new chain", value: true, danger: true }] })) { ledger.reset(); trace = null; for (const k of ["blocks", "calls"]) delete views[k]; $("log").textContent = ""; say("A new chain: ten accounts with 100 Ether each."); changed(); } };
   for (const b of document.querySelectorAll("[data-later]")) b.onclick = () => { const s = +b.dataset.later; ledger.ahead += s; const k = ledger.seal([]); say(s ? `The clock is ${b.textContent} later now: block ${k.number}, ${new Date(k.time * 1000).toLocaleString()}` : `Block ${k.number} without transactions`); clock(); changed(); };
   examplesMenu({ lab: "chain", groups: [["", EXAMPLES]], load: loadExample, commands: { help: () => modal({ title: "Blockchain lab: quick help", html: HELP }) } });
   splitter(SPLIT);

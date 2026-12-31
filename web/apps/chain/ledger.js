@@ -10,6 +10,11 @@ export function pretty(a) { const h = hex(keccak(utf8(a))); return "0x" + [...a]
 export const brief = (a) => { const p = pretty(a); return `${p.slice(0, 6)}…${p.slice(-4)}`; };
 export function ether(v, digits = 6) { const neg = v < 0n, a = neg ? -v : v, whole = a / ETHER, rest = (a % ETHER).toString().padStart(18, "0").slice(0, digits).replace(/0+$/, ""); return `${neg ? "-" : ""}${whole}${rest ? "." + rest : ""}`; }
 
+// What makes the hashes: a transaction's from its content, a block's from its number, the hash before it, its time and its transactions
+export const hashOfTx = (t) => hex(keccak(concat(bytes(t.from), word(BigInt(t.nonce)), t.to ? bytes(t.to) : new Uint8Array(0), word(t.value), t.data)));
+export const rootOf = (hashes) => hex(keccak(concat(new Uint8Array(0), ...hashes.map((h) => bytes(h)))));
+export const hashOfBlock = (b) => hex(keccak(concat(word(BigInt(b.number)), bytes(b.parent), word(BigInt(b.time)), bytes(b.root))));
+
 const text = (k, v) => (typeof v === "bigint" ? { $n: v.toString(16) } : v instanceof Uint8Array ? { $b: hex(v) } : v instanceof Map ? { $m: [...v] } : v);
 const value = (k, v) => (v && typeof v === "object" ? (v.$n !== undefined ? BigInt("0x" + v.$n) : v.$b !== undefined ? bytes(v.$b) : v.$m !== undefined ? new Map(v.$m) : v) : v);
 
@@ -42,9 +47,9 @@ export class Ledger {
   }
   /** A new block. Its hash covers its number, the hash of the block before, its time and its transactions. */
   seal(txs, time = this.now) {
-    const number = this.blocks.length, parent = this.last?.hash || "0".repeat(64), root = hex(keccak(concat(new Uint8Array(0), ...txs.map((t) => bytes(t.hash)))));
+    const number = this.blocks.length, parent = this.last?.hash || "0".repeat(64), root = rootOf(txs.map((t) => t.hash));
     const block = { number, parent, time, root, txs: txs.map((t) => t.hash), gas: txs.reduce((n, t) => n + t.gasUsed, 0) };
-    block.hash = hex(keccak(concat(word(BigInt(number)), bytes(parent), word(BigInt(time)), bytes(root))));
+    block.hash = hashOfBlock(block);
     this.blocks.push(block);
     return block;
   }
@@ -55,7 +60,7 @@ export class Ledger {
     const r = transact(this.world, this.context(number, time), { ...tx, gasPrice: GWEI });
     if (r.refused) return r;
     const t = { ...tx, ...r, nonce, time, number, fee: BigInt(r.gasUsed) * GWEI, before };
-    t.hash = hex(keccak(concat(bytes(tx.from), word(nonce), tx.to ? bytes(tx.to) : new Uint8Array(0), word(tx.value), tx.data)));
+    t.hash = hashOfTx(t);
     this.txs.push(t);
     this.seal([t], time);
     return t;
@@ -63,11 +68,12 @@ export class Ledger {
   /** A call that changes nothing: views, and trying out */
   call(tx) { return transact(this.world, this.context(), { value: 0n, gasLimit: 30000000, ...tx, gasPrice: GWEI }, { dry: true }); }
 
-  /** Runs a transaction of the past again, on the chain as it was then, and watches every step. */
-  replay(t, watch) {
+  /** Runs a transaction of the past again, on the chain as it was then, and watches every step (watch), or its calls, events
+   *  and changes of the storage (tell). before(world): the chain just before it */
+  replay(t, watch, tell = null, before = null) {
     const world = new World();
     for (const a of this.accounts) world.own(a.address).balance = 100n * ETHER;
-    for (const x of this.txs) { transact(world, this.context(x.number, x.time), { ...x, gasPrice: GWEI }, x === t ? { watch } : {}); if (x === t) return world; }
+    for (const x of this.txs) { if (x === t) before?.(world); transact(world, this.context(x.number, x.time), { ...x, gasPrice: GWEI }, x === t ? { watch, tell } : {}); if (x === t) return world; }
     return world;
   }
 }

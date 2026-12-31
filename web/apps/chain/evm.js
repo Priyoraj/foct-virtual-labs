@@ -55,8 +55,8 @@ function targets(code) { let t = jumps.get(code); if (!t) { t = new Uint8Array(c
 
 export class Machine {
   /** world; block: { number, timestamp, coinbase, gasLimit, basefee, chainId, hashOf(number) }; tx: { origin, gasPrice }; watch(step): optional */
-  constructor(world, block, tx, watch = null) {
-    Object.assign(this, { world, block, tx, watch, logs: [], refund: 0, warm: new Set(), slots: new Set(), transient: new Map(), original: new Map(), created: new Set(), dead: new Set(), steps: 0 });
+  constructor(world, block, tx, watch = null, tell = null) {
+    Object.assign(this, { world, block, tx, watch, tell, logs: [], refund: 0, warm: new Set(), slots: new Set(), transient: new Map(), original: new Map(), created: new Set(), dead: new Set(), steps: 0 });
   }
   // what an undone call has "warmed", written or refunded is undone too
   mark() { return { w: this.world.mark(), logs: this.logs.length, refund: this.refund, warm: this.warm, slots: this.slots, transient: this.transient, dead: this.dead }; }
@@ -69,6 +69,7 @@ export class Machine {
   call(m) {
     const at = this.mark();
     this.keep();
+    this.tell?.({ type: "call", kind: m.moves === false ? "delegatecall" : m.still ? "staticcall" : "call", from: m.moves !== false ? m.caller : m.to, to: m.moves !== false ? m.to : m.codeAt, value: m.moves !== false ? m.value : 0n, data: m.data, depth: m.depth });
     if (m.moves !== false) this.move(m.caller, m.to, m.value);
     const n = BigInt("0x" + m.codeAt), pre = n > 0n && n < 11n ? PRECOMPILED[Number(n)] : null;
     let r;
@@ -77,6 +78,7 @@ export class Machine {
       r = !p || p.gas > m.gas ? { ok: false, out: NONE, left: 0, error: "out of gas in a built-in contract" } : { ok: true, out: p.out, left: m.gas - p.gas };
     } else { const code = this.world.get(m.codeAt).code; r = code.length ? this.run({ ...m, code }) : { ok: true, out: NONE, left: m.gas }; }
     if (!r.ok) this.back(at);
+    this.tell?.({ type: "end", ok: r.ok, out: r.out, error: r.error, depth: m.depth });
     return r;
   }
 
@@ -87,6 +89,7 @@ export class Machine {
     if (here.nonce || here.code.length) return { ok: false, out: NONE, left: 0, error: "there is a contract at this address already" };
     const at = this.mark();
     this.keep();
+    this.tell?.({ type: "call", kind: "create", from: m.caller, to: m.address, value: m.value, data: m.init, depth: m.depth });
     w.own(m.address);
     w.set(m.address, "nonce", 1n);
     if (here.storage.size) w.set(m.address, "storage", new Map());
@@ -100,6 +103,7 @@ export class Machine {
       else { r.left -= cost; w.set(m.address, "code", r.out); r.address = m.address; }
     }
     if (!r.ok) this.back(at);
+    this.tell?.({ type: "end", ok: r.ok, out: r.ok ? NONE : r.out, error: r.error, depth: m.depth });
     return r;
   }
 
@@ -213,6 +217,7 @@ export class Machine {
             if (was) { if (!now) this.refund -= 4800; else if (!v) this.refund += 4800; }
             if (v === was) this.refund += was ? 2800 : 19900;
           }
+          if (v !== now) this.tell?.({ type: "store", to: self, slot: k, value: v, was: now });
           world.store(self, k, v);
           break;
         }
@@ -234,6 +239,7 @@ export class Machine {
           const t = room(at, n);
           use(8 * Number(n));
           this.logs.push({ address: self, topics, data: f.mem.slice(t, t + Number(n)) });
+          this.tell?.({ type: "log", log: this.logs[this.logs.length - 1] });
           break;
         }
         case 0xf0: case 0xf5: {
@@ -280,6 +286,7 @@ export class Machine {
           if (!this.warm.has(a)) { this.warm.add(a); use(2600); }
           if (all && world.isEmpty(a)) use(25000);
           this.move(self, a, all);
+          if (this.tell) { this.tell({ type: "call", kind: "selfdestruct", from: self, to: a, value: all, data: NONE, depth: f.depth + 1 }); this.tell({ type: "end", ok: true, out: NONE, depth: f.depth + 1 }); }
           if (this.created.has(self)) { if (a === self) world.set(self, "balance", 0n); this.dead.add(self); }
           return NONE;
         }
@@ -315,13 +322,13 @@ const PRECOMPILED = {
 export function baseGas(data, creates) { let g = 21000; for (const b of data) g += b ? 16 : 4; return creates ? g + 32000 + 2 * words(data.length) : g; }
 
 /** A whole transaction: { from, to (null creates a contract), value, data, gasLimit, gasPrice } -> receipt. dry: a call, nothing stays. */
-export function transact(world, block, tx, { dry = false, watch = null } = {}) {
+export function transact(world, block, tx, { dry = false, watch = null, tell = null } = {}) {
   const from = world.get(tx.from), base = baseGas(tx.data, !tx.to), limit = tx.gasLimit, price = dry ? 0n : tx.gasPrice, creates = !tx.to;
   const refuse = (error) => ({ refused: true, ok: false, error });
   if (base > limit) return refuse(`the gas limit is too low: this transaction needs at least ${base} gas`);
   if (from.balance < tx.value + BigInt(limit) * price) return refuse("the account has not enough Ether for the value and the gas");
   if (creates && tx.data.length > 49152) return refuse("the contract is too large to be created (49 KB with its constructor)");
-  const start = world.mark(), nonce = from.nonce, m = new Machine(world, block, { origin: tx.from, gasPrice: tx.gasPrice }, watch), address = creates ? createAddress(tx.from, nonce) : null;
+  const start = world.mark(), nonce = from.nonce, m = new Machine(world, block, { origin: tx.from, gasPrice: tx.gasPrice }, watch, tell), address = creates ? createAddress(tx.from, nonce) : null;
   world.set(tx.from, "balance", from.balance - BigInt(limit) * price);
   world.set(tx.from, "nonce", nonce + 1n);
   for (const a of [tx.from, creates ? address : tx.to, block.coinbase]) m.warm.add(a);

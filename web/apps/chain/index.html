@@ -48,6 +48,7 @@
     <div class="rtabs" role="tablist">
       <button class="rtab active" data-pane="deploy" role="tab">Deploy and call</button>
       <button class="rtab" data-pane="chain" role="tab">Chain</button>
+      <button class="rtab" data-pane="visual" role="tab">Visualize</button>
       <button class="rtab" data-pane="compiled" role="tab">Compiled</button>
       <button class="rtab" data-pane="steps" role="tab">Debugger</button>
       <span class="spacer"></span>
@@ -70,10 +71,14 @@
         <div class="head">Accounts</div><div id="accounts"></div>
         <div class="head">Blocks, the newest first</div><div id="blocks"></div>
       </div>
+      <div data-pane="visual" class="visual" id="visual" hidden>
+        <div class="v-tabs"><button class="on" data-view="blocks">Blocks</button><button data-view="calls">Calls</button><button data-view="mining">Mining</button><button data-view="network">Network</button><span class="spacer"></span><button id="btnFull" title="The whole screen, for a projector (Esc goes back)">Full screen</button></div>
+        <div class="v-body" id="visualBody"></div>
+      </div>
       <div data-pane="compiled" hidden><div id="compiled"></div></div>
       <div data-pane="steps" hidden><div id="steps"></div></div>
     </div>
-    <div class="log"><div class="log-bar">Transactions<span class="spacer"></span><button class="btn btn-ghost btn-sm" id="btnClear" title="Clear this list; the chain stays">Clear</button></div><div id="log" tabindex="0" aria-live="polite"></div></div>
+    <div class="log"><div class="log-bar"><button class="log-title" id="logTitle" title="Fold this list away, or open it">Transactions</button><span class="spacer"></span><button class="btn btn-ghost btn-sm" id="btnClear" title="Clear this list; the chain stays">Clear</button></div><div id="log" tabindex="0" aria-live="polite"></div></div>
   </section>
 </main>
 <footer class="statusbar">
