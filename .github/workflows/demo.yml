@@ -33,6 +33,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Exam mode (each lab starts when it is the only one)
+        run: python tools/check_exam.py
+
       - name: Reuse downloaded runtimes
         uses: actions/cache@v6
         with:

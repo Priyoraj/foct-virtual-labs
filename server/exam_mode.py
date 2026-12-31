@@ -70,8 +70,9 @@ CATEGORIES = [("Programming", ["c", "cpp", "java", "python", "jupyter", "r"]),
               ("Office and diagrams", ["office", "drawio"])]
 CODE_LABS = {"c", "cpp", "java", "python", "r", "lex"}
 NEEDS = [   # URL prefix -> the labs that use it (first match wins)
-    ("/apps/code/runners/r-", {"r", "jupyter"}), ("/apps/code/runners/stdin.js", CODE_LABS | {"jupyter"}),     # R in notebooks
-    ("/apps/code/hints.js", CODE_LABS | {"jupyter"}),
+    # hints.js, for every language, loads the list of R's packages; R in notebooks needs it too
+    *((f"/apps/code/{f}.js", CODE_LABS | {"jupyter"}) for f in ("hints", "runners/r-packages", "runners/stdin")),
+    ("/apps/code/runners/r-", {"r", "jupyter"}),
     ("/apps/code/", CODE_LABS), ("/apps/notebook/", {"jupyter"}), ("/apps/sql/", {"sql"}), ("/apps/mongo/", {"mongo"}),
     ("/apps/cdtools/", {"cdtools"}), ("/apps/spice/", {"spice"}), ("/apps/circuit/", {"circuit"}),
     ("/apps/netsim/", {"netsim"}), ("/apps/packets/", {"packets"}), ("/apps/oslab/", {"oslab"}),
