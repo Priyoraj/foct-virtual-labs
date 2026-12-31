@@ -4,7 +4,7 @@ server, ready for a static web host such as GitHub Pages.
 
     python tools/make_demo.py --setup --base /foct-virtual-labs/ --out _site
 
---setup first runs tools/setup.py for the runtimes the demo needs (about 1.3 GB of downloads,
+--setup first runs tools/setup.py for the runtimes the demo needs (about 1.4 GB of downloads,
 cached in ./.downloads). --base is the path the site is published at: the labs ask the server
 for "/apps/...", "/runtimes/..." and so on, so the copy gets that prefix.
 
@@ -12,8 +12,8 @@ Exam mode is left out: it needs the lab server. Full Java 21 needs a cross-origi
 which tools/demo/isolate.js sees to. Four parts are made smaller, to stay under GitHub Pages' 1 GB:
 - the files of the Linux machines (OS, System Software and Linux Labs) are stored as zstd, well
   under half their size; the emulator, v86, unpacks them itself;
-- the biggest program files (of the C compiler, Java, R, Office and the Packet Analyzer) are stored as
-  gzip (PACKED), and the browser unpacks them;
+- the biggest program files (of the C compiler, Java, R, Octave, PHP, Solidity, Office, the Packet Analyzer and others)
+  are stored as gzip (PACKED), and the browser unpacks them;
 - Python comes without its packages' test suites and without SKIPPED_PACKAGES;
 - draw.io comes without its source code, which it does not use.
 R comes without packages: when a program needs one, the browser gets it from R's public server for browsers.
@@ -45,12 +45,14 @@ MARKER = ".foct-demo"          # marks a demo build folder, so --out never delet
 
 SETUP_STEPS = ["monaco", "clang", "teavm", "javabox", "pyodide", "pywheels", "jupyterlite", "webr", "sql", "mongo",
                "lexyacc", "viz", "wiregasm", "oslab", "linuxlab", "dos8086", "iot", "spice", "circuit", "office",
-               "drawio"]
+               "drawio", "h2", "php", "weblibs", "iverilog", "swipl", "octave", "octavepkg", "octavelite", "git", "solidity", "asm"]
 # Folders, and for Java a file: its folder is there without the runtime too, with FoCT's own part
 NEEDED = ["vendor/monaco", "runtimes/clang", "runtimes/teavm", "runtimes/javabox/javabox-direct.wasm",
           "runtimes/pyodide", "runtimes/pywheels", "runtimes/webr", "runtimes/sql", "runtimes/mongo",
           "runtimes/lexyacc", "runtimes/viz", "runtimes/wiregasm", "runtimes/oslab", "runtimes/linuxlab",
-          "runtimes/dos", "runtimes/iot", "runtimes/spice", "apps/notebook", "apps/circuit", "apps/office", "apps/drawio"]
+          "runtimes/dos", "runtimes/iot", "runtimes/spice", "runtimes/h2", "runtimes/php", "runtimes/weblibs",
+          "runtimes/iverilog", "runtimes/swipl", "runtimes/octave", "runtimes/octavepkg", "runtimes/octavelite",
+          "runtimes/git", "runtimes/solidity", "runtimes/asm", "apps/notebook", "apps/circuit", "apps/office", "apps/drawio"]
 DRAWIO = "apps/drawio/"
 LEFT_OUT = {"foct-lab-ca.crt",
             # draw.io's source code: the app has it all in app.min.js and asks for these only with ?dev=1 ...
@@ -74,6 +76,7 @@ FROM_PYODIDE = {"rateslib"}
 # GitHub Pages packs what it sends anyway.
 CLANG, JAVA = "runtimes/clang/", "runtimes/javabox/"
 OFFICE, PACKETS, R = "apps/office/wasm/x2t/", "runtimes/wiregasm/", "runtimes/webr/"
+PHP, SOLIDITY, ASM, OCTAVE, RUNNERS = "runtimes/php/", "runtimes/solidity/", "runtimes/asm/", "runtimes/octave", "apps/code/runners/"
 PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js", {
                'new URL("./llvm.core.wasm", import.meta.url))':
                'new URL("./llvm.core.wasm.gz", import.meta.url)).then(unpacked)'}),
@@ -95,7 +98,34 @@ PACKED = [(CLANG + "llvm.core.wasm", CLANG + "bundle.js", {
           (R + "R.wasm", R + "R.js", {
                'fetch(binaryFile,{credentials:"same-origin"})': 'fetch(binaryFile+".gz").then(unpacked)',
                "await readAsync(binaryFile)":
-               'await fetch(binaryFile+".gz").then(unpacked).then((r)=>r.arrayBuffer())'})]
+               'await fetch(binaryFile+".gz").then(unpacked).then((r)=>r.arrayBuffer())'}),
+          (PHP + "8_4_29/php_8_4.wasm", PHP + "php.js", {
+               "var response = fetch(binaryFile, {\n\t\t\t\t\tcredentials: 'same-origin',\n\t\t\t\t});":
+               "var response = fetch(binaryFile + '.gz').then(unpacked);",
+               "await readAsync(binaryFile)": "await fetch(binaryFile + '.gz').then(unpacked).then((r) => r.arrayBuffer())"}),
+          (SOLIDITY + "soljson.js", "apps/chain/solc-worker.js", {
+               'await fetch(new URL("/runtimes/solidity/soljson.js", self.location.href));':
+               'await fetch(new URL("/runtimes/solidity/soljson.js.gz", self.location.href)).then(unpacked);'}),
+          (SOLIDITY + "openzeppelin.json", "apps/chain/chain.js", {
+               'fetch("/runtimes/solidity/openzeppelin.json")': 'fetch("/runtimes/solidity/openzeppelin.json.gz").then(unpacked)'}),
+          (ASM + "mips.mjs", "apps/asm/machine.js", {
+               "import(ARCHS[arch].file)":
+               'fetch(ARCHS[arch].file + ".gz").then(unpacked).then((r) => r.text())'
+               '.then((t) => import(URL.createObjectURL(new Blob([t], { type: "text/javascript" }))))'}),
+          (ASM + "riscv.mjs", "apps/asm/machine.js", {}),
+          ("runtimes/swipl/swipl-web.wasm", RUNNERS + "prolog-worker.js", {
+               "const read = async (name) => { const r = await fetch(AT + name);":
+               "const read = async (name) => { const r = await (/\\.(wasm|data)$/.test(name) ? fetch(`${AT}${name}.gz`).then(unpacked) : fetch(AT + name));"}),
+          ("runtimes/swipl/swipl-web.data", RUNNERS + "prolog-worker.js", {}),
+          *((f"runtimes/iverilog/wasm/{n}.wasm", RUNNERS + "verilog-worker.js", {
+               "const r = await fetch(at(f));": 'const r = await (f.endsWith(".wasm") ? fetch(at(f) + ".gz").then(unpacked) : fetch(at(f)));'}
+             if n == "ivl" else {}) for n in ("ivl", "vvp", "ivlpp")),
+          # Octave, both versions; and its packages, which it needs at once: see tools/demo/gunzip.js
+          (OCTAVE + "/octave.wasm", RUNNERS + "octave-worker.js", {
+               "const get = async (url, as) => { const r = await fetch(url);":
+               "const get = async (url, as) => { const r = await (/\\.(wasm|data|oct)$/.test(url) ? fetch(`${url}.gz`).then(unpacked) : fetch(url));",
+               'read(`${name}.data`, "arraybuffer")': 'gunzip(new Uint8Array(read(`${name}.data.gz`, "arraybuffer")))'}),
+          *((OCTAVE + n, RUNNERS + "octave-worker.js", {}) for n in ("/octave.data", "/toolkit.oct", "lite/octave.wasm", "lite/octave.data", "lite/more.data"))]
 UNPACKED = """
 // FoCT Virtual Labs online demo: this file is stored as gzip
 function unpacked(r) {
@@ -249,11 +279,13 @@ def pack_big(out):
         plain.with_name(plain.name + ".gz").write_bytes(small)
         plain.unlink()
         return len(data), len(small)
-    with ThreadPoolExecutor(len(PACKED)) as pool:
-        sizes = list(pool.map(pack, [name for name, *_ in PACKED]))
-    for loader in dict.fromkeys(by for _, by, _ in PACKED):
-        text, saved = (out / loader).read_bytes().decode("utf-8"), 0
-        for (name, by, changes), (before, after) in zip(PACKED, sizes):
+    bundles = [(p.relative_to(out).as_posix(), RUNNERS + "octave-worker.js", {}) for p in sorted((out / (OCTAVE + "pkg")).glob("*.data"))]
+    everything = PACKED + bundles
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        sizes = list(pool.map(pack, [name for name, *_ in everything]))
+    for loader in dict.fromkeys(by for _, by, _ in everything):
+        text, saved = (out / loader).read_bytes().decode("utf-8").replace("\r\n", "\n"), 0
+        for (name, by, changes), (before, after) in zip(everything, sizes):
             if by != loader:
                 continue
             for old, new in changes.items():
@@ -265,9 +297,11 @@ def pack_big(out):
             text, n = re.subn(r"\bvar totalSize = (\d+);", lambda m: f"var totalSize = {int(m[1]) - saved};", text)
             if n != 1:
                 fail(f"{loader}: did not find the size of all its files once")
+        if "gunzip(" in text:
+            text += (ROOT / "tools" / "demo" / "gunzip.js").read_text(encoding="utf-8")
         (out / loader).write_bytes((text + UNPACKED).encode("utf-8"))
     before, after = (sum(s) / 2**20 for s in zip(*sizes))
-    log(f"  biggest program files: {len(PACKED)} files packed, {before:.0f} MB -> {after:.0f} MB")
+    log(f"  biggest program files: {len(everything)} files packed, {before:.0f} MB -> {after:.0f} MB")
 
 
 def own_files(out):

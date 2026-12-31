@@ -26,7 +26,7 @@ function start() {
     postMessage({ type: "progress", value: 0.6 });
     const SWIPL = new Function(`${code}\n;return SWIPL;`)();
     const M = await SWIPL({
-      arguments: ["-q"], locateFile: (f) => AT + f, wasmBinary: wasm, getPreloadedPackage: () => data,
+      arguments: ["-q"], locateFile: (f) => (f.endsWith(".wasm") ? URL.createObjectURL(new Blob([wasm], { type: "application/wasm" })) : AT + f), getPreloadedPackage: () => data,
       preRun: [(m) => m.FS.init(() => null, put("stdout"), put("stderr"))],
     });
     ({ prolog } = M);

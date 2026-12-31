@@ -59,10 +59,11 @@ at most, and the home page has a *Clear my lab data* button for shared PCs:
 ## Online demo
 
 **[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has all the
-labs: C, C++, Java, Python, Jupyter, R, SQL, MongoDB, the OS Lab, the Linux Lab, the System Software Lab,
-Lex & Yacc, the Compiler Design Tools, the Network Simulator, the Packet Analyzer, the SPICE and circuit
-simulators, the 8086 Microprocessor Lab, the IoT Lab (its cloud then lives in the browser), Office and
-draw.io. Only exam mode is left out: it needs the lab server.
+labs: C, C++, Java, Python, Jupyter, R, Octave (both versions), Prolog, Web Programming, Git, SQL, MongoDB,
+the OS Lab, the Linux Lab, the System Software Lab, Lex & Yacc, the Compiler Design Tools, the Network
+Simulator, the Packet Analyzer, the SPICE and circuit simulators, Verilog, the 8086 Microprocessor Lab,
+MIPS and RISC-V, the IoT Lab (its cloud then lives in the browser), the Blockchain Lab, Quantum Circuits,
+Office and draw.io. Only exam mode is left out: it needs the lab server.
 
 * **Full Java 21** needs a cross-origin isolated page, which GitHub Pages does not offer. In the demo a
   small service worker (`tools/demo/isolate.js`) sees to that. Phones, tablets and browsers without
@@ -70,9 +71,9 @@ draw.io. Only exam mode is left out: it needs the lab server.
 * **Size:** GitHub Pages publishes at most 1 GB. Each build shows the size on its page on GitHub, under
   *Annotations*, with a warning when little room is left. A demo that is too big is not published: the one
   that is online stays. To save room, the Linux machines' files and the biggest program files
-  (of the C compiler, Java, R, Office and the Packet Analyzer) are stored compressed, draw.io comes without
-  its source code, and Python without its packages' test suites. The lab's Python packages are all
-  there but psycopg, as a browser cannot connect to PostgreSQL. rateslib, whose licence does not allow
+  (of the C compiler, Java, R, Octave, PHP, Solidity, Office, the Packet Analyzer and others) are stored
+  compressed, and the browser unpacks them; draw.io comes without its source code, and Python without its
+  packages' test suites. The lab's Python packages are all there but psycopg, as a browser cannot connect to PostgreSQL. rateslib, whose licence does not allow
   others to publish it, comes from Pyodide's own server when a program imports it. R's packages come
   from the server of R for browsers ([repo.r-wasm.org](https://repo.r-wasm.org)), which has about 24,000.
 * **Traffic:** GitHub Pages is meant for up to 100 GB a month, and the first start of full Java, for
@@ -798,6 +799,7 @@ tools/loadtest.py          simulates many PCs opening a lab, or taking an exam, 
 tools/check_exam.py        checks that every lab starts when it is the only one in an exam (GitHub runs it)
 tools/make_demo.py         builds the online demo (the labs without exam mode) for GitHub Pages
 tools/demo/isolate.js      in the online demo: what full Java 21 needs and GitHub Pages does not send
+tools/demo/gunzip.js       in the online demo: unpacks Octave's packages while Octave waits
 .github/workflows/demo.yml builds and publishes the online demo after every change to main
 tools/jupyterlite/         JupyterLite's settings, the welcome notebooks, and r-extension.js, which brings in the R kernel
 tools/drawio/              for draw.io: its settings (PreConfig.js), its templates, saving, drafts and exams
