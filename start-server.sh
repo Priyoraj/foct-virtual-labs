@@ -13,7 +13,7 @@ if [ -z "$PY" ]; then
 fi
 
 if [ ! -f web/runtimes/pyodide/pyodide.mjs ]; then
-  echo "The lab runtimes are not installed yet. Downloading them now (about 1.3 GB, needs internet once)..."
+  echo "The lab runtimes are not installed yet. Downloading them now (about 1.6 GB, needs internet once)..."
   "$PY" tools/setup.py || { echo "Setup failed. Check the internet connection and try again."; exit 1; }
 fi
 

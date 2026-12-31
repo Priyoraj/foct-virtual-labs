@@ -22,6 +22,7 @@
     <option value="cpp">C++</option>
     <option value="java">Java</option>
     <option value="python">Python</option>
+    <option value="r">R</option>
     <option value="lex">Lex &amp; Yacc</option>
   </select>
   <div class="tb">
@@ -73,6 +74,10 @@
       <div class="files-pane" data-pane="files" hidden>
         <p class="hint">Files your program creates (with <code>fopen</code>, <code>open()</code>, <code>ofstream</code>&hellip;) appear here. Your editor tabs are also visible to the program as files.</p>
         <ul id="fileList" class="file-list"></ul>
+        <div id="dataFiles" hidden>
+          <p class="hint">Data files that you opened. Programs read them by their names, until you leave this page:</p>
+          <ul id="dataList" class="file-list"></ul>
+        </div>
       </div>
     </div>
   </section>

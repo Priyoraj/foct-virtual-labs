@@ -15,10 +15,12 @@ export class Console {
     this.inputResolve = null;
     this.onLinkClick = null;
     this.history = [];
+    this.plots = new Map();
   }
 
   clear() {
     this.cancelInput();
+    this.plots.clear();
     this.queue.length = 0;
     this.pre.textContent = "";
     this.size = 0;
@@ -50,6 +52,7 @@ export class Console {
         text = text.slice(cls + 4);
       }
       text = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n/g, "\n");
+      if (text.includes("\r")) text = this.overwrite(lastSpan && lastSpan.dataset.kind === kind ? lastSpan : null, text);
       if (!text) continue;
       if (lastSpan && lastSpan.dataset.kind === kind) {
         lastSpan.appendChild(document.createTextNode(text));
@@ -68,6 +71,22 @@ export class Console {
     else this.pre.appendChild(frag);
     if (this.size > LIMIT) this.trim();
     if (stick) this.scrollToEnd();
+  }
+
+  /** "\r": what follows is written over the current line, as in a terminal (progress bars). Takes that line out of the
+   *  span, and returns it with the new text over it. */
+  overwrite(span, text) {
+    let line = "";
+    for (let node = span && span.lastChild; node && node.nodeType === 3;) {
+      const i = node.data.lastIndexOf("\n") + 1, before = node.previousSibling;
+      line = node.data.slice(i) + line;
+      if (i) { node.deleteData(i, node.data.length); break; }
+      node.remove();
+      node = before;
+    }
+    this.size -= line.length;
+    return text.split("\n").map((part, i) => part.split("\r").reduce((now, piece, k) => (k ? piece + now.slice(piece.length) : now + piece),
+      i ? "" : line)).join("\n");
   }
 
   /** Drops the oldest output: whole pieces first, then the beginning of the one that is left, up to the end of a line. */
@@ -119,6 +138,26 @@ export class Console {
     img.alt = alt;
     img.onload = () => this.scrollToEnd();
     this.html(img);
+  }
+
+  /** A plot of R, as pixels. It comes again, with the same number, when the program adds something to it. */
+  plot({ id, width, height, data }) {
+    let img = this.plots.get(id);
+    if (!img) {
+      this.image("", `plot ${id}`);
+      this.plots.set(id, img = this.pre.lastElementChild);
+      img.width = width / 2;                  // drawn at twice the size, for sharp screens
+      img.height = height / 2;
+    }
+    const canvas = document.createElement("canvas"), turn = img.turn = (img.turn || 0) + 1;
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").putImageData(new ImageData(data, width, height), 0, 0);
+    canvas.toBlob((png) => {
+      if (img.turn !== turn) return;          // a newer picture of it was faster
+      URL.revokeObjectURL(img.src);
+      img.src = URL.createObjectURL(png);
+    });
   }
 
   exit(text, ok) {

@@ -20,7 +20,8 @@ from exam_mode import EXAMPLE_STUBS, NO_EXAMPLES
 #   "first": the elements of an array of arrays, by their first string
 FILES = {
     "apps/code/examples.js": [("c", "EXAMPLES", ["c"], "key", ""), ("cpp", "EXAMPLES", ["cpp"], "key", ""),
-                              ("java", "EXAMPLES", ["java"], "key", ""), ("python", "EXAMPLES", ["python"], "key", "")],
+                              ("java", "EXAMPLES", ["java"], "key", ""), ("python", "EXAMPLES", ["python"], "key", ""),
+                              ("r", "EXAMPLES", ["r"], "key", "")],
     "apps/code/lexyacc-examples.js": [("lex", "EXAMPLES", [], "key", "")],
     "apps/oslab/examples.js": [("oslab", "EXAMPLES", [], "title", "")],
     "apps/linux/examples.js": [("linux", "EXAMPLES", [], "title", "")],

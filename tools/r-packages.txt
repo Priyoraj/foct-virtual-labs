@@ -1,0 +1,45 @@
+# R packages of the R lab. tools/setup.py (step "rpackages") installs them, with all that they need, from the
+# server of R for browsers (repo.r-wasm.org). To add one, write its name on a line here and run
+#   python tools/setup.py --only rpackages,compress
+
+# What a normal R installation has as well
+MASS lattice Matrix nlme survival boot cluster codetools foreign KernSmooth rpart class nnet spatial mgcv
+
+# Tidyverse
+tidyverse ggplot2 dplyr tidyr readr purrr tibble stringr forcats lubridate
+
+# More charts
+gridExtra patchwork cowplot ggrepel GGally ggthemes corrplot ggcorrplot RColorBrewer viridis plotrix
+vioplot hexbin scatterplot3d maps
+
+# Working with data
+data.table reshape2 plyr readxl writexl openxlsx jsonlite xml2 DBI RSQLite sqldf janitor skimr zoo xts
+magrittr R6
+
+# Statistics
+car lmtest moments psych Hmisc multcomp agricolae emmeans pwr vcd gmodels nortest BSDA epitools
+
+# Machine learning
+e1071 caret randomForest rpart.plot party partykit tree C50 naivebayes kernlab glmnet gbm xgboost ranger
+neuralnet kknn ROCR pROC caTools Metrics MLmetrics mlbench FNN ada Rtsne
+
+# Clusters, factors, rules, networks
+factoextra dbscan NbClust dendextend arules igraph recommenderlab
+
+# Text
+tm SnowballC wordcloud tidytext syuzhet
+
+# Time series
+forecast tseries TTR quantmod
+
+# Sample data
+ISLR ISLR2 gapminder palmerpenguins nycflights13 titanic
+
+# Mathematics and optimisation
+lpSolve pracma deSolve GA
+
+# Life sciences
+ape vegan
+
+# Reports
+knitr

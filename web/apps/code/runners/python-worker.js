@@ -1,6 +1,6 @@
 // Python (Pyodide) in a Web Worker: input(), plots, packages and files.
 import { loadPyodide } from "/runtimes/pyodide/pyodide.mjs";
-import { StdinSource, OutputBatcher } from "./stdin.js";
+import { StdinSource, OutputBatcher, isSame } from "./stdin.js";
 
 const WORK = "/home/pyodide";
 let py = null;
@@ -213,7 +213,7 @@ async function init(cfg) {
   if (cfg.interrupt) py.setInterruptBuffer(cfg.interrupt);
   await py.runPythonAsync(BOOT);
   await loadExtras();
-  post({ type: "ready", version: py.version, python: py.runPython("import sys; sys.version.split()[0]") });
+  post({ type: "ready", version: py.runPython("import sys; sys.version.split()[0]") });
 }
 
 // The lab's extra pure-Python packages: setup's (seaborn, openpyxl, ...) and the ones a teacher adds on the
@@ -279,7 +279,7 @@ for n in os.listdir("${WORK}"):
         continue
     shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
 `);
-    for (const f of m.files) py.FS.writeFile(`${WORK}/${f.name}`, f.text);
+    for (const f of m.files) py.FS.writeFile(`${WORK}/${f.name}`, f.data || f.text);
     await ensurePackages(m.files.filter((f) => f.name.endsWith(".py")).map((f) => f.text).join("\n"));
     const fn = py.globals.get("_foct_run");
     status = m.stdin.mode === "jspi" ? await fn.callPromising(m.main, "jspi") : fn(m.main, m.stdin.mode);
@@ -292,15 +292,13 @@ for n in os.listdir("${WORK}"):
   let files = [];
   try {
     const changed = py.globals.get("_foct_changed_files")(started);
-    const enc = new TextEncoder();
-    const inputs = new Map(m.files.map((f) => [f.name, f.text]));
+    const inputs = new Map(m.files.map((f) => [f.name, f]));
     for (const [name, data] of changed.toJs()) {
       const bytes = new Uint8Array(data);
-      if (inputs.has(name) && new TextDecoder().decode(bytes) === inputs.get(name)) continue;
+      if (inputs.has(name) && isSame(inputs.get(name), bytes)) continue;
       files.push({ name, data: bytes });
     }
     changed.destroy();
-    void enc;
   } catch {}
   post({ type: "exit", code: status, ms: Math.round(performance.now() - t0), files });
 }

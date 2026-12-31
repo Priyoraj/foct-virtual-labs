@@ -16,7 +16,7 @@
      - shows "not part of the exam" on labs the teacher did not choose, "time is up" at the end,
        and messages from the teacher;
      - if students sign in: asks for name, enrolment number (and the Exam PIN), then sends their
-       work to the server: lab drafts changed during the exam (C, C++, Java, Python, Lex & Yacc,
+       work to the server: lab drafts changed during the exam (C, C++, Java, Python, R, Lex & Yacc,
        SQL, MongoDB, SPICE, NetSim, Jupyter, OS Lab, Linux Lab, System Software), every file saved or downloaded from a lab, and files
        handed in with Submit files.
    The server enforces its part itself (which labs are served, and only to signed-in PCs that keep
@@ -76,7 +76,7 @@
   const IS_FIREFOX = /Firefox\//.test(UA);
   const IS_CHROMIUM = /(Chrome|Chromium|Edg)\//.test(UA) && !IS_FIREFOX;     // Edge, Chrome (and other Chromium browsers)
   const browserOk = () => !(S().opts && S().opts.chromium_only) || IS_CHROMIUM;
-  const CODE_LABS = ["c", "cpp", "java", "python", "lex"];
+  const CODE_LABS = ["c", "cpp", "java", "python", "r", "lex"];
   function labOf(pathname, search) {
     if (pathname.startsWith("/apps/code/")) {
       const l = new URLSearchParams(search || "").get("lang");
@@ -344,7 +344,7 @@
   };
 
   // Drafts the labs keep in this browser (all labs share this site's storage).
-  const CODE = { c: "C", cpp: "C++", java: "Java", python: "Python", lex: "Lex & Yacc" };
+  const CODE = { c: "C", cpp: "C++", java: "Java", python: "Python", r: "R", lex: "Lex & Yacc" };
   // The SQL, MongoDB, SPICE and OS labs keep their files in tabs as well (assets/js/tabs.js): one file per tab. The
   // Linux Lab keeps an exam's work the same way: the answers, a report of the machine and the terminals' text.
   const TABBED = { "foct.sql.tabs": "SQL", "foct.mongo.tabs": "MongoDB", "foct.spice.tabs": "SPICE", "foct.oslab.tabs": "OS Lab",

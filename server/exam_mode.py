@@ -51,7 +51,7 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"
 NAME_RE = re.compile("[\\w .'\u2019\\-\u0900-\u0dff\u200c\u200d]{2,80}")
 ENROL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._ \-]{1,39}")
 
-LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter",
+LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter": "Jupyter", "r": "R",
         "sql": "SQL", "mongo": "MongoDB",
         "oslab": "OS Lab", "linux": "Linux Lab",
         "syssoft": "System Software Lab", "lex": "Lex & Yacc", "cdtools": "Compiler tools",
@@ -59,14 +59,14 @@ LABS = {"c": "C", "cpp": "C++", "java": "Java", "python": "Python IDE", "jupyter
         "spice": "SPICE", "circuit": "Circuit simulator", "i8086": "8086 Lab", "iot": "IoT Lab",
         "office": "Office", "drawio": "Diagrams"}
 # The home page's groups of labs (web/index.html), in its order: the exam and examples pages show the labs in them
-CATEGORIES = [("Programming", ["c", "cpp", "java", "python", "jupyter"]),
+CATEGORIES = [("Programming", ["c", "cpp", "java", "python", "jupyter", "r"]),
               ("Databases", ["sql", "mongo"]),
               ("Operating systems and Linux", ["oslab", "linux"]),
               ("System software and compiler design", ["syssoft", "lex", "cdtools"]),
               ("Computer networks", ["netsim", "packets"]),
               ("Electronics, microprocessors and IoT", ["spice", "circuit", "i8086", "iot"]),
               ("Office and diagrams", ["office", "drawio"])]
-CODE_LABS = {"c", "cpp", "java", "python", "lex"}
+CODE_LABS = {"c", "cpp", "java", "python", "r", "lex"}
 NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     ("/apps/code/", CODE_LABS), ("/apps/notebook/", {"jupyter"}), ("/apps/sql/", {"sql"}), ("/apps/mongo/", {"mongo"}),
     ("/apps/cdtools/", {"cdtools"}), ("/apps/spice/", {"spice"}), ("/apps/circuit/", {"circuit"}),
@@ -79,6 +79,7 @@ NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     ("/runtimes/clang/", {"c", "cpp", "lex", "iot"}), ("/runtimes/lexyacc/", {"lex"}),
     ("/runtimes/teavm/", {"java"}), ("/runtimes/javabox/", {"java"}),
     ("/runtimes/pyodide/", {"python", "jupyter", "iot"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
+    ("/runtimes/webr/", {"r"}), ("/runtimes/rpackages/", {"r"}),
     ("/runtimes/sql/", {"sql"}), ("/runtimes/mongo/", {"mongo"}), ("/runtimes/viz/", {"cdtools"}),
     ("/runtimes/spice/", {"spice"}), ("/runtimes/wiregasm/", {"packets"}),
 ]

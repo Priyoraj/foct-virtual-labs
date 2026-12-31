@@ -1,6 +1,6 @@
 // FoCT code IDE: the example programs of each language (the "..." menu). During an exam the lab server sends
 // this file empty (server/exam_mode.py, EXAMPLE_STUBS), so no lab has examples then.
-import { CPP_HELLO, C_HELLO, JAVA_HELLO, PY_HELLO } from "./langs.js";
+import { CPP_HELLO, C_HELLO, JAVA_HELLO, PY_HELLO, R_HELLO } from "./langs.js";
 import { EXAMPLES as LEX } from "./lexyacc-examples.js";
 
 export const EXAMPLES = {
@@ -636,6 +636,290 @@ pred = model.predict(X_test)
 
 print("Accuracy:", round(accuracy_score(y_test, pred), 3))
 print(classification_report(y_test, pred, target_names=load_iris().target_names))
+`,
+    },
+  r: {
+      "Hello, World": R_HELLO,
+      "Input and conditions": `name <- readline("Your name: ")
+marks <- as.numeric(readline("Your marks (out of 100): "))
+
+if (marks >= 90) {
+  grade <- "O"
+} else if (marks >= 80) {
+  grade <- "A+"
+} else if (marks >= 70) {
+  grade <- "A"
+} else if (marks >= 60) {
+  grade <- "B+"
+} else if (marks >= 50) {
+  grade <- "B"
+} else {
+  grade <- "F"
+}
+
+cat(name, ", your grade is ", grade, "\\n", sep = "")
+`,
+      "Vectors and loops": `marks <- c(Ananya = 91, Bikash = 78, Chandana = 85, Dipankar = 66)
+
+marks["Bikash"]
+marks[marks >= 70]
+sort(marks, decreasing = TRUE)
+cat("Average:", mean(marks), "  Standard deviation:", round(sd(marks), 2), "\\n\\n")
+
+for (name in names(marks)) {
+  stars <- strrep("*", marks[[name]] %/% 10)
+  cat(sprintf("%-10s %3d  %s\\n", name, marks[[name]], stars))
+}
+`,
+      "Functions and recursion": `fact <- function(n) {
+  if (n <= 1) 1 else n * fact(n - 1)
+}
+
+is_prime <- function(n) {
+  if (n < 2) return(FALSE)
+  if (n < 4) return(TRUE)
+  all(n %% 2:floor(sqrt(n)) != 0)
+}
+
+n <- as.integer(readline("Enter a number: "))
+cat(n, "! = ", fact(n), "\\n", sep = "")
+cat("Primes up to ", n, ": ", paste(Filter(is_prime, 1:n), collapse = ", "), "\\n", sep = "")
+`,
+      "Matrices": `A <- matrix(c(2, 1,
+              1, 3), nrow = 2, byrow = TRUE)
+B <- matrix(1:4, nrow = 2)
+
+A
+B
+A %*% B             # matrix product (A * B multiplies number by number)
+t(B)                # transpose
+det(A)              # determinant
+solve(A)            # inverse
+solve(A, c(3, 5))   # the x in  A x = (3, 5)
+apply(B, 1, sum)    # the sum of each row
+`,
+      "Data frames": `students <- data.frame(
+  name  = c("Ananya", "Bikash", "Chandana", "Dipankar", "Eva"),
+  dept  = c("CSE", "ECE", "CSE", "ME", "ECE"),
+  marks = c(91, 78, 85, 66, 73)
+)
+str(students)
+summary(students$marks)
+
+students$result <- ifelse(students$marks >= 75, "distinction", "pass")
+students[order(-students$marks), ]
+subset(students, dept == "CSE", select = c(name, marks))
+aggregate(marks ~ dept, data = students, FUN = mean)
+table(students$dept, students$result)
+`,
+      "Files (CSV)": `marks <- data.frame(
+  roll  = 101:105,
+  name  = c("Ananya", "Bikash", "Chandana", "Dipankar", "Eva"),
+  marks = c(91, 78, 85, 46, 73)
+)
+write.csv(marks, "marks.csv", row.names = FALSE)   # see the Files tab
+
+d <- read.csv("marks.csv")
+d$grade <- cut(d$marks, breaks = c(0, 50, 60, 70, 80, 101), right = FALSE,
+               labels = c("F", "B", "B+", "A", "A+"))
+d
+cat("\\nThe file itself:\\n")
+cat(readLines("marks.csv"), sep = "\\n")
+`,
+      "Charts: bar, pie, histogram, box": `marks <- c(Ananya = 91, Bikash = 78, Chandana = 85, Dipankar = 66)
+
+par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))     # four charts on one page
+barplot(marks, col = "steelblue", main = "Marks", cex.names = 0.7)
+pie(table(mtcars$cyl), col = c("gold", "tomato", "skyblue"),
+    main = "Cars by cylinders")
+hist(iris$Sepal.Length, col = "orange", xlab = "cm",
+     main = "Sepal length of irises")
+boxplot(mpg ~ cyl, data = mtcars, col = "lightgreen",
+        main = "Mileage by cylinders")
+`,
+      "Charts with ggplot2": `library(ggplot2)
+
+ggplot(iris, aes(x = Petal.Length, y = Petal.Width, colour = Species)) +
+  geom_point(size = 2) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE) +
+  labs(title = "Petals of three kinds of iris",
+       x = "Length (cm)", y = "Width (cm)") +
+  theme_minimal()
+
+ggplot(mpg, aes(x = class, fill = drv)) +
+  geom_bar() +
+  coord_flip() +
+  labs(title = "Cars by class and drive", x = NULL,
+       y = "Number of cars", fill = "Drive")
+`,
+      "Tables with dplyr": `library(dplyr)
+
+mtcars %>%
+  mutate(km_per_litre = round(mpg * 0.425, 1)) %>%
+  filter(hp > 100) %>%
+  group_by(cyl) %>%
+  summarise(cars = n(), average = mean(km_per_litre),
+            best = max(km_per_litre)) %>%
+  arrange(desc(average))
+
+starwars %>%
+  select(name, height, mass, species) %>%
+  filter(species == "Droid", !is.na(mass)) %>%
+  arrange(height)
+`,
+      "Statistical tests": `# Do automatic (0) and manual (1) cars differ in mileage?
+t.test(mpg ~ am, data = mtcars)
+
+# Do hair colour and sex depend on each other?
+hair <- margin.table(HairEyeColor, c(1, 3))
+hair
+chisq.test(hair)
+
+# How strongly are weight and mileage related?
+cor.test(mtcars$wt, mtcars$mpg)
+
+# Do three diets for chickens differ? (analysis of variance)
+summary(aov(weight ~ feed, data = chickwts))
+`,
+      "Linear regression": `model <- lm(dist ~ speed, data = cars)
+summary(model)
+
+plot(cars, pch = 19, col = "steelblue",
+     xlab = "Speed (mph)", ylab = "Distance (ft)",
+     main = "How far does a car go until it stops?")
+abline(model, col = "red", lwd = 2)
+
+new <- data.frame(speed = c(10, 15, 21))
+cbind(new, distance = round(predict(model, new), 1))
+`,
+      "Decision tree": `library(rpart)
+library(rpart.plot)
+
+set.seed(1)
+rows  <- sample(nrow(iris), 100)
+train <- iris[rows, ]
+test  <- iris[-rows, ]
+
+tree <- rpart(Species ~ ., data = train, method = "class")
+rpart.plot(tree, main = "Which iris is it?")
+
+guess <- predict(tree, test, type = "class")
+table(guess, actual = test$Species)
+cat("Accuracy:", round(100 * mean(guess == test$Species), 1), "%\\n")
+`,
+      "Clusters (k-means)": `set.seed(20)
+flowers <- iris[, c("Petal.Length", "Petal.Width")]
+groups  <- kmeans(flowers, centers = 3, nstart = 20)
+
+groups$centers
+table(cluster = groups$cluster, species = iris$Species)
+
+plot(flowers, col = groups$cluster + 1, pch = 19, main = "Three clusters")
+points(groups$centers, pch = 8, cex = 3, lwd = 2)
+`,
+      "Association rules (market baskets)": `library(arules)
+
+baskets <- list(
+  c("bread", "milk"),
+  c("bread", "butter", "eggs"),
+  c("milk", "butter", "tea"),
+  c("bread", "milk", "butter"),
+  c("bread", "milk", "tea"),
+  c("bread", "milk", "butter", "eggs")
+)
+trans <- as(baskets, "transactions")
+inspect(trans)
+
+rules <- apriori(trans,
+                 parameter = list(supp = 0.3, conf = 0.7, minlen = 2),
+                 control = list(verbose = FALSE))
+inspect(sort(rules, by = "lift"))
+itemFrequencyPlot(trans, col = "steelblue", main = "What people buy")
+`,
+      "Time series forecast": `library(forecast)
+
+plot(decompose(AirPassengers))
+
+# It tries many models and takes the best: some seconds
+model <- auto.arima(log(AirPassengers))
+model
+future <- forecast(model, h = 24)
+plot(future, main = "Air passengers (log), and the next two years")
+round(exp(future$mean))
+`,
+      "Word cloud": `library(tm)
+library(wordcloud)
+
+text <- "The river gives water to the fields, and the fields give
+  rice to the people. In the rain the river rises, in the sun the
+  river falls. People fish in the river, people sing by the river,
+  and the river goes on through the fields to the sea."
+
+words <- VCorpus(VectorSource(text))
+words <- tm_map(words, content_transformer(tolower))
+words <- tm_map(words, removePunctuation)
+words <- tm_map(words, removeWords, stopwords("english"))
+count <- rowSums(as.matrix(TermDocumentMatrix(words)))
+count <- sort(count, decreasing = TRUE)
+head(count, 8)
+
+set.seed(4)
+wordcloud(names(count), count, min.freq = 1, scale = c(7, 1.5),
+          colors = brewer.pal(8, "Dark2"))
+`,
+      "Classes: S3, S4 and reference classes": `# S3: a list with a class; a method is a function named after both
+student <- function(name, marks) {
+  structure(list(name = name, marks = marks), class = "student")
+}
+print.student <- function(x, ...) {
+  cat("Student", x$name, "- average", mean(x$marks), "\\n")
+}
+student("Riya", c(78, 85, 92))
+
+# S4: fields have types, and methods belong to generic functions
+setClass("Shape", representation(name = "character", "VIRTUAL"))
+setClass("Circle", contains = "Shape", representation(r = "numeric"))
+setClass("Square", contains = "Shape", representation(side = "numeric"))
+setGeneric("area", function(shape) standardGeneric("area"))
+setMethod("area", "Circle", function(shape) pi * shape@r^2)
+setMethod("area", "Square", function(shape) shape@side^2)
+shapes <- list(new("Circle", name = "circle", r = 2),
+               new("Square", name = "square", side = 3))
+for (s in shapes) {
+  cat("Area of the", s@name, "=", round(area(s), 2), "\\n")
+}
+
+# Reference classes: objects that change, as in Java
+Account <- setRefClass("Account",
+  fields = list(owner = "character", balance = "numeric"),
+  methods = list(
+    deposit = function(x) { balance <<- balance + x; invisible(.self) },
+    withdraw = function(x) {
+      if (x > balance) stop("not enough money")
+      balance <<- balance - x
+      invisible(.self)
+    }
+  ))
+a <- Account$new(owner = "Bikash", balance = 500)
+a$deposit(250)$withdraw(100)
+cat(a$owner, "has", a$balance, "\\n")
+tryCatch(a$withdraw(5000),
+         error = function(e) cat("Error:", conditionMessage(e), "\\n"))
+`,
+      "Probability distributions": `# 10 coins: how likely are 0, 1, 2 ... heads?
+p <- dbinom(0:10, size = 10, prob = 0.5)
+names(p) <- 0:10
+round(p, 3)
+barplot(p, col = "steelblue", main = "10 coins",
+        xlab = "Heads", ylab = "Probability")
+
+# Heights are about normal: how many people are taller than 180 cm?
+100 * (1 - pnorm(180, mean = 165, sd = 8))
+
+curve(dnorm(x, 165, 8), from = 135, to = 195, lwd = 2,
+      xlab = "Height (cm)", ylab = "", main = "Normal distribution")
+x <- seq(180, 195, by = 0.1)
+polygon(c(180, x, 195), c(0, dnorm(x, 165, 8), 0), col = "tomato")
 `,
     },
   lex: LEX,

@@ -2,7 +2,7 @@
 """
 FoCT Virtual Labs - one-time setup.
 
-Downloads the third-party runtimes (Python, C/C++, Java compilers, draw.io,
+Downloads the third-party runtimes (Python, R, C/C++, Java compilers, draw.io,
 office suite, editor) and unpacks them into ./web so the lab can run with no
 internet access afterwards.
 
@@ -10,7 +10,7 @@ internet access afterwards.
     python tools/setup.py --only clang,teavm
     python tools/setup.py --list
 
-Needs internet once (about 1.1 GB of downloads). Re-running is safe: finished
+Needs internet once (about 1.6 GB of downloads). Re-running is safe: finished
 components are skipped, and downloads are cached in ./.downloads.
 """
 import argparse
@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -33,6 +34,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +44,8 @@ BUILD = ROOT / ".build"
 
 PYODIDE_VERSION = "314.0.6"          # must match jupyterlite-pyodide-kernel
 JUPYTERLITE_VERSION = "0.8.7"
+WEBR_VERSION = "0.6.1"               # R 4.6 for browsers; its packages have a server of their own:
+R_PACKAGES_URL = "https://repo.r-wasm.org/bin/emscripten/contrib/4.6/"
 CLANG_VERSION = "22.0.0-git20542-10"
 CLANG_PATCH = "fastwrite1+eh34"
 WASI_SDK = "34"
@@ -78,20 +82,20 @@ def log(msg):
     print(msg, flush=True)
 
 
-def download(url, name=None, tries=8):
+def download(url, name=None, tries=8, quiet=False):
     """Download url into the cache (resumable) and return the local path.
 
     A dropped connection is retried and continues where it stopped. The file moves into the
     cache only once all of it has arrived, so a cut-off download is never used as a whole one."""
-    CACHE.mkdir(parents=True, exist_ok=True)
     name = name or url.rstrip("/").split("/")[-1]
     dest = CACHE / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and dest.stat().st_size > 0:
         return dest
     part = dest.with_suffix(dest.suffix + ".part")
     for attempt in range(1, tries + 1):
         try:
-            download_part(url, name, part)
+            download_part(url, name, part, quiet)
             break
         except urllib.error.HTTPError as e:
             if not (e.code in (416, 429) or e.code >= 500) or attempt == tries:
@@ -106,18 +110,19 @@ def download(url, name=None, tries=8):
         log(f"    {name}: {err}; retrying ({attempt}/{tries - 1}) ...")
         time.sleep(min(30, 3 * attempt))
     part.replace(dest)
-    log(f"  saved {name} ({dest.stat().st_size >> 20} MB)")
+    if not quiet:
+        log(f"  saved {name} ({dest.stat().st_size >> 20} MB)")
     return dest
 
 
-def download_part(url, name, part):
+def download_part(url, name, part, quiet=False):
     """One download attempt into the .part file, continuing it if the server allows."""
     have = part.stat().st_size if part.exists() else 0
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     if have:
         req.add_header("Range", f"bytes={have}-")
         log(f"  resuming {name} at {have >> 20} MB ...")
-    else:
+    elif not quiet:
         log(f"  downloading {name} ...")
     with urllib.request.urlopen(req, timeout=60) as r:
         mode = "ab" if have and r.status == 206 else "wb"
@@ -132,7 +137,7 @@ def download_part(url, name, part):
                     break
                 f.write(chunk)
                 done += len(chunk)
-                if time.time() - last > 2:
+                if time.time() - last > 2 and not quiet:
                     last = time.time()
                     pct = f"{done * 100 // total}%" if total else f"{done >> 20} MB"
                     log(f"    {name}: {pct}")
@@ -1208,6 +1213,104 @@ def setup_pywheels():
     mark_done(dest, version)
 
 
+# R comes with these packages itself
+R_BASE = {"R", "base", "compiler", "datasets", "graphics", "grDevices", "grid", "methods", "parallel", "splines", "stats",
+          "stats4", "tcltk", "tools", "utils"}
+
+
+def r_packages(names, listing):
+    """The packages of these names and all that they need: {name: (version, needs)}, as R's server for browsers lists them.
+    A package that lacks something there is left out, with a warning."""
+    listed = {}
+    for m in re.finditer(r"^Package: *(\S+)\n((?:.+\n)*)", listing, re.M):
+        f = dict(re.findall(r"^(\w+): *((?:.*\n(?:[ \t].*\n)*))", m[2], re.M))
+        needs = {n for k in ("Depends", "Imports")
+                 for n in re.findall(r"([A-Za-z][\w.]*) *(?:\([^)]*\))? *(?:,|$)", " ".join(f.get(k, "").split()))}
+        listed[m[1]] = f["Version"].strip(), sorted(needs - R_BASE)
+    chosen = {}
+
+    def add(name, path=()):                       # -> what is missing, or None
+        if name in chosen or name in path:
+            return None
+        if name not in listed:
+            return name
+        for need in listed[name][1]:
+            missing = add(need, (*path, name))
+            if missing:
+                return missing
+        chosen[name] = listed[name]
+        return None
+    for name in names:
+        missing = add(name)
+        if missing:
+            log(f"  WARNING: {name} is left out: R's server for browsers does not have {missing}")
+    return dict(sorted(chosen.items()))
+
+
+def trim_r_package(data):
+    """An R package for browsers, a .tgz with a list of its files at the end, without what a lab does not use: long
+    documentation, pictures, and headers for C++ compilers. The help for each function stays."""
+    out = io.BytesIO()
+    files = []
+
+    def add(new, name, body):                     # -> where its content starts
+        info = tarfile.TarInfo(name)
+        info.size = len(body)
+        new.addfile(info, io.BytesIO(body))
+        return out.tell() - (len(body) + 511) // 512 * 512
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as old, tarfile.open(fileobj=out, mode="w") as new:
+        for m in old.getmembers():
+            name = m.name.split("/", 1)[-1]
+            if m.isfile() and not re.match(r"\.vfs-index\.json$|(doc|html|include|demo|tests|po)/|help/figures/|logo\.", name):
+                body = old.extractfile(m).read()
+                start = add(new, m.name, body)
+                files.append({"filename": "/" + name, "start": start, "end": start + len(body)})
+        index = json.dumps({"files": files, "gzip": True, "remote_package_size": out.tell()}).encode("utf-8")
+        start = add(new, ".vfs-index.json", index)
+    # The last 16 bytes say where the list is
+    return gzip.compress(out.getvalue() + struct.pack(">4i", 2003133010, 0, start // 512, len(index)), 9, mtime=0)
+
+
+def setup_webr():
+    """R for browsers (webR), for the R lab."""
+    dest = WEB / "runtimes" / "webr"
+    if is_done(dest, WEBR_VERSION):
+        return log("  already installed")
+    fresh_dir(dest)
+    with tarfile.open(npm_tarball("webr", WEBR_VERSION), "r:gz") as tf:
+        safe_extract_tar(tf, dest, strip="package/dist/",
+                         only=["R.js", "R.wasm", "libRblas.so", "libRlapack.so", "webr-worker.js", "vfs/"])
+        safe_extract_tar(tf, dest, strip="package/", only=["LICENSE.md"])
+    for p in dest.rglob("*.map"):
+        p.unlink()
+    mark_done(dest, WEBR_VERSION)
+
+
+def setup_rpackages():
+    """The packages of tools/r-packages.txt, and all that they need, in the versions that R's server for browsers has now."""
+    dest = WEB / "runtimes" / "rpackages"
+    names = re.sub(r"#.*", "", (ROOT / "tools" / "r-packages.txt").read_text(encoding="utf-8")).split()
+    own = hashlib.sha1((" ".join(names) + inspect.getsource(trim_r_package)).encode()).hexdigest()[:8]
+    if is_done(dest, f"{WEBR_VERSION}+{own}"):
+        return log("  already installed")
+    fresh_dir(dest)
+    with urllib.request.urlopen(urllib.request.Request(R_PACKAGES_URL + "PACKAGES", headers={"User-Agent": UA}), timeout=60) as r:
+        packages = r_packages(names, r.read().decode("utf-8", "replace"))
+    log(f"  downloading {len(packages)} R packages ...")
+
+    def fetch(item):
+        name, (version, needs) = item
+        file = f"{name}_{version}.tgz"
+        data = trim_r_package(download(R_PACKAGES_URL + file, "r/" + file, quiet=True).read_bytes())
+        (dest / file).write_bytes(data)
+        return name, [version, needs, len(data)]
+    with ThreadPoolExecutor(8) as pool:
+        listed = dict(pool.map(fetch, packages.items()))
+    (dest / "list.json").write_text(json.dumps({"packages": listed}, separators=(",", ":")), encoding="utf-8")
+    log(f"  R packages: {sum(p[2] for p in listed.values()) >> 20} MB")
+    mark_done(dest, f"{WEBR_VERSION}+{own}")
+
+
 # Run in the notebook kernel when it starts (see patch_kernel). Students know "!pip install" from Colab:
 # here it works like "%pip install". Other shell commands, and modules the lab does not have, get a
 # plain explanation instead of "OSError: Not available" or a bare ModuleNotFoundError.
@@ -1433,7 +1536,8 @@ def setup_jupyterlite():
 COMPRESSIBLE = {".js", ".mjs", ".css", ".html", ".json", ".wasm", ".svg", ".tar", ".txt",
                 ".map", ".xml", ".bin", ".data", ".ttf", ".otf", ".py", ".md", ".ipynb",
                 ".a", ".o",      # the IoT Lab's C library and Arduino core for the linker
-                ".uf2"}          # and its Pico's MicroPython firmware
+                ".uf2",          # and its Pico's MicroPython firmware
+                ".so"}           # parts of R
 
 
 def precompress():
@@ -1708,6 +1812,8 @@ STEPS = {
     "pyodide": ("Python (Pyodide, with scientific packages)", setup_pyodide),
     "pywheels": ("Extra pure-Python packages (seaborn, openpyxl, plotly ...)", setup_pywheels),
     "jupyterlite": ("Jupyter notebooks (JupyterLite)", setup_jupyterlite),
+    "webr": ("R (webR)", setup_webr),
+    "rpackages": ("R packages (tidyverse, caret, forecast ...)", setup_rpackages),
     "sql": ("SQL lab engines (SQLite, PostgreSQL)", setup_sql),
     "mongo": ("MongoDB lab engine (mingo)", setup_mongo),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),

@@ -28,6 +28,9 @@ export const JAVA_HELLO = `public class Main {
 export const PY_HELLO = `print("Hello, World!")
 `;
 
+export const R_HELLO = `print("Hello, World!")
+`;
+
 export const LANGS = {
   c: {
     id: "c", name: "C", title: "C Programming", monaco: "c", ext: ".c", main: "main.c",
@@ -49,7 +52,15 @@ export const LANGS = {
   },
   python: {
     id: "python", name: "Python", title: "Python IDE", monaco: "python", ext: ".py", main: "main.py",
-    accept: ".py,.txt,.csv,.json,.dat,.in,.tsv", runner: "python", template: PY_HELLO,
+    accept: ".py,.txt,.csv,.json,.dat,.in,.tsv,.xlsx,.xls,.png,.jpg,.jpeg,.pkl,.npy,.parquet,.db,.zip", runner: "python", template: PY_HELLO,
+    readData: (n) => (/\.xlsx?$/i.test(n) ? `pd.read_excel("${n}")` : /\.csv$/i.test(n) ? `pd.read_csv("${n}")` : `open("${n}", "rb")`),
+    newFile: () => "",
+  },
+  r: {
+    id: "r", name: "R", title: "R Programming", monaco: "r", ext: ".R", main: "main.R",
+    accept: ".R,.r,.txt,.csv,.json,.dat,.in,.tsv,.xlsx,.xls,.rds,.rda,.rdata,.sav,.dta", runner: "r", template: R_HELLO,
+    readData: (n) => (/\.xlsx?$/i.test(n) ? `readxl::read_excel("${n}")` : /\.rds$/i.test(n) ? `readRDS("${n}")` : /\.(rda|rdata)$/i.test(n) ? `load("${n}")`
+      : /\.sav$/i.test(n) ? `haven::read_sav("${n}")` : /\.dta$/i.test(n) ? `haven::read_dta("${n}")` : `read.csv("${n}")`),
     newFile: () => "",
   },
 };
@@ -61,6 +72,7 @@ function guard(n) {
 export function langFromFile(name) {
   const n = name.toLowerCase();
   if (n.endsWith(".py")) return "python";
+  if (n.endsWith(".r")) return "r";
   if (n.endsWith(".java")) return "java";
   if (/\.(cpp|cc|cxx|hpp|hh)$/.test(n)) return "cpp";
   if (/\.(c|h)$/.test(n)) return "c";
@@ -72,6 +84,7 @@ export function monacoLanguageFor(name, fallback) {
   if (/\.(l|lex)$/.test(n)) return "lex";
   if (/\.(y|yacc)$/.test(n)) return "yacc";
   if (n.endsWith(".py")) return "python";
+  if (n.endsWith(".r")) return "r";
   if (n.endsWith(".java")) return "java";
   if (/\.(cpp|cc|cxx|hpp|hh)$/.test(n)) return "cpp";
   if (/\.(c|h)$/.test(n)) return fallback === "cpp" ? "cpp" : "c";

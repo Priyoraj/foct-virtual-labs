@@ -1126,6 +1126,7 @@ CODEY = [re.compile(p, f) for p, f in (
     (r"^\s*[rclvidqmxegfhbj]\w*\s+\w+\s+\w+(\s+\S+)?\s*$", re.I),
     (r"^\s*\w+(\[[^\]]*\])?\s*(=|\+=|-=|\*=|/=|\+\+|--)\s*[^=]", 0),
     (r"^\s*(//|/\*|\*/|\*\s|#\s)", 0),
+    (r"^\s*[\w.]+(\[[^\]]*\]|\$[\w.]+)*\s*<<?-|^\s*(library|require|cat|summary|str|head|plot|hist|barplot|pie|boxplot|lines|ggplot|geom_\w+)\s*\(", 0),   # R
 )]
 QUOTES = str.maketrans({"‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'", "“": '"',
                         "”": '"', "„": '"', "″": '"', "–": "-", "—": "-", "−": "-",
@@ -1350,7 +1351,7 @@ def _data_for(lab, e, code, warnings):
         if len(code) > 1:
             warnings.append(f"The manual has {len(code)} code parts for this experiment; the one with main() was taken.")
         return {"code": prog}
-    if lab == "python":
+    if lab in ("python", "r"):
         return {"code": longest}
     if lab == "lex":
         files = {}

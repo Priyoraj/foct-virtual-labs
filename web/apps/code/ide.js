@@ -1,10 +1,10 @@
-// FoCT Virtual Labs - code IDE (C, C++, Java, Python)
+// FoCT Virtual Labs - code IDE (C, C++, Java, Python, R)
 import { LANGS, monacoLanguageFor } from "./langs.js";
 import { registerLexYacc } from "./lexyacc-lang.js";
 import { EXAMPLES } from "./examples.js";
 import { Console } from "./console.js";
 import { hintsFor } from "./hints.js";
-import { ClangRunner, PythonRunner, JavaRunner, JdkJavaRunner } from "./runners/runners.js";
+import { ClangRunner, PythonRunner, RRunner, JavaRunner, JdkJavaRunner } from "./runners/runners.js";
 import {
   toast, modal, prompt, saveToDisk, pickFiles, downloadBlob, makeZip, systemCheck, inputMode,
   currentTheme, toggleTheme, canPickFiles, escapeHtml, examOn, tryExample, teacherMenu, watchTeacherExamples, exampleKey,
@@ -18,6 +18,7 @@ const BUILT_IN = EXAMPLES[LANG.id] || {};          // empty during an exam: the 
 // The first program. Lex & Yacc's is one of its examples, so not in an exam, nor when the teacher has hidden that example.
 const START = ((examOn() || (LANG.exam && examplesHidden(LANG.id, LANG.exam.hides))) && LANG.exam) || LANG;
 const KEY = `foct.code.${LANG.id}`;
+const INTERPRETED = LANG.runner === "python" || LANG.runner === "r";          // nothing is compiled
 const SETTINGS_KEY = "foct.code.settings";
 const cap = systemCheck();
 const MODE = inputMode(cap);
@@ -42,13 +43,14 @@ const con = new Console($("console"));
 let javaFull = LANG.runner === "java" && cap.isolated && params.get("engine") !== "basic";
 let runner = LANG.runner === "clang" ? new ClangRunner(LANG.id, () => settings)
   : LANG.runner === "java" ? (javaFull ? new JdkJavaRunner() : new JavaRunner())
-  : new PythonRunner();
+  : LANG.runner === "r" ? new RRunner() : new PythonRunner();
 
 let monaco, editor;
 let tabs = [];   // {name, model, saved, handle, viewState}
 let active = null;
 let running = false;
 let lastFiles = [];
+let dataFiles = [];   // Python and R: opened files that are no text for the editor (Excel ...), {name, data}
 
 // ------------------------------------------------------------------ Monaco
 function loadMonaco() {
@@ -111,6 +113,17 @@ function registerSnippets() {
     ["for", "for ${1:i} in range(${2:n}):\n\t$0", "for loop"],
     ["def", "def ${1:name}(${2:args}):\n\t$0", "function"],
     ["class", "class ${1:Name}:\n\tdef __init__(self${2}):\n\t\t$0", "class"],
+  ]);
+  snip("r", [
+    ["fun", "${1:name} <- function(${2:x}) {\n\t$0\n}", "function"],
+    ["for", "for (${1:i} in ${2:1:10}) {\n\t$0\n}", "for loop"],
+    ["while", "while (${1:condition}) {\n\t$0\n}", "while loop"],
+    ["if", "if (${1:condition}) {\n\t$0\n}", "if statement"],
+    ["ifelse", "if (${1:condition}) {\n\t$2\n} else {\n\t$0\n}", "if / else"],
+    ["cat", "cat(${1:\"text\"}, \"\\n\")", "print text"],
+    ["readnum", "${1:x} <- as.numeric(readline(\"${2:Enter a number: }\"))", "read a number"],
+    ["df", "${1:data} <- data.frame(\n\t${2:name} = c($3),\n\t${4:value} = c($5)\n)", "data frame"],
+    ["gg", "library(ggplot2)\nggplot(${1:mtcars}, aes(x = ${2:wt}, y = ${3:mpg})) +\n\tgeom_${4:point}()", "ggplot2 chart"],
   ]);
 }
 
@@ -231,7 +244,9 @@ async function saveTab(t = active, saveAs = false) {
 
 async function openFiles(list) {
   for (const f of list) {
-    if (f.file.size > 5 * 1024 * 1024) { toast(`${f.name} is too large to open (over 5 MB).`, "bad"); continue; }
+    const large = f.file.size > 5 * 1024 * 1024;
+    if (INTERPRETED && (large || new Uint8Array(await f.file.slice(0, 8192).arrayBuffer()).includes(0))) { await addData(f); continue; }
+    if (large) { toast(`${f.name} is too large to open (over 5 MB).`, "bad"); continue; }
     const text = await f.file.text();
     addTab(f.name, text, { saved: text, handle: f.handle });
   }
@@ -239,6 +254,38 @@ async function openFiles(list) {
     const other = LANG.id === "lex" ? null : Object.values(LANGS).find((l) => l.id !== LANG.id && list[0].name.toLowerCase().endsWith(l.ext));
     if (other) toast(`Tip: switch the language to ${other.name} to run ${list[0].name}.`);
   }
+}
+
+async function addData({ name, file }) {
+  if (file.size > 200 * 1024 * 1024) { toast(`${name} is too large to open (over 200 MB).`, "bad"); return; }
+  dataFiles = [...dataFiles.filter((d) => d.name !== name), { name, data: new Uint8Array(await file.arrayBuffer()) }];
+  showData();
+  showPane("files");
+  toast(`${name} is ready: read it with ${LANG.readData(name)}`);
+}
+
+function showData() {
+  $("dataFiles").hidden = !dataFiles.length;
+  $("dataList").replaceChildren(...dataFiles.map((d) => {
+    const x = document.createElement("button");
+    x.className = "btn btn-sm";
+    x.textContent = "Remove";
+    x.onclick = () => { dataFiles = dataFiles.filter((o) => o !== d); showData(); };
+    return fileRow(d, x);
+  }));
+}
+
+/** A line of the Files panel: name, size, buttons. */
+function fileRow(f, ...buttons) {
+  const li = document.createElement("li");
+  const nm = document.createElement("span");
+  nm.className = "nm";
+  nm.textContent = f.name;
+  const sz = document.createElement("span");
+  sz.className = "sz";
+  sz.textContent = f.data.length < 1024 ? `${f.data.length} B` : `${(f.data.length / 1024).toFixed(1)} KB`;
+  li.append(nm, sz, ...buttons);
+  return li;
 }
 
 async function openDialog() {
@@ -339,14 +386,15 @@ function goTo(file, line, col = 1) {
   editor.focus();
 }
 
-/** Turn Python tracebacks into clickable links and mark the failing line. */
+/** Turn the places in Python's and R's error messages into links, and mark the failing line. */
 function linkTraceback() {
   const spans = [...con.pre.querySelectorAll(".k-err")].slice(-20);
   let last = null;
   for (const s of spans) {
     for (const node of [...s.childNodes]) {
       if (node.nodeType !== 3) continue;
-      const re = /File "([^"]+)", line (\d+)/g;
+      const re = LANG.id === "r" ? /(?<=^  at )([\w.\- ]+), line (\d+)|(?<=^Error: )([\w.\- ]+):(\d+)(?=:\d+: )/gm
+        : /File "([^"]+)", line (\d+)/g;
       const text = node.textContent;
       if (!re.test(text)) continue;
       re.lastIndex = 0;
@@ -357,10 +405,10 @@ function linkTraceback() {
         const a = document.createElement("span");
         a.className = "diag";
         a.textContent = m[0];
-        const file = m[1].replace(/^\/home\/pyodide\//, ""), line = +m[2];
+        const file = (m[1] || m[3]).replace(/^\/home\/pyodide\//, ""), line = +(m[2] || m[4]);
         if (tabs.some((t) => t.name === file)) {
           a.onclick = () => goTo(file, line);
-          last = { file, line };
+          last = { file, line, text };
         }
         frag.append(a);
         i = m.index + m[0].length;
@@ -371,7 +419,7 @@ function linkTraceback() {
   }
   if (last) {
     const t = tabs.find((x) => x.name === last.file);
-    const errLine = con.pre.textContent.trim().split("\n").pop();
+    const errLine = LANG.id === "r" ? last.text.replace(/\n +at .*\s*$/, "").trim() : con.pre.textContent.trim().split("\n").pop();
     monaco.editor.setModelMarkers(t.model, "foct", [{
       severity: monaco.MarkerSeverity.Error, message: errLine,
       startLineNumber: last.line, startColumn: 1, endLineNumber: last.line, endColumn: t.model.getLineMaxColumn(last.line),
@@ -408,15 +456,16 @@ function sourceFilesForRun() {
     if (!main) return { error: "Open or create a .l (lex) or .y (yacc) file to run." };
     return { files: lexProgram(all, main), main: main.name };
   }
-  const isSrc = (n) => LANG.id === "c" ? /\.c$/i.test(n) : LANG.id === "cpp" ? /\.(c|cc|cpp|cxx)$/i.test(n) : LANG.id === "java" ? /\.java$/i.test(n) : /\.py$/i.test(n);
+  const isSrc = (n) => LANG.id === "c" ? /\.c$/i.test(n) : LANG.id === "cpp" ? /\.(c|cc|cpp|cxx)$/i.test(n) : LANG.id === "java" ? /\.java$/i.test(n)
+    : LANG.id === "r" ? /\.r$/i.test(n) : /\.py$/i.test(n);
   const hasMain = (f) => LANG.id === "java" ? /\bstatic\s+(final\s+)?void\s+main\s*\(/.test(f.text)
-    : LANG.id === "python" ? true : /\bmain\s*\(/.test(f.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""));
+    : INTERPRETED ? true : /\bmain\s*\(/.test(f.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""));
   let main = all.find((f) => f.name === active.name && isSrc(f.name));
   if (!main) main = all.find((f) => isSrc(f.name) && hasMain(f)) || all.find((f) => isSrc(f.name));
   if (!main) return { error: `Open or create a ${LANG.ext} file to run.` };
   // Other source files with their own main() are left out (e.g. a second example).
-  const files = all.filter((f) => f === main || !isSrc(f.name) || LANG.id === "python" || !(hasMain(main) && hasMain(f)));
-  return { files, main: main.name };
+  const files = all.filter((f) => f === main || !isSrc(f.name) || INTERPRETED || !(hasMain(main) && hasMain(f)));
+  return { files: [...files, ...dataFiles.filter((d) => !files.some((f) => f.name === d.name))], main: main.name };
 }
 
 async function run() {
@@ -432,7 +481,7 @@ async function run() {
   const mark = con.pre.textContent.length, runId = ++runCount;   // where this run's output starts
   if (preset && LANG.runner !== "java" && MODE === "batch") con.system("Using the text in the Input tab as keyboard input.");
   else if (preset) con.system("Reading the Input tab first, then from the keyboard.");
-  setStatus(LANG.runner === "python" ? "Starting Python…" : "Compiling…");
+  setStatus(INTERPRETED ? `Starting ${LANG.name}…` : "Compiling…");
   const t0 = performance.now();
   let result;
   try {
@@ -462,7 +511,7 @@ async function run() {
       con.exit(ok ? `✔ Finished (exit code 0) in ${secs} s` : `✖ Exited with code ${result.code} after ${secs} s`, ok);
     }
     if (result.note) con.system(result.note);
-    if (LANG.id === "python") linkTraceback();
+    if (INTERPRETED) linkTraceback();
     showFiles(result.files || []);
     showHints(sel.files, mark, runId);
   }
@@ -513,13 +562,6 @@ function showFiles(files) {
     return;
   }
   for (const f of files) {
-    const li = document.createElement("li");
-    const nm = document.createElement("span");
-    nm.className = "nm";
-    nm.textContent = f.name;
-    const sz = document.createElement("span");
-    sz.className = "sz";
-    sz.textContent = f.data.length < 1024 ? `${f.data.length} B` : `${(f.data.length / 1024).toFixed(1)} KB`;
     const open = document.createElement("button");
     open.className = "btn btn-sm";
     open.textContent = "Open";
@@ -532,10 +574,8 @@ function showFiles(files) {
     dl.className = "btn btn-sm btn-primary";
     dl.textContent = "Download";
     dl.onclick = () => downloadBlob(f.name.split("/").pop(), new Blob([f.data]));
-    li.append(nm, sz);
-    if (f.data.length < 2 * 1024 * 1024 && !f.data.subarray(0, 4096).includes(0)) li.append(open);
-    li.append(dl);
-    ul.appendChild(li);
+    const text = f.data.length < 2 * 1024 * 1024 && !f.data.subarray(0, 4096).includes(0);
+    ul.appendChild(fileRow(f, ...(text ? [open, dl] : [dl])));
   }
   if (files.length) toast(`${files.length} file${files.length > 1 ? "s" : ""} created — see the Files tab.`);
 }
@@ -654,7 +694,7 @@ function showHelp() {
       <li>The <b>Input</b> tab lets you prepare input in advance (handy for long test data).</li>
       <li>All open tabs are files your program can read (for example <code>data.txt</code>). Files it writes appear in the <b>Files</b> tab.</li>
       <li>${canPickFiles ? "Save writes straight to the file on your computer." : "Save downloads the file to your Downloads folder (in secure mode it can write back to the same file)."}</li>
-      <li>Type <code>${LANG.id === "java" ? "sout" : LANG.id === "python" ? "for" : "printf"}</code> and press <kbd>Tab</kbd> for code snippets. <kbd>F1</kbd> opens all editor commands.</li>
+      <li>Type <code>${LANG.id === "java" ? "sout" : INTERPRETED ? "for" : "printf"}</code> and press <kbd>Tab</kbd> for code snippets. <kbd>F1</kbd> opens all editor commands.</li>
       ${LANG.id === "lex" ? `<li>Put the scanner in a <code>.l</code> file and the grammar in a <code>.y</code> file (open both as tabs). <b>Run</b> does what you would type on Linux:
         <code>yacc -d -v file.y</code>, <code>lex file.l</code>, <code>cc lex.yy.c y.tab.c -ll -ly</code>, then runs the program.</li>
         <li>The generated <code>lex.yy.c</code>, <code>y.tab.c</code>, <code>y.tab.h</code> and <code>y.output</code> (yacc's LR states and any conflicts) appear in the <b>Files</b> tab.</li>
@@ -665,6 +705,11 @@ function showHelp() {
         ? "<li>Full Java 21 (OpenJDK) runs in this browser. Console programs only: Swing/AWT windows, JDBC and networking are not available. Stop restarts the Java runtime (a few seconds).</li>"
         : "<li><b>Basic Java mode</b> (plain HTTP): console programs with exceptions, collections and threads work. Files, thread pools and some other library classes are missing. Open the lab in secure mode (HTTPS) for full Java 21.</li>") : ""}
       ${LANG.id === "python" ? "<li>Plots from Matplotlib appear in the Output panel. GUI libraries such as tkinter and turtle are not available.</li>" : ""}
+      ${LANG.id === "r" ? `<li><b>Run</b> runs the whole program, as <code>Rscript</code> does: a value that is not assigned is printed. An error shows its line; click it to go there.</li>
+        <li>Plots, from R itself and from ggplot2, appear in the Output panel.</li>
+        <li>Packages such as <code>dplyr</code>, <code>caret</code> or <code>forecast</code> load when your program uses them: <code>library(dplyr)</code> is enough, there is nothing to install.</li>
+        <li>Excel files: open them with <b>Open</b>, then <code>library(readxl)</code> and <code>read_excel("marks.xlsx")</code>.</li>
+        <li><code>readline()</code> and <code>scan()</code> ask in the Output panel. <code>?mean</code> or <code>help(mean)</code> prints the help page of a function there.</li>` : ""}
     </ul>`,
   });
 }
@@ -675,7 +720,7 @@ function welcome() {
   w.innerHTML = `<p><b>${escapeHtml(LANG.title)}</b> runs entirely inside this browser.</p>
     ${LANG.id === "lex" ? `<p>Write a scanner (<code>.l</code>) and, for a parser, a grammar (<code>.y</code>). <b>Run</b> runs <code>yacc</code> and <code>lex</code>, compiles the C they generate and starts the program.
     Lex programs read until the end of the input: press <kbd>Ctrl</kbd>+<kbd>D</kbd> when you have finished typing. Try the examples in the <b>&middot;&middot;&middot;</b> menu.</p>` : ""}
-    <p>Press <b>Run</b> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) to ${LANG.runner === "python" ? "run" : "compile and run"} your program.
+    <p>Press <b>Run</b> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) to ${INTERPRETED ? "run" : "compile and run"} your program.
     When it asks for input, type here and press <kbd>Enter</kbd>.</p>
     <p>Use <b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) to keep your work on this computer or a pen drive &mdash; nothing is stored on the lab server (except exam work your teacher collects).
     Examples are in the <b>&middot;&middot;&middot;</b> menu.</p>`;
@@ -790,7 +835,7 @@ async function boot() {
     automaticLayout: true,
     fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace',
     fontSize: settings.fontSize,
-    tabSize: 4,
+    tabSize: LANG.id === "r" ? 2 : 4,
     insertSpaces: true,
     scrollBeyondLastLine: false,
     minimap: { enabled: settings.minimap },

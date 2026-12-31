@@ -69,21 +69,22 @@ SHOW_MAX = 300 * 1024     # characters of one file shown in the report
 # ---------------------------------------------------------------------------------- what is compared
 BUCKETS = {   # id: (name in the report, lexer, minimum match length in tokens)
     "c": ("C", "c", 10), "cpp": ("C++", "cpp", 10), "java": ("Java", "java", 10), "python": ("Python", "python", 8),
+    "r": ("R", "r", 8),
     "notebook": ("Jupyter notebooks", "python", 8), "lex": ("Lex & Yacc", "c", 10), "sql": ("SQL", "sql", 8),
     "js": ("MongoDB", "js", 10), "spice": ("SPICE", "spice", 6), "text": ("Documents", "text", 8)}
 DIR_BUCKET = {   # a lab's folder in the student's folder: (file types that count, bucket)
     "C": ({".c", ".h"}, "c"), "C++": ({".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h"}, "cpp"),
-    "Java": ({".java"}, "java"), "Python": ({".py", ".pyw"}, "python"),
+    "Java": ({".java"}, "java"), "Python": ({".py", ".pyw"}, "python"), "R": ({".r"}, "r"),
     "Lex & Yacc": ({".l", ".lex", ".y", ".yacc", ".c", ".h"}, "lex"), "SQL": ({".sql", ".txt"}, "sql"),
     "MongoDB": ({".js", ".mongodb", ".txt"}, "js"), "SPICE": ({".cir", ".sp", ".spice", ".net", ".ckt", ".txt"}, "spice"),
     "Jupyter": ({".ipynb"}, "notebook")}
 EXT_BUCKET = {".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", ".c++": "cpp", ".hpp": "cpp", ".hh": "cpp",
-              ".hxx": "cpp", ".java": "java", ".py": "python", ".pyw": "python", ".ipynb": "notebook", ".l": "lex",
+              ".hxx": "cpp", ".java": "java", ".py": "python", ".pyw": "python", ".ipynb": "notebook", ".r": "r", ".l": "lex",
               ".lex": "lex", ".y": "lex", ".yacc": "lex", ".sql": "sql", ".js": "js", ".cir": "spice", ".sp": "spice",
               ".spice": "spice", ".docx": "text", ".pptx": "text", ".xlsx": "text", ".txt": "text", ".md": "text",
               ".csv": "text", ".sh": "text", ".bash": "text"}     # (the OS Lab's files are compared by their type)
 BASE_ALSO = {"python": ("notebook",), "notebook": ("python",), "c": ("cpp", "lex"), "cpp": ("c",)}
-TEXTLIKE = {".c", ".h", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".java", ".py", ".pyw", ".l", ".lex", ".y",
+TEXTLIKE = {".c", ".h", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".java", ".py", ".pyw", ".r", ".l", ".lex", ".y",
             ".yacc", ".sql", ".js", ".cir", ".sp", ".spice", ".net", ".txt", ".md", ".csv"}
 
 
@@ -260,6 +261,14 @@ abs round sorted reversed enumerate zip map filter type isinstance append extend
 join strip lower upper replace format items keys values get sort reverse read write readline readlines close self
 __init__ __name__ __main__ __str__ math sqrt pow floor ceil pi random randint numpy np pandas pd matplotlib pyplot
 plt array mean sum DataFrame read_csv head describe groupby plot show xlabel ylabel title legend""".split())
+R_KEEP = set("""if else for in while repeat break next function return TRUE FALSE NULL NA NaN Inf print cat paste paste0
+sprintf format readline scan as.numeric as.integer as.character as.factor c vector numeric character logical list matrix array
+data.frame factor seq seq_len seq_along rep length nrow ncol dim names colnames rownames rbind cbind head tail str summary
+sum mean median var sd min max range round sqrt abs exp log cumsum prod quantile sort order rev which unique table apply
+sapply lapply tapply vapply mapply aggregate merge subset with is.na ifelse switch stop tryCatch invisible library require
+read.csv write.csv plot hist barplot pie boxplot lines points abline legend par main xlab ylab col lm predict cor t.test
+set.seed sample rnorm runif ggplot aes geom_point geom_bar geom_line labs mutate filter select group_by summarise arrange
+setwd install.packages""".split())
 JS_KEEP = set("""break case catch class const continue debugger default delete do else export extends finally for
 function if import in instanceof let new return super switch this throw try typeof var void while with yield async
 await of true false null undefined db print printjson find findOne insertOne insertMany updateOne updateMany
@@ -295,6 +304,14 @@ PY_TOKEN = re.compile(r"""
 | (?P<num>(?:0[xXoObB][0-9a-fA-F_]+|\d[\d_]*\.?[\d_]*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[jJlL]?)
 | (?P<id>[^\W\d]\w*)
 | (?P<op>\*\*=|//=|>>=|<<=|->|:=|\*\*|//|==|!=|<=|>=|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<|>>|.)
+""", re.S | re.X)
+R_TOKEN = re.compile(r"""
+  (?P<ws>\s+)
+| (?P<lc>\#[^\n]*)
+| (?P<str>"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?)
+| (?P<num>(?:0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[Li]?)
+| (?P<id>`[^`]*`?|(?:[^\W\d_]|\.(?!\d))[\w.]*)
+| (?P<op><<-|->>|<-|->|\|>|%[^%\n]*%|:::?|&&|\|\||==|!=|<=|>=|.)
 """, re.S | re.X)
 SQL_TOKEN = re.compile(r"""
   (?P<ws>\s+)
@@ -384,6 +401,24 @@ def lex_python(text):
     return toks, coms
 
 
+def lex_r(text):
+    toks, coms, line = [], [], 1
+    for m in R_TOKEN.finditer(text):
+        kind, s = m.lastgroup, m.group()
+        if kind == "id":
+            toks.append((s if s in R_KEEP else "V", s, "kw" if s in R_KEEP else "id", line))
+        elif kind == "num":
+            toks.append(("N", s, "num", line))
+        elif kind == "str":
+            toks.append(("S", s, "str", line))
+        elif kind == "op":
+            toks.append(("=" if s in ("<-", "<<-") else s, s, "op", line))          # x <- 5 and x = 5 are the same
+        elif kind == "lc":
+            _comments(s, line, coms)
+        line += s.count("\n")
+    return toks, coms
+
+
 def lex_sql(text):
     toks, coms, line = [], [], 1
     for m in SQL_TOKEN.finditer(text):
@@ -444,7 +479,7 @@ def lex_text(text):
 
 
 LEXERS = {"c": lambda t: lex_c(t, C_KEEP), "cpp": lambda t: lex_c(t, CPP_KEEP), "java": lambda t: lex_c(t, JAVA_KEEP),
-          "js": lambda t: lex_c(t, JS_KEEP), "python": lex_python, "sql": lex_sql, "spice": lex_spice, "text": lex_text}
+          "js": lambda t: lex_c(t, JS_KEEP), "python": lex_python, "r": lex_r, "sql": lex_sql, "spice": lex_spice, "text": lex_text}
 
 
 # ---------------------------------------------------------------------------------- one student's work in one lab

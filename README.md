@@ -13,6 +13,7 @@ Students open one address on the lab network and get these labs, which the home 
 | **Java** | ✅ Full in secure mode, basic over HTTP | Over HTTPS: the real **OpenJDK 21** compiled to WebAssembly ([JavaBox](https://github.com/bmarti44/javabox)), exact Java behaviour, except that a browser allows only about 1,000 calls inside each other (recursion). Over plain HTTP: javac + TeaVM (7 MB, offline); console programs with `Scanner`, `printf`, exceptions, collections and threads work, but not files or thread pools. No Swing/AWT/JDBC either way. |
 | **Python (plain IDE)** | ✅ Full | Pyodide 314 (Python 3.14.2) with 356 packages: NumPy, pandas, Matplotlib (plots shown inline), SciPy, scikit-learn, statsmodels, SymPy, NetworkX, OpenCV, Pillow, NLTK, polars, duckdb … Extra pure-Python packages (seaborn, openpyxl, plotly, tabulate, XlsxWriter, prettytable, ipywidgets) are bundled and install on first import, and teachers can [add more while the labs run](#adding-python-packages-while-the-labs-run). Not possible in a browser: TensorFlow, PyTorch, tkinter/turtle. There is no pip: a `pip install` line, a missing module or `os.system` gets a plain hint under the error (which packages are already here and their `import` names). |
 | **Python (Jupyter)** | ✅ Full | JupyterLite 0.8 (JupyterLab + classic Notebook) with the same offline Pyodide; the lab's extra packages install by themselves when a cell imports them, `%pip install seaborn …` works offline, `!pip install` (as in Colab) works the same, and other packages come from PyPI when the PC is online. Other `!` shell commands and missing modules get a hint. |
+| **R** | ✅ Full | R 4.6 compiled to WebAssembly ([webR](https://docs.r-wasm.org/webr/latest/)) in the code IDE, with 304 packages on the lab server: the tidyverse, data.table, caret, randomForest, xgboost, arules, forecast, tm … They load by themselves when a program uses them. Plots of R and ggplot2 appear in the output, `readline()` and `scan()` ask there, an error names its line, `help(mean)` works, and programs read the CSV and Excel files a student opens. No windows (Shiny, plotly), no packages written in Java, and a function can call itself only about 500 times inside itself. |
 | **SQL** | ✅ Full (light) | *SQL Lab*: SQLite 3.54 ([sql.js](https://github.com/sql-js/sql.js), 0.75 MB) and real PostgreSQL 18 ([PGlite](https://pglite.dev), about 5 MB compressed) in the browser. Joins, views, transactions, triggers, PL/pgSQL functions and procedures; MySQL-style `SHOW TABLES`/`DESC`/`USE`; sample company (EMP/DEPT), university and library databases; scripts saved as `.sql`, whole databases as `.sqlite`/`.pgdata.tar.gz`. |
 | **MongoDB** | ✅ Light | *MongoDB Lab*: a mongosh-style shell over a MongoDB-compatible engine ([mingo](https://github.com/kofrasa/mingo); with the acorn parser about 0.1 MB compressed). CRUD, query/update operators, cursors and `it`, unique indexes and `explain()` (COLLSCAN vs IXSCAN), aggregation with `$lookup`, map-reduce, `$text` search, `$jsonSchema` validation, JSON/CSV import and export; sample college, shop and library databases. Data stays in the browser (IndexedDB) and can be saved to one file. No users, replication or sharding (there is no server). |
 | **Operating systems** | ✅ Full | *OS Lab*: a real Linux (Alpine 3.24, 32-bit) running in the browser in the [v86](https://github.com/copy/v86) PC emulator (WebAssembly), with an editor beside the terminal. gcc 15, g++, tcc, Python 3.14 and bash, with flex, bison, nasm, binutils and gdb: `fork`/`exec`/`wait`, zombies and orphans, file system calls, pipes, System V shared memory and message queues, signals, pthreads with mutexes and semaphores, and Python threads and `multiprocessing`; `ps`, `top`, `htop`, `pstree`, `kill`, `ipcs`, `strace` and man pages. The editor's tabs are the files of Linux's home folder, both ways. The first start on a PC boots Linux (about 15 s) and keeps a snapshot in the browser; later starts take under a second. The emulated PC has one CPU (a race condition needs a little work between reading and writing to show), and gcc takes about 7 s per compile (tcc is instant). Linux fetches its files from the lab server as it first reads them: a first visit downloads about 35 MB. |
@@ -38,7 +39,7 @@ then sent to the server for the teacher.
 ## Online demo
 
 **[priyoraj.github.io/foct-virtual-labs](https://priyoraj.github.io/foct-virtual-labs/)** has all the
-labs: C, C++, Java, Python, Jupyter, SQL, MongoDB, the OS Lab, the Linux Lab, the System Software Lab,
+labs: C, C++, Java, Python, Jupyter, R, SQL, MongoDB, the OS Lab, the Linux Lab, the System Software Lab,
 Lex & Yacc, the Compiler Design Tools, the Network Simulator, the Packet Analyzer, the SPICE and circuit
 simulators, the 8086 Microprocessor Lab, the IoT Lab (its cloud then lives in the browser), Office and
 draw.io. Only exam mode is left out: it needs the lab server.
@@ -50,7 +51,8 @@ draw.io. Only exam mode is left out: it needs the lab server.
   (of the C compiler, Java, Office and the Packet Analyzer) are stored compressed, draw.io comes without
   its source code, and Python without its packages' test suites. The lab's Python packages are all
   there but psycopg, as a browser cannot connect to PostgreSQL. rateslib, whose licence does not allow
-  others to publish it, comes from Pyodide's own server when a program imports it.
+  others to publish it, comes from Pyodide's own server when a program imports it. R's packages come
+  from the server of R for browsers ([repo.r-wasm.org](https://repo.r-wasm.org)), which has about 24,000.
 * **Traffic:** GitHub Pages is meant for up to 100 GB a month, and the first start of full Java, for
   example, is a download of about 50 MB. For daily classes, set up a lab server.
 
@@ -77,7 +79,8 @@ files. Runtime files are fetched again only after `tools/setup.py` installs a ne
 
 For a 90-PC lab, put the server on a wired gigabit port of the lab's main switch, not Wi-Fi. On a
 PC's first visit a lab downloads up to 50 MB (C 29 MB, C++ 39 MB, Python 21 MB, Jupyter 49 MB,
-Office 19 MB). If 90 PCs open Jupyter for the first time together, this takes about 40 seconds on
+R 15 MB, Office 19 MB; R's packages come when a program first uses them, ggplot2 9 MB and the whole
+tidyverse 56 MB). If 90 PCs open Jupyter for the first time together, this takes about 40 seconds on
 gigabit. In a test, the server sent 90 simultaneous clients about 885 MB/s, so the network is the
 limit, not the server.
 
@@ -120,8 +123,8 @@ and `python tools/loadtest.py exam --pcs 500` on the server PC (it refuses to ru
 ## Requirements
 
 * **Server:** any Windows/Linux/macOS PC on the lab network with **Python 3.8+**. The lab itself
-  (`web/`) takes about 1.5 GB. Internet is needed **once** for `tools/setup.py` (about 1.1 GB of
-  downloads, cached in `.downloads/` and `.build/`, about 1.3 GB; delete those two folders after
+  (`web/`) takes about 2.2 GB. Internet is needed **once** for `tools/setup.py` (about 1.6 GB of
+  downloads, cached in `.downloads/` and `.build/`, about 1.7 GB; delete those two folders after
   setup if disk space is short). Afterwards the lab runs fully offline.
 * **Student PCs:** a current **Chrome or Edge**, or **Firefox** (see [Firefox](#firefox)). 4 GB
   RAM minimum, 8 GB recommended for Office and Java.
@@ -204,6 +207,20 @@ Every lab runs in Firefox too (tested with Firefox 157), Office included. The di
 * The IoT Lab's **ESP32 and Raspberry Pi** wait inside the program (for `delay()`, Wi-Fi or `time.sleep()`) with
   WebAssembly JSPI. A browser without it says so for those two boards; the Uno and the Pico need nothing special.
 
+## Adding R packages
+
+The packages are listed in `tools/r-packages.txt`, by subject. To add one, write its name on a line there
+and run this on the server PC, with internet:
+
+```
+python tools/setup.py --only rpackages,compress
+```
+
+Setup fetches it with all the packages it needs, from the server of R for browsers
+([repo.r-wasm.org](https://repo.r-wasm.org)). That server has about 24,000 packages; setup says so when
+it does not have one. Students then write `library(...)`: there is nothing to install on their PCs, and
+`install.packages("...")` in a program is answered with that advice.
+
 ## Adding Python packages while the labs run
 
 When a class or an exam needs a package the lab does not have, add it on the server PC, and every
@@ -260,7 +277,7 @@ they appear in the lab's examples menu under **From your teacher**, on every PC.
    `.end`, warnings for things the lab does not have. **Try in the lab** opens an example on the
    server PC only; **Add** gives it to everyone (pages already open show it after a reload).
 
-Examples can be added to C, C++, Java, the Python IDE, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab, the IoT Lab (each example with its board and its circuit), SQL, MongoDB, SPICE,
+Examples can be added to C, C++, Java, the Python IDE, R, Lex & Yacc, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab, the IoT Lab (each example with its board and its circuit), SQL, MongoDB, SPICE,
 the network simulator, the compiler design tools (grammars, operator grammars, regular expressions,
 intermediate code) and Jupyter (notebooks, in an **Examples** folder). The circuit simulator,
 draw.io, the Packet Analyzer and Office keep only their own examples: an AI cannot reliably write
@@ -403,7 +420,7 @@ student then types their name and enrolment number once, on whichever lab page t
 The page shows a bar with their name and a **Submit files** button, and their work reaches the
 server PC by itself:
 
-* **Lab work changed during the exam**: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE,
+* **Lab work changed during the exam**: C, C++, Java, Python, R, Lex & Yacc, SQL, MongoDB, SPICE,
   NetSim, the OS Lab, the System Software Lab, the 8086 Lab, the IoT Lab and Jupyter notebooks. It is sent at most once a minute, and at once when
   you collect. Drafts left on the PC from earlier classes are not taken.
 * **The System Software Lab**: the student starts the exam with files of the exam's own (their practice files are put
@@ -425,7 +442,7 @@ server PC by itself:
 * **Files the student hands in with Submit files**, for example from their Downloads folder.
 
 **Several questions:** students write each answer in a tab of its own: **+** above the editor (or
-Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, SQL, MongoDB,
+Alt+N), named after the question, such as `q2.c`. This works in C, C++, Java, Python, R, SQL, MongoDB,
 SPICE, the OS Lab, the System Software Lab, the 8086 Lab and the IoT Lab. Each tab arrives as its own file (`C/q1.c`, `C/q2.c`, `SQL/q2.sql`,
 `OS Lab/q3.c` ...), and the tabs come back as tabs when a student signs in again. **Run** runs the
 open tab; in C, C++ and Java each tab can have its own `main`. In Jupyter: one notebook with a
@@ -456,7 +473,7 @@ marking easier.
   * Everything received from that student so far first moves to `Earlier work until <time>/` in
     their folder, so nothing they sent is ever replaced. The control page notes it, under the
     student's details.
-  * Their lab work goes back into the labs: C, C++, Java, Python, Lex & Yacc, SQL, MongoDB, SPICE,
+  * Their lab work goes back into the labs: C, C++, Java, Python, R, Lex & Yacc, SQL, MongoDB, SPICE,
     NetSim, the OS Lab, the Linux Lab, the System Software Lab, the 8086 Lab and the IoT Lab, each lab only if it has nothing in that browser, so newer work there is never
     replaced. The student sees "Welcome back ... Your earlier work is back in: C, Java".
   * Jupyter notebooks and saved or handed-in files stay in that folder; the student does not get
@@ -648,7 +665,7 @@ With several lab servers it first merges their zips.
   Standard code that many students have (more than 15% of them by default: textbook functions, the
   usual loops, the question's data) counts only where it is part of a longer stretch that the two
   students alone share. A whole copied program still counts; a standard loop on its own does not.
-* It covers C, C++, Java, Python, Jupyter notebooks (code cells), Lex & Yacc, SQL, MongoDB, SPICE,
+* It covers C, C++, Java, Python, R, Jupyter notebooks (code cells), Lex & Yacc, SQL, MongoDB, SPICE,
   and Word, Excel and PowerPoint files and text (word by word). The very same file in two students'
   folders is listed as an identical file.
 
@@ -744,7 +761,7 @@ web/index.html, help.html  portal and help
 web/assets/js/exam.js      exam mode in every page (clipboard block, watermark, sign-in, sending work)
 web/assets/js/cluster.js   in every page: notices a stopped server and moves the page, with its work, to another one
 web/assets/js/tabs.js      file tabs over one editor for the SQL, MongoDB and SPICE labs (one file per tab)
-web/apps/code/             C / C++ / Java / Python IDE (Monaco editor, workers, WASI runtime)
+web/apps/code/             C / C++ / Java / Python / R IDE (Monaco editor, workers, WASI runtime)
 web/apps/netsim/           FoCT NetSim network simulator
 web/apps/packets/          Packet Analyzer (Wireshark's dissectors in a worker; samples/ made by tools/make_captures.py)
 web/apps/oslab/            OS Lab (v86 with Linux, editor tabs synced with Linux's home folder, examples)
@@ -767,12 +784,15 @@ web/apps/spice/            SPICE simulator (ngspice worker, LTspice netlist adap
 web/apps/mongo/            MongoDB Lab (engine worker: shell, indexes, validation, text search; samples)
 web/apps/cdtools/          Compiler Design Tools (grammar.js, oprec.js, lr.js, automata.js, icg.js)
 web/apps/code/runners/lexyacc.js   builds and runs lex and yacc for the Lex & Yacc language
+web/apps/code/runners/r-worker.js  starts R (webR) and joins it to the page: input, output, plots, packages (r-packages.js: which
+                           there are); r-boot.R is its half in R: runs a program as Rscript does, names the line of an
+                           error, gives each program a fresh session
 web/apps/*/examples.js     each lab's own examples, in a file of its own (sent empty during an exam)
 web/apps/circuit/          Falstad CircuitJS        (generated)
 web/apps/notebook/         JupyterLite build        (generated)
 web/apps/drawio/           draw.io                  (generated)
 web/apps/office/           office suite             (generated)
-web/runtimes/              pyodide, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm, oslab, linuxlab, dos, iot (generated)
+web/runtimes/              pyodide, webr, rpackages, clang, teavm, javabox, pywheels, sql, spice, mongo, lexyacc, viz, wiregasm, oslab, linuxlab, dos, iot (generated)
 web/vendor/monaco/         code editor              (generated)
 ```
 
@@ -811,6 +831,16 @@ To move the lab to another server, copy the whole folder (after setup) — no in
   kernel, `KERNEL_HINTS` (in `tools/setup.py`) installs imported packages from the first list, and
   makes piplite read its list again when a name is missing from it.
 
+* R: the version of webR is pinned in `tools/setup.py`; the packages (step `rpackages`) are the newest ones
+  built for its R, so a later run of the step may bring newer ones. They are stored without their help
+  pages in HTML, their vignettes and their C headers (182 MB instead of 304), and
+  `web/runtimes/rpackages/list.json` says what each of them needs. In the online demo that file has the
+  address of R's server for browsers instead, and pages read the server's own list (`r-packages.js`).
+* The lab runs webR's worker script by itself, without webR's JavaScript library (`r-worker.js`): R can
+  then wait for the keyboard with WebAssembly JSPI, which works over plain HTTP too. R's byte-code
+  compiler is off, because compiled R code runs slower in a browser. And R's check of its stack, which
+  webR leaves off, is on (`STACK`): endless recursion ends with R's own error, not with a broken R.
+
 ## Licences
 
 FoCT Virtual Labs code (portal, IDE, NetSim, SQL and MongoDB labs, Lex & Yacc integration, Compiler Design Tools, SPICE front end, Packet Analyzer and its example captures, OS Lab, Linux Lab, System Software Lab, 8086 Microprocessor Lab, IoT Lab, server, tools) was designed and developed by Mr. Priya Raj Chanda, Assistant Professor [CSE], for ADtU FoCT.
@@ -819,7 +849,8 @@ It is released under the [MIT License](LICENSE). The MIT License covers this cod
 Third-party components keep their licences: Pyodide (MPL-2.0) and its Python packages (each file contains
 its licence; [PyMuPDF](https://github.com/pymupdf/pymupdf) is AGPL-3.0,
 [InSpice](https://github.com/Innovoltive/InSpice) GPL-3.0, [healpy](https://github.com/healpy/healpy)
-GPL-2.0), JupyterLite/JupyterLab (BSD-3-Clause), LLVM/Clang (Apache-2.0 with LLVM exception), YoWASP
+GPL-2.0), R as compiled by webR (GPL-3.0) and its packages (each file contains its licence),
+JupyterLite/JupyterLab (BSD-3-Clause), LLVM/Clang (Apache-2.0 with LLVM exception), YoWASP
 packaging (ISC), JavaBox (MIT), OpenJDK (GPL-2.0 with Classpath Exception), TeaVM (Apache-2.0), Monaco (MIT), draw.io (Apache-2.0),
 sql.js (MIT), SQLite (public domain), mingo (MIT), acorn (MIT), flex (BSD), Berkeley yacc (public domain),
 Graphviz (EPL) via viz.js (MIT), PGlite (Apache-2.0 / PostgreSQL Licence), ngspice (BSD-3-Clause

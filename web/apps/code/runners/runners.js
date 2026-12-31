@@ -8,18 +8,21 @@ import { StdinHost } from "./stdin.js";
 import { SHIMS, JDK_SYS, rewriteJava, findMainClasses } from "./java-support.js";
 
 const enc = new TextEncoder();
+const KINDS = { stdout: "out", stderr: "err" };         // R has info and warn too
 
 function attachOutput(worker, ctx, extra) {
   const stdin = new StdinHost(ctx.stdinMode, ctx.preset, ctx.console);
+  ctx.console.plots.clear();                // the next one gets number 1 again
   return {
     stdin,
     handle(m) {
       if (m.type === "output") {
-        for (const [s, t] of m.chunks) ctx.console.write(t, s === "stderr" ? "err" : "out");
+        for (const [s, t] of m.chunks) ctx.console.write(t, KINDS[s] || s);
         return true;
       }
       if (m.type === "stdin-request") { stdin.answer(worker); return true; }
       if (m.type === "info") { ctx.console.write(m.text, "info"); return true; }
+      if (m.type === "plot") { ctx.console.plot(m); return true; }
       if (m.type === "image") {
         ctx.console.image(URL.createObjectURL(new Blob([m.png], { type: "image/png" })));
         return true;
@@ -123,10 +126,11 @@ export class ClangRunner {
   }
 }
 
-// ---------------------------------------------------------------- Python
-export class PythonRunner {
-  constructor() {
-    this.engine = "Python";
+// ---------------------------------------------------------------- Python and R: an interpreter in a worker that stays
+class InterpreterRunner {
+  constructor(name, start) {
+    this.name = this.engine = name;
+    this.start = start;                    // -> a new worker
     this.worker = null;
     this.ready = null;
     this.current = null;
@@ -136,15 +140,15 @@ export class PythonRunner {
   load(onProgress) {
     if (this.ready) return this.ready;
     onProgress?.(0.1);
-    this.worker = new Worker(new URL("./python-worker.js", import.meta.url), { type: "module" });
+    this.worker = this.start();
     this.interrupt = self.crossOriginIsolated ? new Int8Array(new SharedArrayBuffer(1)) : null;
     this.ready = new Promise((resolve, reject) => {
       this.worker.onmessage = (ev) => {
         const m = ev.data;
-        if (m.type === "ready") { this.engine = "Python " + m.python; onProgress?.(1); resolve(); }
+        if (m.type === "ready") { this.engine = `${this.name} ${m.version}`; onProgress?.(1); resolve(); }
         else if (m.type === "fatal") reject(new Error(m.message));
       };
-      this.worker.onerror = (e) => reject(new Error(e.message || "Python could not start."));
+      this.worker.onerror = (e) => reject(new Error(e.message || `${this.name} could not start.`));
     });
     this.worker.postMessage({ type: "init", interrupt: this.interrupt });
     this.ready.catch(() => { this.ready = null; this.worker?.terminate(); });
@@ -168,7 +172,9 @@ export class PythonRunner {
       w.onmessage = (ev) => {
         const m = ev.data;
         if (io.handle(m)) return;
-        if (m.type === "exit") finish({ code: m.code, ms: m.ms, files: m.files });
+        if (m.type !== "exit") return;
+        finish({ code: m.code, ms: m.ms, files: m.files, stopped: m.stopped });
+        if (m.broken) this.renew();
       };
       w.onerror = (e) => finish({ code: null, trap: "Internal error: " + (e.message || "worker failed") });
       w.postMessage({ type: "run", files: ctx.files, main: ctx.main, stdin: io.stdin.config() });
@@ -179,7 +185,7 @@ export class PythonRunner {
     const cur = this.current;
     if (!cur) return;
     if (this.interrupt) {
-      // Ask Python to raise KeyboardInterrupt; if it does not stop soon, restart the worker.
+      // Ask it to stop the program (KeyboardInterrupt in Python); if that does not happen soon, restart the worker.
       this.interrupt[0] = 2;
       if (cur.io) cur.io.stdin.console.cancelInput();
       setTimeout(() => { if (this.current === cur) this.restart(cur); }, 1500);
@@ -189,11 +195,27 @@ export class PythonRunner {
   }
 
   restart(cur) {
+    cur.finish({ stopped: true });
+    this.renew();
+  }
+
+  renew() {
     this.worker?.terminate();
     this.worker = null;
     this.ready = null;
-    cur.finish({ stopped: true });
     this.load();
+  }
+}
+
+export class PythonRunner extends InterpreterRunner {
+  constructor() {
+    super("Python", () => new Worker(new URL("./python-worker.js", import.meta.url), { type: "module" }));
+  }
+}
+
+export class RRunner extends InterpreterRunner {
+  constructor() {
+    super("R", () => new Worker(new URL("./r-worker.js", import.meta.url)));       // webR's own script needs importScripts
   }
 }
 

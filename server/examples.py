@@ -53,6 +53,7 @@ LABS = {   # the labs examples can be written for (the ids are exam_mode.LABS's)
     "cpp": {"name": "C++", "page": "/apps/code/?lang=cpp"},
     "java": {"name": "Java", "page": "/apps/code/?lang=java"},
     "python": {"name": "Python IDE", "page": "/apps/code/?lang=python"},
+    "r": {"name": "R", "page": "/apps/code/?lang=r"},
     "lex": {"name": "Lex & Yacc", "page": "/apps/code/?lang=lex"},
     "oslab": {"name": "OS Lab", "page": "/apps/oslab/"},
     "linux": {"name": "Linux Lab", "page": "/apps/linux/"},
@@ -212,6 +213,20 @@ ABOUT = {
         "by themselves when imported. plt.show() shows a plot below the program's output.",
         "input() reads what the student types in the console.",
         "Not available: threads, multiprocessing, sockets and the internet, tkinter, turtle and pip install.",
+    ],
+    "r": [
+        "R 4.6 (webR) running inside the browser. Each example is one file, main.R, which runs from top to bottom as Rscript "
+        "does it: a value that is not assigned is printed, and an error ends the program.",
+        "These packages load by themselves with library(): the tidyverse (ggplot2, dplyr, tidyr, readr, stringr, lubridate), "
+        "data.table, reshape2, MASS, rpart, rpart.plot, party, class, cluster, e1071, caret, randomForest, nnet, neuralnet, "
+        "glmnet, xgboost, arules, factoextra, forecast, tseries, tm, wordcloud, corrplot, gridExtra, igraph, survival, psych "
+        "and car. Leave install.packages() out.",
+        "Take R's own data sets (iris, mtcars, airquality, AirPassengers ...), or make the data in the program. There are no "
+        "files to read, except those that the program writes first (write.csv, then read.csv).",
+        "Plots of plot(), hist(), barplot() and so on, and of ggplot2, appear below the program's output.",
+        "readline() and scan() read what the student types in the console.",
+        "Not available: the internet, windows (View, tcltk, shiny, plotly), packages written in Java (xlsx, RWeka), keras and "
+        "tensorflow.",
     ],
     "lex": [
         "flex 2.5 (lex) and Berkeley yacc (byacc) run inside the browser; the C they write is compiled by clang (C17).",
@@ -423,6 +438,7 @@ FORM = {
     "cpp": ([], [("code", "<the whole program>")]),
     "java": ([], [("code", "<the whole of Main.java>")]),
     "python": ([], [("code", "<the whole program>")]),
+    "r": ([], [("code", "<the whole program>")]),
     "lex": ([], [("file: <name>.l", "<the lex scanner>"),
                  ("file: <name>.y", "<the yacc parser; leave this part out for a scanner on its own>")]),
     "oslab": ([("file", "<a short file name ending in .c, .cpp, .py or .sh, such as fork-wait.c>")],
@@ -455,13 +471,13 @@ CD_FORM = {
     "code": ([("tool", "code")], [("statements", "<the assignments, one per line>")]),
 }
 SECTIONS = {   # the section names each lab reads (other lines that look like  --- x ---  stay in the text)
-    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"}, "syssoft": {"code"}, "i8086": {"code"},
+    "c": {"code"}, "cpp": {"code"}, "java": {"code"}, "python": {"code"}, "r": {"code"}, "lex": {"file"}, "oslab": {"code"}, "linux": {"commands"}, "syssoft": {"code"}, "i8086": {"code"},
     "iot": {"circuit", "code"},
     "sql": {"sql"}, "mongo": {"script"}, "spice": {"netlist"}, "netsim": {"network"},
     "cdtools": {"grammar", "regex", "statements", "input"}, "jupyter": {"markdown", "code"},
 }
 SECTION_ALIASES = {"program": "code", "source": "code", "script": "script", "query": "sql", "queries": "sql",
-                   "circuit": "netlist", "json": "network", "md": "markdown", "text": "markdown", "python": "code",
+                   "circuit": "netlist", "json": "network", "md": "markdown", "text": "markdown", "python": "code", "r": "code",
                    "rules": "grammar", "expression": "regex", "string": "input", "test": "input", "code cell": "code",
                    "markdown cell": "markdown", "assignments": "statements",
                    "command": "commands", "shell": "commands", "bash": "commands", "steps": "commands"}
@@ -474,6 +490,9 @@ WARN_USES = {   # things a lab does not have, and how to spot them in an example
               r"ReentrantLock|CountDownLatch|Semaphore)\b", "uses {0}, which needs full Java: student PCs have it in secure mode (HTTPS) only")],
     "python": [(r"^\s*(?:import|from)\s+(tkinter|turtle|threading|multiprocessing|socket|requests|urllib\.request)\b",
                 "imports {0}, which does not work in the browser")],
+    "r": [(r"\b(?:library|require)\s*\(\s*[\"']?(shiny|plotly|leaflet|xlsx|RWeka|rJava|keras|tensorflow|torch|tcltk|rattle|klaR)\b",
+           "uses the package {0}, which the R lab does not have"),
+          (r"\b(install\.packages|setwd|file\.choose)\s*\(", "calls {0}(), which has no use in the browser")],
     "iot-uno": [(r"#\s*include\s*<(WiFi|HTTPClient|WebServer|PubSubClient|ThingSpeak|ESP32Servo|Preferences)\.h>",
                  "includes <{0}.h>, which only the ESP32 has (the Uno needs an ESP-01 with AT commands for the network)")],
     "iot-esp32": [(r"#\s*include\s*<(SoftwareSerial|Servo|avr/\w+)\.h>", "includes <{0}.h>, which the ESP32 does not have (ESP32Servo, Serial2)")],
@@ -885,7 +904,7 @@ def make_data(lab, meta, sections, warnings, tool=None):
         if name != "file" and name not in sec and lab != "jupyter":
             sec[name] = text
     first = next((t for n, a, t in sections if t.strip()), "")
-    if lab in ("c", "cpp", "java", "python"):
+    if lab in ("c", "cpp", "java", "python", "r"):
         code = _need_text(sec.get("code") or first, "program")
         if lab == "java":
             code = _java_main(code, warnings)
@@ -1175,7 +1194,7 @@ def clean_data(lab, data):
         if len(v) > limit:
             raise Problem(f"Its {what} is too long.")
         return v
-    if lab in ("c", "cpp", "java", "python"):
+    if lab in ("c", "cpp", "java", "python", "r"):
         return {"code": text("code", "program")}
     if lab == "lex":
         return {"files": clean_files(data.get("files") if isinstance(data.get("files"), dict) else {})}
@@ -1676,7 +1695,7 @@ class Examples:
                     row["data"].update(board=board, name=_iot_name("", board, re.sub(r"^\d+\.\s*", "", row["title"])))
                 data = clean_data(lab, row["data"])
                 lab_checks(lab, data, warnings)
-                if lab in ("c", "cpp", "java", "python", "jupyter"):
+                if lab in ("c", "cpp", "java", "python", "r", "jupyter"):
                     texts = [data.get("code", "")] + [c["source"] for c in data.get("cells", []) if c["type"] == "code"]
                     for t in texts:
                         _code_uses(lab, t, warnings)

@@ -123,6 +123,12 @@ export class StdinSource {
   }
 }
 
+/** Python and R: whether a file of the program ({ text } or { data }) is still as it was. */
+export function isSame(file, bytes) {
+  const was = file.data || enc.encode(file.text);
+  return was.length === bytes.length && was.every((b, i) => b === bytes[i]);
+}
+
 /** Batches program output into ~30 ms chunks so the page stays responsive. */
 const { setTimeout, clearTimeout } = globalThis;       // the browser's own: java-run-worker.js gives programs others
 
@@ -156,6 +162,11 @@ export class OutputBatcher {
     const now = performance.now();
     if (this.pending > 64 * 1024 || now - this.lastFlush > 40) this.flush();
     else if (!this.timer) this.timer = setTimeout(() => this.flush(), 30);
+  }
+
+  /** From a program that is busy: what waits goes out, for the timer cannot run now. */
+  tick() {
+    if (this.pending && performance.now() - this.lastFlush > 40) this.flush();
   }
 
   flush() {
