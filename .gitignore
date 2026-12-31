@@ -30,6 +30,7 @@
 /web/runtimes/octavelite/
 /web/runtimes/octavepkg/
 /web/runtimes/solidity/
+/web/runtimes/git/
 /web/vendor/monaco/
 /web/apps/circuit/
 /web/apps/drawio/

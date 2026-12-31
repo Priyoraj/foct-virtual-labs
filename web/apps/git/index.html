@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git Lab &middot; FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/foct.css">
+<link rel="stylesheet" href="/assets/css/lab.css">
+<link rel="stylesheet" href="git.css">
+<script type="module" src="/assets/js/foct.js"></script>
+</head>
+<body>
+<header class="foct-bar">
+  <a class="foct-home" href="/" title="Back to FoCT Virtual Labs">
+    <img src="/assets/brand/adtu-seal.png" alt="ADtU seal">
+    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
+  </a>
+  <span class="foct-crumb">/</span>
+  <span class="foct-app-title">Git Lab</span>
+  <div class="tb">
+    <div class="menu-wrap">
+      <button class="btn btn-ghost" id="btnMenu" aria-haspopup="true">Examples &#9662;</button>
+      <div class="menu" id="menu" hidden>
+        <div id="examples" data-foct-examples></div>
+        <hr data-foct-examples>
+        <button data-cmd="zip">Download the folder with its .git (.zip)</button>
+        <button data-cmd="unzip">Open a folder (.zip)&hellip;</button>
+        <button data-cmd="report">Download a report (.txt)</button>
+        <button data-cmd="reset">Start with an empty home folder&hellip;</button>
+        <hr>
+        <button data-cmd="help">Help and list of commands</button>
+        <button data-cmd="theme">Switch light / dark</button>
+      </div>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <span class="chip warn" id="engineChip"><span class="dot"></span><span id="engineText">Starting Git&hellip;</span></span>
+</header>
+
+<main class="lab">
+  <section class="left">
+    <div class="g-bar"><b>Terminal</b><span class="spacer"></span><button class="btn btn-ghost btn-sm" id="btnStop" title="Stop the running command (Ctrl+C)" hidden>Stop</button><button class="btn btn-ghost btn-sm" id="btnClear" title="Clear the terminal (Ctrl+L)">Clear</button></div>
+    <div id="terminal" class="terminal" aria-live="polite"></div>
+  </section>
+  <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="right">
+    <div class="g-top" id="top">
+      <div class="g-bar"><b>History</b><select id="repo" title="Which repository"></select><span class="spacer"></span><label title="Commits that no branch leads to any more: after reset, rebase or --amend"><input type="checkbox" id="lost" checked> left behind</label></div>
+      <div class="graph" id="graph"></div>
+    </div>
+    <div class="hsplit" id="hsplit" role="separator" aria-orientation="horizontal" tabindex="0" title="Drag to resize"></div>
+    <div class="rtabs" role="tablist">
+      <button class="rtab active" data-pane="guide" role="tab">Guide</button>
+      <button class="rtab" data-pane="files" role="tab">Files <span class="badge" id="nChanged" hidden></span></button>
+      <button class="rtab" data-pane="editor" role="tab">Editor</button>
+      <button class="rtab" data-pane="commit" role="tab">Commit</button>
+      <button class="rtab" data-pane="inside" role="tab">Inside .git</button>
+    </div>
+    <div class="rbody">
+      <div data-pane="guide" id="guide"></div>
+      <div data-pane="files" hidden><div id="files"></div><div id="version"></div></div>
+      <div data-pane="editor" class="edit-pane" hidden><div class="edit-tabs" id="openFiles"></div><div id="editor" class="editor"></div></div>
+      <div data-pane="commit" id="commit" hidden></div>
+      <div data-pane="inside" class="inside" hidden><div id="objects"></div><div id="object"></div></div>
+    </div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="status">Ready</span>
+  <span class="spacer"></span>
+  <span id="cursor"></span>
+</footer>
+
+<script src="/vendor/monaco/vs/loader.js"></script>
+<script type="module" src="git.js"></script>
+</body>
+</html>

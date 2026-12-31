@@ -91,6 +91,10 @@ OCTAVE_PACKAGES = [   # MATLAB calls them toolboxes: name, version, address (SF 
     ("miscellaneous", "1.3.3", "https://github.com/gnu-octave/octave-miscellaneous/releases/download/release-1.3.3/miscellaneous-1.3.3.tar.gz",
      "da4671ee3661278330c02a59171f78e4df8a3a159a178c7c0727f3c7787118bb"),
 ]
+JUST_GIT_VERSION = "1.10.0"          # Git in JavaScript (MIT), for the Git lab
+JUST_BASH_VERSION = "3.6.5"          # the shell of its terminal (Apache-2.0), with the two packages that it imports (BSD)
+JSDIFF_VERSION = "8.0.4"
+SPRINTF_VERSION = "1.1.3"
 SOLC_VERSION = "0.8.39"              # Solidity compiler (GPL-3; its wrapper MIT). Not 0.9: books say "pragma solidity ^0.8.0"
 ZEPPELIN_VERSION = "5.6.1"           # @openzeppelin/contracts (MIT)
 MARS_VERSION = "4.3.0"               # @specy/mips and @specy/risc-v: the MARS and RARS simulators, Assembly lab
@@ -685,6 +689,42 @@ def setup_octave_small():
         files[f"{folder}/PKG_ADD"] = b"\n".join(lines) + b"\n"
     pack_files(dest, "more", sorted(files.items()))
     mark_done(dest, f"octave-wasm-{OCTAVE_SMALL}")
+
+
+def setup_git():
+    """Git and a shell in JavaScript for the Git lab: real repositories in the browser."""
+    dest = WEB / "runtimes" / "git"
+    version = f"git-{JUST_GIT_VERSION}-bash-{JUST_BASH_VERSION}-2"
+    if is_done(dest, version):
+        return log("  already installed")
+    fresh_dir(dest)
+
+    def member(package, number, name):
+        with tarfile.open(npm_tarball(package, number), "r:gz") as tf:
+            return tf.extractfile("package/" + name).read().decode("utf-8")
+
+    def write(name, text):
+        (dest / name).write_text(text, encoding="utf-8", newline="\n")
+
+    # addresses such as https://github.com/foct/notes.git lead to the lab's own server, not to the network
+    git, n = re.subn(r"if\((\w+)\((\w+)\)\)\{let (\w+)=(\w+)\(\2,e\.networkPolicy\)", r"if(\1(\2)&&!e.resolveRemote){let \3=\4(\2,e.networkPolicy)", member("just-git", JUST_GIT_VERSION, "dist/index.js"))
+    if n != 2:
+        raise RuntimeError("just-git finds its remotes in another way now")
+    write("git.js", git)
+    write("repo.js", member("just-git", JUST_GIT_VERSION, "dist/repo/index.js"))
+    bash = member("just-bash", JUST_BASH_VERSION, "dist/bundle/browser.js")
+    for name, file in {"sprintf-js": "sprintf.js", "diff": "diff.js", "turndown": "absent.js", "node:zlib": "absent.js"}.items():
+        bash, n = re.subn(r'(\bfrom)"%s"' % re.escape(name), r'\1"./%s"' % file, bash)
+        if not n:
+            raise RuntimeError(f"just-bash does not import {name} any more")
+    write("bash.js", bash)
+    # packages without modules: their exports as names (the page's AMD loader must not see them)
+    for package, number, name, file in (("diff", JSDIFF_VERSION, "dist/diff.min.js", "diff.js"), ("sprintf-js", SPRINTF_VERSION, "src/sprintf.js", "sprintf.js")):
+        text = member(package, number, name)
+        names = sorted(set(re.findall(r"\bexports(?:\.|\[')(\w+)(?:'\])?\s*=(?!=)", text)))
+        write(file, "const it = {};\n(function (exports, module, define, window) {\n%s\n}).call({}, it, {});\n%s\n" % (text, "\n".join(f"export const {n} = it.{n};" for n in names)))
+    write("absent.js", "// What the shell's gzip, tar and html-to-markdown would need\nconst no = () => { throw new Error(\"not available in the browser\"); };\nexport default class { constructor() { no(); } }\nexport const gzipSync = no, gunzipSync = no, constants = {};\n")
+    mark_done(dest, version)
 
 
 def setup_solidity():
@@ -2186,6 +2226,7 @@ STEPS = {
     "octave": ("GNU Octave 10 for MATLAB-style programs, full version", setup_octave),
     "octavepkg": ("Octave packages: signal, control, image, statistics ...", setup_octave_packages),
     "octavelite": ("GNU Octave 7, small version", setup_octave_small),
+    "git": ("Git and a shell for the Git lab", setup_git),
     "solidity": ("Solidity compiler and OpenZeppelin contracts for the Blockchain lab", setup_solidity),
     "asm": ("MIPS and RISC-V simulators (MARS, RARS)", setup_asm),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
