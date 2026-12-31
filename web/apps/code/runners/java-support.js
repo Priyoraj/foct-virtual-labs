@@ -973,8 +973,11 @@ const SHIM_TYPES = ["Scanner", "InputMismatchException", "StringJoiner"];
 export function rewriteJava(src, opts = {}) {
   const masked = maskJava(src);
   const edits = [];
+  const files = opts.jdk && /(^|[^.\w$])Files\b/.test(masked) && !/\b(class|interface|enum|record)\s+Files\b/.test(masked);
   const rules = opts.jdk ? [
     [/\bSystem\s*\.\s*exit\s*(?=\()/g, "foct.Sys.exit"],
+    [/\bjava\s*\.\s*nio\s*\.\s*file\s*\.\s*Files\b/g, "foct.Files"],                        // java-files.js
+    [/\bimport\s+java\s*\.\s*nio\s*\.\s*file\s*\.\s*\*\s*;/g, (all) => (files ? all + " import foct.Files;" : all)],
   ] : [
     [/\bnew\s+(?:java\s*\.\s*io\s*\.\s*)?BufferedReader\s*\(\s*new\s+(?:java\s*\.\s*io\s*\.\s*)?InputStreamReader\s*\(\s*System\s*\.\s*in\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)\s*(?:,\s*\d+\s*)?\)/g, "new foct.LineReader()"],
     [/\bnew\s+(?:java\s*\.\s*io\s*\.\s*)?InputStreamReader\s*\(\s*System\s*\.\s*in\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/g, "foct.Stdin.reader()"],

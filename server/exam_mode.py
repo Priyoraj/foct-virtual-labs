@@ -83,7 +83,7 @@ NEEDS = [   # URL prefix -> the labs that use it (first match wins)
     ("/runtimes/oslab/", {"oslab", "linux", "syssoft", "i8086"}), ("/runtimes/dos/", {"i8086"}),
     ("/runtimes/linuxlab/", {"linux"}),
     ("/runtimes/clang/", {"c", "cpp", "lex", "iot"}), ("/runtimes/lexyacc/", {"lex"}),
-    ("/runtimes/teavm/", {"java"}), ("/runtimes/javabox/", {"java"}),
+    ("/runtimes/teavm/", {"java"}), ("/runtimes/javabox/", {"java"}), ("/runtimes/h2/", {"java"}),
     ("/runtimes/pyodide/", {"python", "jupyter", "iot"}), ("/runtimes/pywheels/", {"python", "jupyter"}),
     ("/runtimes/webr/", {"r", "jupyter"}), ("/runtimes/rpackages/", {"r", "jupyter"}),
     ("/runtimes/sql/", {"sql"}), ("/runtimes/mongo/", {"mongo"}), ("/runtimes/viz/", {"cdtools"}),

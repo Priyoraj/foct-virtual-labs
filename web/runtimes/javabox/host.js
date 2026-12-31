@@ -101,7 +101,7 @@ function control(msg) {
   const arg = sp < 0 ? "" : msg.slice(sp + 1);
   switch (cmd) {
     case "FOCT_READY":
-      if (phase !== "ready") { phase = "ready"; send({ type: "ready", version: arg }); }
+      if (phase !== "ready") { phase = "ready"; openFolder(); send({ type: "ready", version: arg }); }
       break;
     case "FOCT_DIAG": {
       const [kind, file, line, col, ...rest] = arg.split("\t");
@@ -112,8 +112,11 @@ function control(msg) {
     case "FOCT_PART": send({ type: "out", stream: "stdout", text: arg }); break;
     case "FOCT_PARTERR": send({ type: "out", stream: "stderr", text: arg }); break;
     case "FOCT_WAIT": send({ type: "stdin-request" }); break;
-    case "FOCT_EXIT": send({ type: "exit", code: arg === "compile" ? "compile" : parseInt(arg, 10), restart: / restart$/.test(arg) }); break;
+    case "FOCT_EXIT":
+      send({ type: "exit", code: arg === "compile" ? "compile" : parseInt(arg, 10), restart: / restart$/.test(arg), files: changedFiles() });
+      break;
     case "FOCT_RESTART": send({ type: "restart" }); break;
+    case "FOCT_HAVE": haveLibrary?.(arg); break;
     case "FOCT_ERROR": send({ type: "out", stream: "stderr", text: arg + "\n" }); break;
   }
 }
@@ -128,11 +131,83 @@ async function startServer() {
   write("JBOX_COMPILE FoctServer\n" + src.replace(/\r/g, "") + "\nJBOX_END\n");
 }
 
-window.addEventListener("message", (ev) => {
+// The program's folder, which is user.dir and "." for it: the other tabs of the editor go in before a run, and what the
+// program made or changed comes back after it. (JavaBox names /root as the folder, but has none and works in /.)
+const FOLDER = "/root";
+let before = null;                                     // path -> what the file was like when the program started
+function openFolder() {
+  const { FS } = Module;
+  try { FS.mkdir(FOLDER); } catch { /* it is there */ }
+  FS.chdir(FOLDER);
+}
+function filesIn(folder = FOLDER, out = new Map()) {
+  const { FS } = Module;
+  for (const name of FS.readdir(folder)) {
+    if (name === "." || name === ".." || out.size > 500) continue;
+    const path = `${folder}/${name}`, stat = FS.stat(path);
+    if (FS.isDir(stat.mode)) filesIn(path, out);
+    else if (FS.isFile(stat.mode)) out.set(path, `${stat.size} ${+stat.mtime} ${stat.ino}`);
+  }
+  return out;
+}
+function putFiles(files) {
+  try {
+    for (const { name, text } of files || []) if (!/[/\\]/.test(name)) Module.FS.writeFile(`${FOLDER}/${name}`, text);
+    before = filesIn();
+  } catch (e) { before = null; console.error("Java runtime: files", e); }
+}
+function changedFiles() {
+  const out = [];
+  try {
+    let room = 32 * 1024 * 1024;
+    for (const [path, now] of before ? filesIn() : []) {
+      if (before.get(path) === now) continue;
+      const data = Module.FS.readFile(path);
+      if ((room -= data.length) < 0) break;
+      out.push({ name: path.slice(FOLDER.length + 1), data });
+    }
+  } catch (e) { console.error("Java runtime: files", e); }
+  before = null;
+  return out;
+}
+
+// Libraries (files in runtimes/) that a program needs, such as the database for JDBC: fetched once, then the JVM finds
+// them in its own files. Nothing else may be written until it has them (FOCT_HAVE): it would not read, and wait for us.
+const libraries = new Map();
+let haveLibrary = null;
+function library(path) {
+  const name = path.split("/").pop();
+  if (!libraries.has(name)) {
+    const load = (async () => {
+      const r = await fetch("../" + path);
+      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+      const data = new Uint8Array(await r.arrayBuffer());
+      if (!libraries.size || !library.folder) { library.folder = true; Module.FS_createPath("/", "foct", true, true); }
+      try { Module.FS_unlink("/foct/" + name); } catch { /* the first time */ }
+      Module.FS_createDataFile("/foct", name, data, true, false, true);
+      const have = new Promise((resolve, reject) => { haveLibrary = (error) => (error ? reject(new Error(error)) : resolve()); });
+      await write(`FOCT_LIB /foct/${name}\n`);
+      await have;
+    })();
+    libraries.set(name, load);
+    load.catch(() => libraries.delete(name));
+  }
+  return libraries.get(name);
+}
+
+window.addEventListener("message", async (ev) => {
   if (ev.origin !== location.origin || ev.source !== window.parent) return;
   const m = ev.data;
   if (!Module || phase !== "ready") return;
   if (m.type === "run") {
+    try {
+      for (const name of m.libraries || []) await library(name);
+    } catch (e) {
+      send({ type: "out", stream: "stderr", text: `A library that this program needs did not arrive (${e.message}). Check the network and run again.\n` });
+      send({ type: "exit", code: 1 });
+      return;
+    }
+    putFiles(m.data);
     let out = `FOCT_RUN ${m.main} ${m.files.length}\n`;
     for (const f of m.files) {
       const text = f.text.replace(/\r\n/g, "\n");

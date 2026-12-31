@@ -709,8 +709,10 @@ function showHelp() {
         <i>Graphics</i> show lines, circles, filling, clipping and animations.</li>` : ""}
       ${LANG.id === "cpp" ? "<li>Exceptions (<code>try</code>/<code>catch</code>/<code>throw</code>) work; threads (<code>std::thread</code>) are not available.</li>" : ""}
       ${LANG.id === "java" ? (javaFull
-        ? "<li>Full Java 21 (OpenJDK) runs in this browser. Console programs only: Swing/AWT windows, JDBC and networking are not available. Stop restarts the Java runtime (a few seconds).</li>"
-        : "<li><b>Basic Java mode</b> (plain HTTP): console programs with exceptions, collections and threads work. Files, thread pools and some other library classes are missing. Open the lab in secure mode (HTTPS) for full Java 21.</li>") : ""}
+        ? `<li>Full Java 21 (OpenJDK) runs in this browser. Console programs only: Swing/AWT windows and networking are not available. Stop restarts the Java runtime (a few seconds).</li>
+          <li><b>JDBC</b>: programs with <code>java.sql</code> use the lab's own database (H2). Addresses for MySQL, Oracle, PostgreSQL and others work as well, with any user
+          name and password; <code>Class.forName(&hellip;)</code> of their drivers too. The tables stay until you reload the page or press Stop.</li>`
+        : "<li><b>Basic Java mode</b> (plain HTTP): console programs with exceptions, collections and threads work. Files, JDBC, thread pools and some other library classes are missing. Open the lab in secure mode (HTTPS) for full Java 21.</li>") : ""}
       ${LANG.id === "python" ? "<li>Plots from Matplotlib appear in the Output panel. GUI libraries such as tkinter and turtle are not available.</li>" : ""}
       ${LANG.id === "r" ? `<li><b>Run</b> runs the whole program, as <code>Rscript</code> does: a value that is not assigned is printed. An error shows its line; click it to go there.</li>
         <li>Plots, from R itself and from ggplot2, appear in the Output panel.</li>

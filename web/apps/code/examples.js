@@ -1412,6 +1412,347 @@ public class Main {
     }
 }
 `,
+
+    "JDBC: student records (menu program)": `import java.sql.*;
+import java.util.Scanner;
+
+public class Main {
+    static final Scanner in = new Scanner(System.in);
+
+    static String ask(String question) {
+        System.out.print(question);
+        return in.nextLine().trim();
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection con = DriverManager.getConnection("jdbc:mysql://localhost:3306/records", "root", "root")) {
+            con.createStatement().executeUpdate(
+                "CREATE TABLE IF NOT EXISTS student (roll INT PRIMARY KEY, name VARCHAR(40), branch VARCHAR(10))");
+            while (true) {
+                System.out.println("\\n1 Add   2 Show all   3 Search   4 Change branch   5 Delete   6 Exit");
+                switch (ask("Choice: ")) {
+                    case "1" -> {
+                        PreparedStatement ps = con.prepareStatement("INSERT INTO student VALUES (?, ?, ?)");
+                        ps.setInt(1, Integer.parseInt(ask("Roll: ")));
+                        ps.setString(2, ask("Name: "));
+                        ps.setString(3, ask("Branch: "));
+                        try {
+                            ps.executeUpdate();
+                            System.out.println("Added.");
+                        } catch (SQLIntegrityConstraintViolationException e) {
+                            System.out.println("That roll number is taken.");
+                        }
+                    }
+                    case "2" -> show(con.prepareStatement("SELECT * FROM student ORDER BY roll"));
+                    case "3" -> {
+                        PreparedStatement ps = con.prepareStatement("SELECT * FROM student WHERE name LIKE ?");
+                        ps.setString(1, "%" + ask("Part of the name: ") + "%");
+                        show(ps);
+                    }
+                    case "4" -> {
+                        PreparedStatement ps = con.prepareStatement("UPDATE student SET branch = ? WHERE roll = ?");
+                        ps.setInt(2, Integer.parseInt(ask("Roll: ")));
+                        ps.setString(1, ask("New branch: "));
+                        System.out.println(ps.executeUpdate() == 1 ? "Changed." : "No such student.");
+                    }
+                    case "5" -> {
+                        PreparedStatement ps = con.prepareStatement("DELETE FROM student WHERE roll = ?");
+                        ps.setInt(1, Integer.parseInt(ask("Roll: ")));
+                        System.out.println(ps.executeUpdate() == 1 ? "Deleted." : "No such student.");
+                    }
+                    case "6" -> { return; }
+                    default -> System.out.println("Please type 1 to 6.");
+                }
+            }
+        }
+    }
+
+    static void show(PreparedStatement query) throws SQLException {
+        ResultSet rs = query.executeQuery();
+        int n = 0;
+        while (rs.next()) {
+            System.out.printf("%5d  %-20s %s%n", rs.getInt("roll"), rs.getString("name"), rs.getString("branch"));
+            n++;
+        }
+        System.out.println(n + " student(s)");
+    }
+}
+`,
+
+    "JDBC: connect, create, insert, select": `import java.sql.*;
+
+public class Main {
+    public static void main(String[] args) {
+        // The lab has its own database (H2). Addresses such as jdbc:mysql://localhost:3306/college work too.
+        String url = "jdbc:mysql://localhost:3306/college", user = "root", password = "root";
+
+        try (Connection con = DriverManager.getConnection(url, user, password);     // closed by itself at the end
+             Statement st = con.createStatement()) {
+
+            st.executeUpdate("DROP TABLE IF EXISTS student");
+            st.executeUpdate("CREATE TABLE student (roll INT PRIMARY KEY, name VARCHAR(40), cgpa DOUBLE)");
+
+            int rows = st.executeUpdate("INSERT INTO student VALUES (1, 'Asha', 8.4), (2, 'Rahul', 7.1), (3, 'Meena', 9.0)");
+            System.out.println(rows + " rows inserted");
+
+            ResultSet rs = st.executeQuery("SELECT * FROM student ORDER BY cgpa DESC");
+            while (rs.next())                                                       // one row after the other
+                System.out.printf("%-4d %-10s %.1f%n", rs.getInt("roll"), rs.getString("name"), rs.getDouble("cgpa"));
+
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+        }
+    }
+}
+`,
+
+    "JDBC: PreparedStatement with input": `import java.sql.*;
+import java.util.Scanner;
+
+public class Main {
+    public static void main(String[] args) throws SQLException {
+        Scanner in = new Scanner(System.in);
+        try (Connection con = DriverManager.getConnection("jdbc:mysql://localhost:3306/shop", "root", "")) {
+            con.createStatement().executeUpdate(
+                "CREATE TABLE IF NOT EXISTS product (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(40), price DOUBLE)");
+
+            // The ? are filled in later. What the user types can never change the SQL itself (no SQL injection).
+            PreparedStatement insert = con.prepareStatement("INSERT INTO product (name, price) VALUES (?, ?)");
+            System.out.print("How many products? ");
+            int n = Integer.parseInt(in.nextLine().trim());
+            for (int i = 1; i <= n; i++) {
+                System.out.print("Name of product " + i + ": ");
+                insert.setString(1, in.nextLine());
+                System.out.print("Price: ");
+                insert.setDouble(2, Double.parseDouble(in.nextLine().trim()));
+                insert.executeUpdate();
+            }
+
+            PreparedStatement find = con.prepareStatement("SELECT * FROM product WHERE price >= ? ORDER BY price");
+            System.out.print("Show products that cost at least: ");
+            find.setDouble(1, Double.parseDouble(in.nextLine().trim()));
+            ResultSet rs = find.executeQuery();
+            while (rs.next())
+                System.out.println(rs.getInt("id") + "  " + rs.getString("name") + "  " + rs.getDouble("price"));
+        }
+        // Run it again: the products of the last run are still there.
+    }
+}
+`,
+
+    "JDBC: update, delete, group by": `import java.sql.*;
+
+public class Main {
+    static void show(Connection con, String title) throws SQLException {
+        System.out.println("-- " + title);
+        ResultSet rs = con.createStatement().executeQuery("SELECT * FROM employee ORDER BY id");
+        while (rs.next())
+            System.out.println("   " + rs.getInt(1) + "  " + rs.getString(2) + "  " + rs.getString(3) + "  " + rs.getInt(4));
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection con = DriverManager.getConnection("jdbc:oracle:thin:@localhost:1521:xe", "scott", "tiger")) {
+            Statement st = con.createStatement();
+            st.execute("DROP TABLE IF EXISTS employee");
+            st.execute("CREATE TABLE employee (id NUMBER(4) PRIMARY KEY, name VARCHAR2(30), dept VARCHAR2(20), salary NUMBER(8))");
+            st.executeUpdate("INSERT INTO employee VALUES (1, 'Anita', 'CSE', 52000), (2, 'Bikash', 'ECE', 47000), (3, 'Chitra', 'CSE', 61000), (4, 'Dev', 'ME', 39000)");
+            show(con, "at the start");
+
+            int n = st.executeUpdate("UPDATE employee SET salary = salary + 5000 WHERE dept = 'CSE'");
+            System.out.println(n + " employees got a raise");
+            show(con, "after UPDATE");
+
+            n = st.executeUpdate("DELETE FROM employee WHERE salary < 40000");
+            System.out.println(n + " employee deleted");
+            show(con, "after DELETE");
+
+            ResultSet rs = st.executeQuery("SELECT dept, COUNT(*) AS people, AVG(salary) AS average FROM employee GROUP BY dept ORDER BY dept");
+            System.out.println("-- by department");
+            while (rs.next())
+                System.out.printf("   %-5s %d  %.0f%n", rs.getString("dept"), rs.getInt("people"), rs.getDouble("average"));
+        }
+    }
+}
+`,
+
+    "JDBC: transactions (commit, rollback)": `import java.sql.*;
+
+public class Main {
+    static void transfer(Connection con, int from, int to, double amount) throws SQLException {
+        con.setAutoCommit(false);                          // from here on, all or nothing
+        try {
+            PreparedStatement ps = con.prepareStatement("UPDATE account SET balance = balance + ? WHERE no = ?");
+            ps.setDouble(1, -amount);
+            ps.setInt(2, from);
+            ps.executeUpdate();                            // may break the rule balance >= 0
+            ps.setDouble(1, amount);
+            ps.setInt(2, to);
+            if (ps.executeUpdate() == 0) throw new SQLException("no account " + to);
+            con.commit();
+            System.out.println("Moved " + amount + " from " + from + " to " + to);
+        } catch (SQLException e) {
+            con.rollback();                                // the first update is undone as well
+            System.out.println("Nothing moved: " + e.getMessage().split(";")[0]);
+        } finally {
+            con.setAutoCommit(true);
+        }
+    }
+
+    static void balances(Connection con) throws SQLException {
+        ResultSet rs = con.createStatement().executeQuery("SELECT no, balance FROM account ORDER BY no");
+        while (rs.next()) System.out.println("   account " + rs.getInt(1) + ": " + rs.getDouble(2));
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection con = DriverManager.getConnection("jdbc:h2:mem:bank", "sa", "")) {
+            Statement st = con.createStatement();
+            st.execute("CREATE TABLE account (no INT PRIMARY KEY, balance DOUBLE CONSTRAINT not_negative CHECK (balance >= 0))");
+            st.execute("INSERT INTO account VALUES (101, 5000), (102, 1000)");
+            balances(con);
+            transfer(con, 101, 102, 1500);
+            balances(con);
+            transfer(con, 101, 999, 500);                  // no such account
+            transfer(con, 102, 101, 90000);                // not enough money
+            balances(con);
+        }
+    }
+}
+`,
+
+    "JDBC: metadata, any query as a table": `import java.sql.*;
+
+public class Main {
+    /** Prints the result of any query as a table. */
+    static void print(ResultSet rs) throws SQLException {
+        ResultSetMetaData md = rs.getMetaData();
+        int columns = md.getColumnCount();
+        for (int i = 1; i <= columns; i++) System.out.printf("%-16s", md.getColumnLabel(i));
+        System.out.println();
+        for (int i = 1; i <= columns; i++) System.out.printf("%-16s", "(" + md.getColumnTypeName(i).split(" ")[0] + ")");
+        System.out.println("\\n" + "-".repeat(16 * columns));
+        while (rs.next()) {
+            for (int i = 1; i <= columns; i++) System.out.printf("%-16s", rs.getString(i));
+            System.out.println();
+        }
+        System.out.println();
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection con = DriverManager.getConnection("jdbc:h2:mem:library")) {
+            Statement st = con.createStatement();
+            st.execute("CREATE TABLE book (id INT PRIMARY KEY, title VARCHAR(40), price DECIMAL(8,2), bought DATE)");
+            st.execute("INSERT INTO book VALUES (1, 'Operating Systems', 650, '2025-07-01'), (2, 'Let Us C', 299.50, '2025-08-15'), (3, 'Compilers', 899, '2026-01-10')");
+
+            print(st.executeQuery("SELECT * FROM book"));
+            print(st.executeQuery("SELECT title, price * 0.9 AS offer FROM book WHERE price > 300"));
+
+            DatabaseMetaData db = con.getMetaData();
+            System.out.println("Database: " + db.getDatabaseProductName() + " " + db.getDatabaseMajorVersion());
+            System.out.println("Driver:   " + db.getDriverName());
+            ResultSet tables = db.getTables(null, "PUBLIC", "%", new String[] {"BASE TABLE"});
+            while (tables.next()) System.out.println("Table:    " + tables.getString("TABLE_NAME"));
+        }
+    }
+}
+`,
+
+    "JDBC: CallableStatement": `import java.sql.*;
+
+public class Main {
+    // In H2 a stored procedure is a Java method. It gets the connection, then the parameters of the call.
+    public static double total(Connection con, int roll) throws SQLException {
+        PreparedStatement ps = con.prepareStatement("SELECT SUM(marks) FROM result WHERE roll = ?");
+        ps.setInt(1, roll);
+        ResultSet rs = ps.executeQuery();
+        rs.next();
+        return rs.getDouble(1);
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection con = DriverManager.getConnection("jdbc:h2:mem:marks")) {
+            Statement st = con.createStatement();
+            st.execute("CREATE TABLE result (roll INT, subject VARCHAR(20), marks INT)");
+            st.execute("INSERT INTO result VALUES (1, 'DBMS', 78), (1, 'OS', 66), (1, 'Java', 91), (2, 'DBMS', 55), (2, 'OS', 71), (2, 'Java', 64)");
+            st.execute("CREATE ALIAS total FOR \\"Main.total\\"");
+
+            // { ? = call name(parameters) }: the first ? is the result
+            CallableStatement call = con.prepareCall("{ ? = call total(?) }");
+            call.registerOutParameter(1, Types.DOUBLE);
+            for (int roll = 1; roll <= 2; roll++) {
+                call.setInt(2, roll);
+                call.execute();
+                System.out.println("Total of roll " + roll + ": " + call.getDouble(1));
+            }
+        }
+    }
+}
+`,
+
+    "JDBC: student records (menu program)": `import java.sql.*;
+import java.util.Scanner;
+
+public class Main {
+    static final Scanner in = new Scanner(System.in);
+
+    static String ask(String question) {
+        System.out.print(question);
+        return in.nextLine().trim();
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection con = DriverManager.getConnection("jdbc:mysql://localhost:3306/records", "root", "root")) {
+            con.createStatement().executeUpdate(
+                "CREATE TABLE IF NOT EXISTS student (roll INT PRIMARY KEY, name VARCHAR(40), branch VARCHAR(10))");
+            while (true) {
+                System.out.println("\\n1 Add   2 Show all   3 Search   4 Change branch   5 Delete   6 Exit");
+                switch (ask("Choice: ")) {
+                    case "1" -> {
+                        PreparedStatement ps = con.prepareStatement("INSERT INTO student VALUES (?, ?, ?)");
+                        ps.setInt(1, Integer.parseInt(ask("Roll: ")));
+                        ps.setString(2, ask("Name: "));
+                        ps.setString(3, ask("Branch: "));
+                        try {
+                            ps.executeUpdate();
+                            System.out.println("Added.");
+                        } catch (SQLIntegrityConstraintViolationException e) {
+                            System.out.println("That roll number is taken.");
+                        }
+                    }
+                    case "2" -> show(con.prepareStatement("SELECT * FROM student ORDER BY roll"));
+                    case "3" -> {
+                        PreparedStatement ps = con.prepareStatement("SELECT * FROM student WHERE name LIKE ?");
+                        ps.setString(1, "%" + ask("Part of the name: ") + "%");
+                        show(ps);
+                    }
+                    case "4" -> {
+                        PreparedStatement ps = con.prepareStatement("UPDATE student SET branch = ? WHERE roll = ?");
+                        ps.setInt(2, Integer.parseInt(ask("Roll: ")));
+                        ps.setString(1, ask("New branch: "));
+                        System.out.println(ps.executeUpdate() == 1 ? "Changed." : "No such student.");
+                    }
+                    case "5" -> {
+                        PreparedStatement ps = con.prepareStatement("DELETE FROM student WHERE roll = ?");
+                        ps.setInt(1, Integer.parseInt(ask("Roll: ")));
+                        System.out.println(ps.executeUpdate() == 1 ? "Deleted." : "No such student.");
+                    }
+                    case "6" -> { return; }
+                    default -> System.out.println("Please type 1 to 6.");
+                }
+            }
+        }
+    }
+
+    static void show(PreparedStatement query) throws SQLException {
+        ResultSet rs = query.executeQuery();
+        int n = 0;
+        while (rs.next()) {
+            System.out.printf("%5d  %-20s %s%n", rs.getInt("roll"), rs.getString("name"), rs.getString("branch"));
+            n++;
+        }
+        System.out.println(n + " student(s)");
+    }
+}
+`,
     },
   python: {
       "Hello, World": PY_HELLO,

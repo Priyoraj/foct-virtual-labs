@@ -43,6 +43,7 @@ CACHE = ROOT / ".downloads"
 BUILD = ROOT / ".build"
 
 PYODIDE_VERSION = "314.0.6"          # must match jupyterlite-pyodide-kernel
+H2_VERSION = "2.6.260"               # the database for JDBC programs of the Java lab
 JUPYTERLITE_VERSION = "0.8.7"
 WEBR_VERSION = "0.6.1"               # R 4.6 for browsers; its packages have a server of their own:
 R_PACKAGES_URL = "https://repo.r-wasm.org/bin/emscripten/contrib/4.6/"
@@ -406,6 +407,19 @@ def setup_javabox():
     lic = download("https://raw.githubusercontent.com/bmarti44/javabox/main/LICENSE", "javabox-LICENSE")
     shutil.copy2(lic, dest / "LICENSE")
     mark_done(dest, version)
+
+
+def setup_h2():
+    """H2, a database written in Java. JDBC programs use it in full Java (web/runtimes/javabox/host.js, AnyDriver.java)."""
+    dest = WEB / "runtimes" / "h2"
+    if is_done(dest, f"h2-{H2_VERSION}"):
+        return log("  already installed")
+    fresh_dir(dest)
+    jar = f"h2-{H2_VERSION}.jar"
+    shutil.copy2(download(f"https://repo1.maven.org/maven2/com/h2database/h2/{H2_VERSION}/{jar}", jar), dest / "h2.jar")
+    (dest / "LICENSE.txt").write_text("H2 Database Engine, https://h2database.com\n"
+                                      "Dual licensed: MPL 2.0 or EPL 1.0, https://h2database.com/html/license.html\n", encoding="utf-8")
+    mark_done(dest, f"h2-{H2_VERSION}")
 
 
 def npm_tarball(name, version):
@@ -1843,6 +1857,7 @@ STEPS = {
     "clang": ("C / C++ compiler (Clang -> WebAssembly)", setup_clang),
     "teavm": ("Java, basic mode (javac + TeaVM -> WebAssembly)", setup_teavm),
     "javabox": ("Java, full OpenJDK 21 for secure mode (JavaBox)", setup_javabox),
+    "h2": ("Database for JDBC in the Java lab (H2)", setup_h2),
     "pyodide": ("Python (Pyodide, with scientific packages)", setup_pyodide),
     "pywheels": ("Extra pure-Python packages (seaborn, openpyxl, plotly ...)", setup_pywheels),
     "jupyterlite": ("Jupyter notebooks (JupyterLite)", setup_jupyterlite),

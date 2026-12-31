@@ -11,6 +11,8 @@ import java.util.*;
  *
  * Started once through JavaBox's CompileServer; afterwards it owns stdin. Protocol (UTF-8):
  *   page -> JVM : "FOCT_RUN <mainClass> <files>\n" then per file "FOCT_FILE <name> <bytes>\n" + bytes
+ *                 "FOCT_LIB <path>\n": a .jar file for this program and the next ones, such as a database for JDBC; for a
+ *                 .java file (AnyDriver.java) its class, and a class with each of its NAMES that extends it
  *                 keyboard lines while a program runs; a line holding only \u0004 means end of input
  *   JVM -> page : lines starting with \u0001 are control messages, everything else is program output
  *
@@ -41,6 +43,11 @@ public class FoctServer {
                 }
                 running = false;
                 if (exitGuard != null) { exitGuard.interrupt(); exitGuard = null; }
+                RAW_OUT.flush();
+            } else if (line.startsWith("FOCT_LIB ")) {
+                String problem = "";
+                try { addLibrary(line.substring(9)); } catch (Throwable t) { problem = " " + String.valueOf(t).replace('\n', ' '); }
+                RAW_OUT.println(C + "FOCT_HAVE" + problem);
                 RAW_OUT.flush();
             } else if (line.equals("FOCT_PING")) {
                 RAW_OUT.println(C + "FOCT_READY " + System.getProperty("java.version"));
@@ -96,9 +103,51 @@ public class FoctServer {
         }
     }
 
+    // Libraries stay loaded from one program to the next: a database in memory keeps its tables, as a real server does
+    static final List<String> LIBRARIES = new ArrayList<>();
+    static ClassLoader libraries = FoctServer.class.getClassLoader();
+    static void addLibrary(String path) throws Exception {
+        boolean source = path.endsWith(".java");
+        String place = source ? path.substring(0, path.length() - 5) : path;
+        if (source) new File(place).mkdirs();
+        libraries = new java.net.URLClassLoader(new java.net.URL[] {new File(place).toURI().toURL()}, libraries);
+        if (source) {
+            String code = java.nio.file.Files.readString(java.nio.file.Path.of(path));
+            String name = code.replaceFirst("(?s).*?package\\s+([\\w.]+)\\s*;.*", "$1") + "." + new File(place).getName();
+            compileInto(place, List.of(new Source(name.replace('.', '/') + ".java", code)));
+            Thread.currentThread().setContextClassLoader(libraries);
+            Class<?> base = Class.forName(name, true, libraries);              // which registers itself as a driver
+            LIBRARIES.add(place);
+            List<JavaFileObject> named = new ArrayList<>();
+            for (String n : (String[]) base.getField("NAMES").get(null)) {
+                int dot = n.lastIndexOf('.');
+                named.add(new Source(n.replace('.', '/') + ".java",
+                        "package " + n.substring(0, dot) + "; public class " + n.substring(dot + 1) + " extends " + name + " { }"));
+            }
+            compileInto(place, named);
+        } else {
+            LIBRARIES.add(place);
+        }
+    }
+
+    static void compileInto(String folder, List<JavaFileObject> sources) throws IOException {
+        List<String> options = List.of("-proc:none", "-nowarn", "-classpath", String.join(File.pathSeparator, LIBRARIES));
+        StringWriter log = new StringWriter();
+        Files files = new Files(JAVAC.getStandardFileManager(null, Locale.US, StandardCharsets.UTF_8));
+        if (!JAVAC.getTask(log, files, null, options, null, sources).call()) throw new IllegalStateException(log.toString());
+        for (Map.Entry<String, ClassOut> c : files.out.entrySet()) save(folder, c.getKey().replace('.', '/') + ".class", c.getValue().bytes.toByteArray());
+    }
+
+    /** With java.io: java.nio.file.Files makes no new files and folders in this JVM. */
+    static void save(String folder, String name, byte[] data) throws IOException {
+        File f = new File(folder, name);
+        f.getParentFile().mkdirs();
+        try (FileOutputStream out = new FileOutputStream(f)) { out.write(data); }
+    }
+
     static final class Loader extends ClassLoader {
         final Map<String, ClassOut> classes;
-        Loader(Map<String, ClassOut> classes) { super(FoctServer.class.getClassLoader()); this.classes = classes; }
+        Loader(Map<String, ClassOut> classes) { super(libraries); this.classes = classes; }
         @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
             ClassOut c = classes.get(name);
             if (c == null) throw new ClassNotFoundException(name);
@@ -192,7 +241,9 @@ public class FoctServer {
         long t0 = System.currentTimeMillis();
         DiagnosticCollector<JavaFileObject> diags = new DiagnosticCollector<>();
         Files files = new Files(JAVAC.getStandardFileManager(diags, Locale.US, StandardCharsets.UTF_8));
-        boolean ok = JAVAC.getTask(null, files, diags, List.of("-g", "-encoding", "UTF-8", "-Xlint:-options"), null, sources).call();
+        List<String> options = new ArrayList<>(List.of("-g", "-encoding", "UTF-8", "-Xlint:-options"));
+        if (!LIBRARIES.isEmpty()) options.addAll(List.of("-classpath", String.join(File.pathSeparator, LIBRARIES)));
+        boolean ok = JAVAC.getTask(null, files, diags, options, null, sources).call();
         for (Diagnostic<? extends JavaFileObject> d : diags.getDiagnostics()) {
             String file = d.getSource() == null ? "" : d.getSource().toUri().getPath().replaceFirst("^/", "");
             RAW_OUT.println(C + "FOCT_DIAG " + d.getKind() + "\t" + file + "\t" + d.getLineNumber() + "\t"
@@ -214,7 +265,9 @@ public class FoctServer {
         System.setErr(progErr);
         int status = 0;
         try {
-            Class<?> cls = new Loader(files.out).loadClass(mainClass);
+            Loader loader = new Loader(files.out);
+            Thread.currentThread().setContextClassLoader(loader);          // where java.sql looks for drivers
+            Class<?> cls = loader.loadClass(mainClass);
             Method m = cls.getMethod("main", String[].class);
             m.setAccessible(true);
             m.invoke(null, (Object) new String[0]);

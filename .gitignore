@@ -20,6 +20,7 @@
 /web/runtimes/iot/
 /web/runtimes/javabox/javabox-direct.*
 /web/runtimes/javabox/LICENSE
+/web/runtimes/h2/
 /web/vendor/monaco/
 /web/apps/circuit/
 /web/apps/drawio/

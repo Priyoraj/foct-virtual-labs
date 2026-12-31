@@ -160,6 +160,12 @@ export async function hintsFor(lang, files, output, notebook = false) {
   if (lang.runner === "python") return pythonHints(files, output);
   if (lang.runner === "r") return rHints(files, output, notebook);
   if (lang.runner === "java") {
+    const server = /jdbc:(mysql|mariadb|oracle|postgresql|sqlserver|derby|sqlite|odbc|ucanaccess|hsqldb):/i.exec(files.map((f) => f.text || "").join("\n"));
+    if (server && !/No suitable driver/.test(output)) {
+      const name = { mysql: "MySQL", mariadb: "MariaDB", oracle: "Oracle", postgresql: "PostgreSQL", sqlserver: "SQL Server", derby: "Derby", sqlite: "SQLite", odbc: "ODBC", ucanaccess: "Access", hsqldb: "HSQLDB" }[server[1].toLowerCase()];
+      return [`Note: there is no ${name} server in a browser. The lab's own database (H2) answered in its place, with any user name and password. ` +
+              "Its tables stay for your next runs until you reload or close this page, or press Stop."];
+    }
     if (/Cannot run program "[^"]*"/.test(output) && /posix_spawn|error: 52|Function not implemented/.test(output)) {
       return ['Hint: Java programs here cannot start other programs (ProcessBuilder, Runtime.exec): the lab runs inside the browser. ' +
               'The "Possible reasons" and "Possible solutions" lines above are written for a desktop JDK; ignore them.'];

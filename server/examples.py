@@ -208,9 +208,13 @@ ABOUT = {
         "classes go in the same file without the word public.",
         "Input with java.util.Scanner(System.in). Print a prompt before each input.",
         "Stay with java.lang and java.util. Threads work: Thread, Runnable, synchronized, wait and notify.",
-        "On PCs that open the labs over plain HTTP these do not work: files, and the thread pools and locks of "
+        "On PCs that open the labs over plain HTTP these do not work: files, JDBC, and the thread pools and locks of "
         "java.util.concurrent.",
-        "Not available: networking, JDBC, Swing, AWT and JavaFX windows. Avoid reflection.",
+        "JDBC (only when the topic asks for a database): java.sql works with the lab's own database, H2. Use "
+        "DriverManager.getConnection(\"jdbc:mysql://localhost:3306/college\", \"root\", \"root\") or a jdbc:oracle:thin or "
+        "jdbc:h2:mem address, make the tables in the program itself (DROP TABLE IF EXISTS first), and close the connection. "
+        "Stored procedures of MySQL and Oracle do not work.",
+        "Not available: networking, Swing, AWT and JavaFX windows. Avoid reflection.",
     ],
     "python": [
         "Python 3.14 (Pyodide) running inside the browser. Each example is one file, main.py.",
@@ -495,6 +499,7 @@ WARN_USES = {   # things a lab does not have, and how to spot them in an example
           (r"\bfork\s*\(", "calls fork(), which only the OS Lab has")],
     "cpp": [(r"#\s*include\s*<(thread|mutex|future)>", "includes <{0}>, which the C++ lab does not have")],
     "java": [(r"\b(javax\.swing|java\.awt|javafx|java\.net)\b", "uses {0}, which the Java lab does not have"),
+             (r"\b(java\.sql)\b", "uses JDBC ({0}), which needs full Java: student PCs have it in secure mode (HTTPS) only"),
              (r"\b(FileReader|FileWriter|File(?:In|Out)putStream|RandomAccessFile|java\.nio\.file|ExecutorService|Executors|CompletableFuture|"
               r"ReentrantLock|CountDownLatch|Semaphore)\b", "uses {0}, which needs full Java: student PCs have it in secure mode (HTTPS) only")],
     "python": [(r"^\s*(?:import|from)\s+(tkinter|turtle|threading|multiprocessing|socket|requests|urllib\.request)\b",

@@ -68,7 +68,7 @@ NOT_ISOLATED = ("/apps/drawio/", "/apps/office/")
 MANAGED = ("/runtimes/", "/vendor/", "/apps/notebook/", "/apps/office/", "/apps/drawio/", "/apps/circuit/")
 # FoCT's own files inside those folders: edited by hand, so always revalidated. The two package lists change
 # whenever a teacher adds a Python package on the server (packages.py), so open labs see it at once.
-OWN_IN_MANAGED = ("/runtimes/javabox/host.html", "/runtimes/javabox/host.js", "/runtimes/javabox/FoctServer.java",
+OWN_IN_MANAGED = ("/runtimes/javabox/host.html", "/runtimes/javabox/host.js", "/runtimes/javabox/FoctServer.java", "/runtimes/javabox/AnyDriver.java",
                   "/runtimes/pywheels/index.json", "/apps/notebook/pypi/all.json")
 RT_COOKIE = "foct_rt"
 RT_MAX_AGE = 30 * 24 * 3600

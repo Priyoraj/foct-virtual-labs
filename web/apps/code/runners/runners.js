@@ -6,6 +6,7 @@
 //         onStatus(text), onCompiled({ok, log, ms}), onProgress(fraction) }
 import { StdinHost } from "./stdin.js";
 import { SHIMS, JDK_SYS, rewriteJava, findMainClasses } from "./java-support.js";
+import { JDK_FILES } from "./java-files.js";
 
 const enc = new TextEncoder();
 const KINDS = { stdout: "out", stderr: "err" };         // R has info and warn too
@@ -288,6 +289,7 @@ export class JdkJavaRunner {
     }
     const files = src.map((f) => ({ name: f.name, text: rewriteJava(f.text, { jdk: true }).text }));
     files.push({ name: "foct/Sys.java", text: JDK_SYS }, { name: "foct/ExitError.java", text: SHIMS["ExitError.java"] });
+    if (files.some((f) => /\bfoct\.Files\b/.test(f.text))) files.push({ name: "foct/Files.java", text: JDK_FILES });
     return new Promise((resolve) => {
       const diags = [];
       let compiled = false;
@@ -316,7 +318,7 @@ export class JdkJavaRunner {
               ctx.onCompiled({ ok: false, log: formatDiags(diags) });
               finish({ compiled: false });
             } else {
-              finish({ compiled: true, code: m.code, ms: Math.round(performance.now() - t0) });
+              finish({ compiled: true, code: m.code, ms: Math.round(performance.now() - t0), files: m.files });
               if (m.restart) this.restart();
             }
           }
@@ -324,7 +326,9 @@ export class JdkJavaRunner {
       };
       this.current = cur;
       void compiled;
-      cur.start = () => this.frame.contentWindow.postMessage({ type: "run", main: main.cls, files }, location.origin);
+      const libraries = src.some((f) => USES_SQL.test(f.text)) ? ["h2/h2.jar", "javabox/AnyDriver.java"] : [];
+      const data = ctx.files.filter((f) => !f.name.endsWith(".java")).map(({ name, text }) => ({ name, text }));
+      cur.start = () => this.frame.contentWindow.postMessage({ type: "run", main: main.cls, files, data, libraries }, location.origin);
       cur.start();
     });
   }
@@ -337,6 +341,17 @@ export class JdkJavaRunner {
     this.reset();
     this.load();
   }
+}
+
+const USES_SQL = /\b(?:java\s*\.\s*sql|javax\s*\.\s*sql|org\s*\.\s*h2)\b/;                // JDBC
+
+/** Basic mode: an error at the line that needs what only the full Java has, and the address where the lab has it. */
+async function needsFullJava(file, what) {
+  const line = file.text.slice(0, file.text.search(USES_SQL)).split("\n").length;
+  const s = isSecureContext ? null : await fetch("/__status", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+  const how = s && s.https_port ? `Open the labs in secure mode, https://${location.hostname}:${s.https_port}${location.pathname}?lang=java, and run it there.`
+    : isSecureContext ? "Reload this page to start it." : "Open the labs in secure mode (HTTPS): see Help, or ask your teacher.";
+  return `${file.name}:${line}:1: error: ${what} needs the full Java 21, and this page runs Java in basic mode. ${how}`;
 }
 
 function formatDiags(list) {
@@ -388,6 +403,11 @@ export class JavaRunner {
 
   async run(ctx) {
     this.stopped = false;
+    const sql = ctx.files.find((f) => f.name.endsWith(".java") && USES_SQL.test(f.text));
+    if (sql) {
+      ctx.onCompiled({ ok: false, log: await needsFullJava(sql, "JDBC (java.sql)") });
+      return { compiled: false };
+    }
     await this.load(ctx.onProgress);
     ctx.onStatus("Compiling…");
     const c = await this.compile(ctx.files.filter((f) => f.name.endsWith(".java")), ctx.main);
