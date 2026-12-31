@@ -44,6 +44,12 @@ BUILD = ROOT / ".build"
 
 PYODIDE_VERSION = "314.0.6"          # must match jupyterlite-pyodide-kernel
 H2_VERSION = "2.6.260"               # the database for JDBC programs of the Java lab
+PHP_VERSION = "3.1.73"               # @php-wasm/web-8-4: PHP 8.4 for browsers (WordPress Playground), Web Programming lab
+WEBLIBS = {   # npm package -> version, files for web/runtimes/weblibs: libraries that web pages load, and the lab's parser
+    "acorn": ("8.19.0", ["dist/acorn.mjs"]), "jquery": ("3.7.1", ["dist/jquery.min.js"]),
+    "bootstrap": ("5.3.8", ["dist/css/bootstrap.min.css", "dist/js/bootstrap.bundle.min.js"]), "angular": ("1.8.3", ["angular.min.js"]),
+    "vue": ("3.5.25", ["dist/vue.global.prod.js"]), "react": ("18.3.1", ["umd/react.production.min.js"]),
+    "react-dom": ("18.3.1", ["umd/react-dom.production.min.js"])}
 JUPYTERLITE_VERSION = "0.8.7"
 WEBR_VERSION = "0.6.1"               # R 4.6 for browsers; its packages have a server of their own:
 R_PACKAGES_URL = "https://repo.r-wasm.org/bin/emscripten/contrib/4.6/"
@@ -420,6 +426,37 @@ def setup_h2():
     (dest / "LICENSE.txt").write_text("H2 Database Engine, https://h2database.com\n"
                                       "Dual licensed: MPL 2.0 or EPL 1.0, https://h2database.com/html/license.html\n", encoding="utf-8")
     mark_done(dest, f"h2-{H2_VERSION}")
+
+
+def setup_php():
+    """PHP 8.4 for the Web Programming lab. The asyncify build runs in every browser, also over plain HTTP."""
+    dest = WEB / "runtimes" / "php"
+    if is_done(dest, f"php-{PHP_VERSION}"):
+        return log("  already installed")
+    fresh_dir(dest)
+    with tarfile.open(npm_tarball("@php-wasm/web-8-4", PHP_VERSION), "r:gz") as tf:
+        safe_extract_tar(tf, dest, strip="package/asyncify/", only=["php_8_4.js", "8_"])       # not extensions/
+        safe_extract_tar(tf, dest, strip="package/", only=["LICENSE"])
+    (dest / "php_8_4.js").rename(dest / "php.js")
+    mark_done(dest, f"php-{PHP_VERSION}")
+
+
+def setup_weblibs():
+    """jQuery, Bootstrap, AngularJS, Vue and React for pages of the Web Programming lab: they work without the internet."""
+    dest = WEB / "runtimes" / "weblibs"
+    version = "+".join(f"{n}-{v}" for n, (v, _) in WEBLIBS.items())
+    if is_done(dest, version):
+        return log("  already installed")
+    fresh_dir(dest)
+    licences = []
+    for name, (v, files) in WEBLIBS.items():
+        with tarfile.open(npm_tarball(name, v), "r:gz") as tf:
+            for f in files:
+                (dest / f.split("/")[-1]).write_bytes(tf.extractfile("package/" + f).read())
+            text = next((m for m in tf.getmembers() if re.fullmatch(r"package/LICEN[CS]E(\.\w+)?", m.name)), None)
+            licences.append(f"==== {name} {v}\n" + (tf.extractfile(text).read().decode("utf-8", "replace") if text else "MIT License\n"))
+    (dest / "LICENSES.txt").write_text("\n".join(licences), encoding="utf-8")
+    mark_done(dest, version)
 
 
 def npm_tarball(name, version):
@@ -1864,6 +1901,8 @@ STEPS = {
     "webr": ("R (webR)", setup_webr),
     "rpackages": ("R packages (tidyverse, caret, forecast ...)", setup_rpackages),
     "sql": ("SQL lab engines (SQLite, PostgreSQL)", setup_sql),
+    "php": ("PHP 8.4 for the Web Programming lab", setup_php),
+    "weblibs": ("jQuery, Bootstrap, Vue ... for the Web Programming lab", setup_weblibs),
     "mongo": ("MongoDB lab engine (mingo)", setup_mongo),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),

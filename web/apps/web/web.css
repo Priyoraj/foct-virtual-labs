@@ -1,0 +1,44 @@
+/* Web Programming lab; the frame is /assets/css/lab.css */
+.page-pane { display: flex; flex-direction: column; background: var(--surface-2); overflow: hidden !important; }
+.address { display: flex; align-items: center; gap: 2px; padding: 4px 8px; flex: none; border-bottom: 1px solid var(--border); }
+.address .host { color: var(--faint); font: .84rem var(--mono); padding-left: 8px; }
+.address input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); padding: 4px 8px; font: .84rem var(--mono); }
+.page-title { padding: 3px 12px; font-size: .8rem; color: var(--muted); flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
+.page-title:empty { display: none; }
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; overflow: auto; }
+.stage iframe { border: 0; background: #fff; flex: none; width: 100%; height: 100%; }
+.stage.sized iframe { box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-lg); }
+.dragging .stage iframe { pointer-events: none; }
+.right.big { position: fixed; inset: 0; z-index: 400; }
+
+.console-pane { display: flex; flex-direction: column; overflow: hidden !important; }
+.con { flex: 1; overflow: auto; font: 13px/1.5 var(--mono); }
+.con .row { padding: 3px 12px; border-bottom: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; display: flex; gap: 12px; }
+.con .row > .t { flex: 1; min-width: 0; }
+.con .warn { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.con .error { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+.con .net { color: var(--muted); }
+.con .net b { color: var(--text); font-weight: 600; }
+.con .info, .con .result { color: var(--accent); }
+.con .in { color: #1f6feb; }
+:root[data-theme="dark"] .con .in { color: #79b8ff; }
+.con .where { color: inherit; opacity: .85; background: none; border: 0; padding: 0; font: inherit; text-decoration: underline dotted; cursor: pointer; white-space: nowrap; align-self: flex-start; }
+.con .empty { color: var(--faint); font-family: var(--font); padding: 14px; }
+.eval { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--border); font: 13px var(--mono); }
+.eval input { flex: 1; border: 0; outline: 0; background: none; color: var(--text); font: inherit; padding: 6px 0; }
+
+.db-pane { display: flex; overflow: hidden !important; }
+.db-list { flex: 0 0 200px; border-right: 1px solid var(--border); overflow: auto; padding: 8px; font-size: .88rem; }
+.db-list h4 { margin: 8px 4px 4px; font: 700 .8rem var(--mono); color: var(--muted); }
+.db-list button { display: flex; width: 100%; justify-content: space-between; gap: 8px; border: 0; background: none; color: var(--text); padding: 4px 6px; border-radius: 6px; cursor: pointer; text-align: left; font: .84rem var(--mono); }
+.db-list button:hover { background: var(--navy-100); }
+.db-list .n { color: var(--faint); }
+.db-work { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px; gap: 8px; }
+.db-bar { display: flex; gap: 8px; align-items: center; }
+.db-bar .spacer { flex: 1; }
+.db-bar select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); }
+.db-work textarea { height: 110px; resize: vertical; font: 13px/1.5 var(--mono); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.db-out { flex: 1; overflow: auto; }
+.db-out .err { color: var(--bad); font: 13px var(--mono); white-space: pre-wrap; }
+.db-out .ok { color: var(--ok); font-size: .88rem; margin: 6px 0; }
+.db-out .null { color: var(--faint); font-style: italic; }

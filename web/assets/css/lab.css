@@ -1,0 +1,53 @@
+/* FoCT Virtual Labs - the frame of a lab with an editor on the left and panels on the right (with /assets/js/lab.js) */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+
+.tb { display: flex; align-items: center; gap: 2px; }
+.menu-wrap { position: relative; }
+.menu {
+  position: absolute; top: calc(100% + 6px); left: 0; min-width: 300px; z-index: 50; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow-lg);
+  max-height: calc(100vh - 80px); overflow: auto;
+}
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 7px; cursor: pointer; color: var(--text); }
+.menu button:hover, .menu button:focus-visible { background: var(--navy-100); }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
+.menu .menu-label { font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 8px 10px 2px; }
+
+.lab { flex: 1; display: flex; min-height: 0; }
+.left { flex: 0 0 46%; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.editor { flex: 1; min-height: 0; }
+.vsplit { width: 6px; flex: none; background: var(--border); cursor: col-resize; }
+.vsplit:hover, .vsplit.drag, .vsplit:focus-visible { background: var(--accent); outline: none; }
+.right { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+.rtabs { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px; border-bottom: 1px solid var(--border); background: var(--surface-2); flex: none; }
+.rtab { border: 0; background: none; padding: 6px 10px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 600; font-size: .88rem; white-space: nowrap; }
+.rtab.active { color: var(--text); background: var(--surface); box-shadow: inset 0 -2px 0 var(--gold); border-radius: 7px 7px 0 0; }
+.rtab .badge { font-size: .7rem; background: var(--warn); color: #fff; border-radius: 99px; padding: 0 6px; }
+.rtabs .spacer { flex: 1; }
+.rtabs .small { font-size: .8rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.rtabs select.small { padding: 3px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); }
+.rbody { flex: 1; min-height: 0; position: relative; }
+.rbody > [data-pane] { position: absolute; inset: 0; overflow: auto; }
+
+.placeholder { color: var(--muted); font-size: .92rem; line-height: 1.6; max-width: 640px; margin: 16px; }
+.placeholder code { font-size: .86rem; }
+.hint { color: var(--muted); font-size: .86rem; line-height: 1.5; margin: 10px 12px; }
+.file-list { list-style: none; margin: 0 12px; padding: 0; }
+.file-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: .9rem; }
+.file-list .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: .86rem; }
+.file-list .sz { color: var(--faint); font-size: .8rem; white-space: nowrap; }
+.file-list .empty { color: var(--faint); }
+.grid-table { border-collapse: collapse; font: 12.5px var(--mono); }
+.grid-table th { position: sticky; top: 0; background: var(--surface-2); text-align: left; padding: 4px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.grid-table td { padding: 3px 10px; border-bottom: 1px solid var(--border); white-space: pre-wrap; max-width: 420px; overflow-wrap: anywhere; }
+
+.statusbar { display: flex; gap: 16px; align-items: center; height: 26px; padding: 0 12px; flex: none; font-size: .8rem; color: #e9e7ff; background: var(--navy); }
+:root[data-theme="dark"] .statusbar { background: #24214b; }
+.statusbar .spacer { flex: 1; }
+
+@media (max-width: 860px) {
+  .lab { flex-direction: column; }
+  .left { flex-basis: 46%; }
+  .vsplit { width: auto; height: 6px; cursor: row-resize; }
+}

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Programming &middot; FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/foct.css">
+<link rel="stylesheet" href="/assets/css/lab.css">
+<link rel="stylesheet" href="web.css">
+<script type="module" src="/assets/js/foct.js"></script>
+</head>
+<body>
+<header class="foct-bar">
+  <a class="foct-home" href="/" title="Back to FoCT Virtual Labs">
+    <img src="/assets/brand/adtu-seal.png" alt="ADtU seal">
+    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
+  </a>
+  <span class="foct-crumb">/</span>
+  <span class="foct-app-title">Web Programming</span>
+  <div class="tb">
+    <button class="btn btn-ghost" id="btnNew" title="New file in its own tab (Alt+N): page2.html, style.css, script.js, login.php &hellip;">New</button>
+    <button class="btn btn-ghost" id="btnOpen" title="Open files of a web site, pictures too (Ctrl+O)">Open</button>
+    <button class="btn btn-ghost" id="btnSave" title="Save this file to the computer (Ctrl+S)">Save</button>
+    <div class="menu-wrap">
+      <button class="btn btn-ghost" id="btnMenu" aria-haspopup="true">Examples &#9662;</button>
+      <div class="menu" id="menu" hidden>
+        <div id="examples" data-foct-examples></div>
+        <hr data-foct-examples>
+        <button data-cmd="zip">Download all files (.zip)</button>
+        <button data-cmd="reset">Reset the site: cookies, storage, databases&hellip;</button>
+        <button data-cmd="help">Help</button>
+        <button data-cmd="theme">Switch light / dark</button>
+      </div>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <span class="chip" id="engineChip"><span class="dot"></span><span id="engineText">Ready</span></span>
+  <button class="btn btn-run" id="btnRun" title="Show the page (Ctrl+Enter or F5)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Run</button>
+</header>
+
+<main class="lab">
+  <section class="left">
+    <div class="filetabs" id="tabs" role="tablist" aria-label="Files of the site"></div>
+    <div id="editor" class="editor"></div>
+  </section>
+  <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="right" id="right">
+    <div class="rtabs" role="tablist">
+      <button class="rtab active" data-pane="page" role="tab">Page</button>
+      <button class="rtab" data-pane="console" role="tab">Console <span class="badge" id="logBadge" hidden>0</span></button>
+      <button class="rtab" data-pane="database" role="tab">Database</button>
+      <button class="rtab" data-pane="files" role="tab">Files <span class="badge" id="filesBadge" hidden>0</span></button>
+      <span class="spacer"></span>
+      <label class="small" title="Changes of HTML and CSS show while you type. JavaScript and PHP wait for Run."><input type="checkbox" id="live" checked> Live</label>
+      <select id="size" class="small" title="The width of the page">
+        <option value="">Full width</option><option value="375">Phone 375</option><option value="768">Tablet 768</option><option value="1024">Laptop 1024</option>
+      </select>
+      <button class="btn btn-ghost btn-sm" id="btnBig" title="Large or normal size">Enlarge</button>
+    </div>
+    <div class="rbody">
+      <div data-pane="page" class="page-pane">
+        <form class="address" id="address">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnBack" title="Back" aria-label="Back">&larr;</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnForward" title="Forward" aria-label="Forward">&rarr;</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnReload" title="Load the page again" aria-label="Load the page again">&#8635;</button>
+          <span class="host">localhost/</span><input id="path" type="text" spellcheck="false" autocomplete="off" aria-label="Address of the page">
+        </form>
+        <div class="page-title" id="pageTitle"></div>
+        <div class="stage" id="stage"></div>
+      </div>
+      <div data-pane="console" class="console-pane" hidden>
+        <div class="con" id="con" role="log" aria-live="polite"></div>
+        <form id="evalForm" class="eval"><span aria-hidden="true">&rsaquo;</span><input id="evalText" type="text" spellcheck="false" autocomplete="off" placeholder="JavaScript for this page, such as document.title" aria-label="JavaScript to run in the page"></form>
+      </div>
+      <div data-pane="database" class="db-pane" hidden>
+        <div class="db-list" id="dbList"></div>
+        <div class="db-work">
+          <div class="db-bar"><select id="dbSelect" aria-label="Database"></select><button class="btn btn-sm" id="dbNew" title="New MySQL database">New</button><span class="spacer"></span><button class="btn btn-sm btn-primary" id="dbRun" title="Run the SQL (Ctrl+Enter)">Run SQL</button></div>
+          <textarea id="dbSql" spellcheck="false" placeholder="SQL for this database, for example&#10;SELECT * FROM student;"></textarea>
+          <div class="db-out" id="dbOut"></div>
+        </div>
+      </div>
+      <div data-pane="files" class="files-pane" hidden>
+        <p class="hint">Pictures and other files that you opened belong to the site: <code>&lt;img src="photo.jpg"&gt;</code>. Folders do not count: <code>images/photo.jpg</code> is the same file.</p>
+        <ul id="assetList" class="file-list"></ul>
+        <p class="hint">Files that PHP scripts wrote:</p>
+        <ul id="writtenList" class="file-list"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="status">Ready</span>
+  <span class="spacer"></span>
+  <span id="cursor">Ln 1, Col 1</span>
+</footer>
+
+<script src="/vendor/monaco/vs/loader.js"></script>
+<script type="module" src="web.js"></script>
+</body>
+</html>

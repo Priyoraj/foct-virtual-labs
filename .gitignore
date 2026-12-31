@@ -21,6 +21,8 @@
 /web/runtimes/javabox/javabox-direct.*
 /web/runtimes/javabox/LICENSE
 /web/runtimes/h2/
+/web/runtimes/php/
+/web/runtimes/weblibs/
 /web/vendor/monaco/
 /web/apps/circuit/
 /web/apps/drawio/
