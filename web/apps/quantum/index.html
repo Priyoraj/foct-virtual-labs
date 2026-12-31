@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Circuits &middot; FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/foct.css">
+<link rel="stylesheet" href="/assets/css/lab.css">
+<link rel="stylesheet" href="quantum.css">
+<script type="module" src="/assets/js/foct.js"></script>
+</head>
+<body>
+<header class="foct-bar">
+  <a class="foct-home" href="/" title="Back to FoCT Virtual Labs">
+    <img src="/assets/brand/adtu-seal.png" alt="ADtU seal">
+    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
+  </a>
+  <span class="foct-crumb">/</span>
+  <span class="foct-app-title">Quantum Circuits</span>
+  <div class="tb">
+    <button class="btn btn-ghost" id="btnNew" title="New circuit in its own tab (Alt+N)">New</button>
+    <button class="btn btn-ghost" id="btnOpen" title="Open a circuit from this computer (Ctrl+O)">Open</button>
+    <button class="btn btn-ghost" id="btnSave" title="Save the circuit to this computer (Ctrl+S)">Save</button>
+    <div class="menu-wrap">
+      <button class="btn btn-ghost" id="btnMenu" aria-haspopup="true">Examples &#9662;</button>
+      <div class="menu" id="menu" hidden>
+        <div id="examples" data-foct-examples></div>
+        <hr data-foct-examples>
+        <button data-cmd="picture">Download the drawing (.svg)</button>
+        <button data-cmd="help">Help</button>
+        <button data-cmd="theme">Switch light / dark</button>
+      </div>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <label class="sr-only" for="shots">Shots</label>
+  <select id="shots" class="lang-select small" title="How often the circuit runs and is measured"><option value="1">1 shot</option><option value="100">100 shots</option><option value="1024" selected>1024 shots</option><option value="10000">10,000 shots</option><option value="100000">100,000 shots</option></select>
+  <button class="btn btn-run" id="btnRun" title="Run and measure (Ctrl+Enter or F5)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Run</button>
+</header>
+
+<main class="lab">
+  <section class="left">
+    <div class="filetabs" id="tabs" role="tablist" aria-label="Circuits"></div>
+    <div class="palette" id="palette" aria-label="Gates"></div>
+    <div class="drawing" id="drawing"></div>
+    <div class="walk"><button class="btn btn-sm" id="toStart" title="The state at the start">&#9198;</button><button class="btn btn-sm" id="back" title="One column back" aria-label="One column back">&#9664;</button><button class="btn btn-sm" id="next" title="One column forward" aria-label="One column forward">&#9654;</button><button class="btn btn-sm" id="toEnd" title="The state at the end">&#9197;</button><span id="where"></span><span class="spacer"></span><span id="gateBar"></span></div>
+    <div class="hsplit" id="hsplit" role="separator" aria-orientation="horizontal" tabindex="0" title="Drag to resize"></div>
+    <div id="editor" class="editor"></div>
+    <div class="problems" id="problems" hidden></div>
+  </section>
+  <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="right">
+    <div class="rtabs" role="tablist">
+      <button class="rtab active" data-pane="results" role="tab">Results</button>
+      <button class="rtab" data-pane="state" role="tab">State</button>
+      <button class="rtab" data-pane="bloch" role="tab">Bloch spheres</button>
+      <button class="rtab" data-pane="matrix" role="tab">Matrix</button>
+      <button class="rtab" data-pane="qiskit" role="tab">Qiskit</button>
+      <button class="rtab" data-pane="gates" role="tab">Gates</button>
+    </div>
+    <div class="rbody">
+      <div data-pane="results" id="results"></div>
+      <div data-pane="state" id="state" hidden></div>
+      <div data-pane="bloch" id="bloch" hidden></div>
+      <div data-pane="matrix" id="matrix" hidden></div>
+      <div data-pane="qiskit" id="qiskit" hidden></div>
+      <div data-pane="gates" id="gates" hidden></div>
+    </div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="status">Ready</span>
+  <span class="spacer"></span>
+  <span id="size"></span>
+  <span id="cursor">Ln 1, Col 1</span>
+</footer>
+
+<script src="/vendor/monaco/vs/loader.js"></script>
+<script type="module" src="quantum.js"></script>
+</body>
+</html>
