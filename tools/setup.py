@@ -47,6 +47,7 @@ H2_VERSION = "2.6.260"               # the database for JDBC programs of the Jav
 PHP_VERSION = "3.1.73"               # @php-wasm/web-8-4: PHP 8.4 for browsers (WordPress Playground), Web Programming lab
 IVERILOG_VERSION = "12.0.0-rc.1"      # iverilog-wasm: Icarus Verilog 12 for the Digital Design lab
 SWIPL_VERSION = "8.3.1"              # swipl-wasm (its own number): SWI-Prolog 10 for the Prolog lab
+MARS_VERSION = "4.3.0"               # @specy/mips and @specy/risc-v: the MARS and RARS simulators, Assembly lab
 WEBLIBS = {   # npm package -> version, files for web/runtimes/weblibs: libraries that web pages load, and the lab's parser
     "acorn": ("8.19.0", ["dist/acorn.mjs"]), "jquery": ("3.7.1", ["dist/jquery.min.js"]),
     "bootstrap": ("5.3.8", ["dist/css/bootstrap.min.css", "dist/js/bootstrap.bundle.min.js"]), "angular": ("1.8.3", ["angular.min.js"]),
@@ -465,6 +466,21 @@ def setup_swipl():
         safe_extract_tar(tf, dest, strip="package/dist/swipl/", only=["swipl-web.js", "swipl-web.wasm", "swipl-web.data"])
         safe_extract_tar(tf, dest, strip="package/", only=["LICENSE.txt"])
     mark_done(dest, f"swipl-wasm-{SWIPL_VERSION}")
+
+
+def setup_asm():
+    """MARS (MIPS) and RARS (RISC-V) compiled to JavaScript with TeaVM, for the Assembly lab."""
+    dest = WEB / "runtimes" / "asm"
+    if is_done(dest, f"mars-rars-{MARS_VERSION}"):
+        return log("  already installed")
+    fresh_dir(dest)
+    for package, name in (("@specy/mips", "mips.mjs"), ("@specy/risc-v", "riscv.mjs")):
+        with tarfile.open(npm_tarball(package, MARS_VERSION), "r:gz") as tf:
+            (dest / name).write_bytes(tf.extractfile("package/dist/index.mjs").read())
+    (dest / "LICENSE.txt").write_text("MIT License\n\nMARS, MIPS Assembler and Runtime Simulator: Copyright (c) 2003-2013 Pete Sanderson and Kenneth Vollmar\n"
+                                      "RARS, RISC-V Assembler and Runtime Simulator: Copyright (c) 2017-2024 Benjamin Landers and contributors\n"
+                                      "@specy/mips and @specy/risc-v: https://github.com/Specy/mars, https://github.com/Specy/rars\n", encoding="utf-8")
+    mark_done(dest, f"mars-rars-{MARS_VERSION}")
 
 
 def setup_weblibs():
@@ -1932,6 +1948,7 @@ STEPS = {
     "mongo": ("MongoDB lab engine (mingo)", setup_mongo),
     "iverilog": ("Verilog compiler and simulator (Icarus Verilog)", setup_iverilog),
     "swipl": ("Prolog (SWI-Prolog)", setup_swipl),
+    "asm": ("MIPS and RISC-V simulators (MARS, RARS)", setup_asm),
     "lexyacc": ("lex and yacc sources for the Lex & Yacc lab", setup_lexyacc),
     "viz": ("Graphviz for diagrams in the compiler design tools", setup_viz),
     "wiregasm": ("Wireshark packet dissection for the Packet Analyzer (Wiregasm)", setup_wiregasm),

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assembly: MIPS and RISC-V &middot; FoCT Virtual Labs</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/foct.css">
+<link rel="stylesheet" href="/assets/css/lab.css">
+<link rel="stylesheet" href="asm.css">
+<script type="module" src="/assets/js/foct.js"></script>
+</head>
+<body>
+<header class="foct-bar">
+  <a class="foct-home" href="/" title="Back to FoCT Virtual Labs">
+    <img src="/assets/brand/adtu-seal.png" alt="ADtU seal">
+    <span><span class="t1">FoCT Virtual Labs</span><span class="t2">Assam down town University</span></span>
+  </a>
+  <span class="foct-crumb">/</span>
+  <label class="sr-only" for="arch">Processor</label>
+  <select id="arch" class="lang-select" title="Processor"><option value="mips">MIPS</option><option value="rv32">RISC-V (32 bit)</option><option value="rv64">RISC-V (64 bit)</option></select>
+  <div class="tb">
+    <button class="btn btn-ghost" id="btnNew" title="New program in its own tab (Alt+N)">New</button>
+    <button class="btn btn-ghost" id="btnOpen" title="Open a program from this computer (Ctrl+O)">Open</button>
+    <button class="btn btn-ghost" id="btnSave" title="Save the program to this computer (Ctrl+S)">Save</button>
+    <div class="menu-wrap">
+      <button class="btn btn-ghost" id="btnMenu" aria-haspopup="true">Examples &#9662;</button>
+      <div class="menu" id="menu" hidden>
+        <div id="examples" data-foct-examples></div>
+        <hr data-foct-examples>
+        <button data-cmd="help">Help and system calls</button>
+        <button data-cmd="theme">Switch light / dark</button>
+      </div>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <select id="speed" class="lang-select small" title="Speed of Run"><option value="0">Full speed</option><option value="12">12 steps a second</option><option value="3">3 steps a second</option><option value="1">1 step a second</option></select>
+  <button class="btn" id="btnBack" title="One instruction back (F9)" disabled>&larr; Back</button>
+  <button class="btn" id="btnStep" title="One instruction (F10)">Step &rarr;</button>
+  <button class="btn" id="btnReset" title="Back to the start (F2)" disabled>Reset</button>
+  <button class="btn btn-run" id="btnRun" title="Run (Ctrl+Enter or F5)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Run</button>
+  <button class="btn btn-stop" id="btnStop" title="Stop (Ctrl+.)" hidden>Stop</button>
+</header>
+
+<main class="lab">
+  <section class="left">
+    <div class="filetabs" id="tabs" role="tablist" aria-label="Programs"></div>
+    <div id="editor" class="editor"></div>
+  </section>
+  <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+  <section class="right">
+    <div class="rtabs" role="tablist">
+      <button class="rtab active" data-pane="registers" role="tab">Registers</button>
+      <button class="rtab" data-pane="memory" role="tab">Memory</button>
+      <button class="rtab" data-pane="program" role="tab">Program</button>
+      <button class="rtab" data-pane="datapath" role="tab">Datapath</button>
+      <button class="rtab" data-pane="pipeline" role="tab">Pipeline</button>
+      <button class="rtab" data-pane="set" role="tab">Instructions</button>
+      <span class="spacer"></span>
+      <select id="radix" class="small" title="Numbers"><option value="hex">Hexadecimal</option><option value="dec">Decimal</option><option value="uns">Unsigned</option><option value="bin">Binary</option></select>
+    </div>
+    <div class="now" id="now"></div>
+    <div class="rbody">
+      <div data-pane="registers"><div class="regs" id="regs"></div><details class="floats" id="floatsBox"><summary>Floating point registers</summary><div class="regs" id="floats"></div></details></div>
+      <div data-pane="memory" hidden>
+        <div class="mem-bar"><button class="btn btn-sm" data-mem="data">Data</button><button class="btn btn-sm" data-mem="stack">Stack</button><button class="btn btn-sm" data-mem="text">Program</button>
+          <input id="address" spellcheck="false" aria-label="Address or label" title="An address such as 0x10010000, or a label"><button class="btn btn-sm" data-mem="up" title="Lower addresses" aria-label="Lower addresses">&uarr;</button><button class="btn btn-sm" data-mem="down" title="Higher addresses" aria-label="Higher addresses">&darr;</button></div>
+        <div id="memory"></div>
+      </div>
+      <div data-pane="program" hidden><div id="program"></div></div>
+      <div data-pane="datapath" hidden><div class="fields" id="fields"></div><div id="datapath"></div></div>
+      <div data-pane="pipeline" hidden><div class="pipe-bar"><label><input type="checkbox" id="forwarding" checked> Forwarding</label><span id="pipeInfo"></span></div><div id="pipeline"></div>
+        <p class="hint">Five stages: fetch, decode, execute, memory, write back. Repeated letters are waiting cycles. Branches decide in ID; a taken one loses a cycle. The steps that you ran last are shown.</p></div>
+      <div data-pane="set" hidden><div class="set-bar"><input id="find" type="search" placeholder="Find an instruction, such as beq or load" aria-label="Find an instruction"><label><input type="checkbox" id="pseudo" checked> with pseudo-instructions</label></div><div id="set"></div></div>
+    </div>
+    <div class="io"><div class="io-bar">Input and output<span class="spacer"></span><button class="btn btn-ghost btn-sm" id="btnClear">Clear</button></div><div class="console" id="console" tabindex="0" aria-live="polite"></div></div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="status">Ready</span>
+  <span class="spacer"></span>
+  <span id="count"></span>
+  <span id="cursor">Ln 1, Col 1</span>
+</footer>
+
+<script src="/vendor/monaco/vs/loader.js"></script>
+<script type="module" src="asm.js"></script>
+</body>
+</html>

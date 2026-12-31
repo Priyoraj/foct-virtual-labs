@@ -25,6 +25,7 @@
 /web/runtimes/weblibs/
 /web/runtimes/iverilog/
 /web/runtimes/swipl/
+/web/runtimes/asm/
 /web/vendor/monaco/
 /web/apps/circuit/
 /web/apps/drawio/
